@@ -28,6 +28,14 @@
 :root[data-tema=amarillo]{--on:#facc15;--claude:#fde047}
 #inicio span>a[href]{color:var(--on);text-decoration:underline}
 :root[data-tema=verde] .top,:root[data-tema=amarillo] .top{border-bottom:3px solid var(--on)}
+/* Tiradores para cambiar el tamaño de los espacios de trabajo. */
+.tirador{touch-action:none;border-radius:4px;transition:background .12s}
+.tirador:hover,.tirador.arrastra,.tirador:focus-visible{background:color-mix(in srgb,var(--on) 50%,transparent)}
+.tirador:focus-visible{outline-offset:0}
+.tirador.v{cursor:col-resize;position:sticky;top:0;height:calc(100vh - 120px - var(--franja, 0px));margin-right:-1px}
+.tirador.h{cursor:row-resize;height:7px;margin:0 0 4px}
+body.arrastrando-x,body.arrastrando-x *{cursor:col-resize!important;user-select:none}
+body.arrastrando-y,body.arrastrando-y *{cursor:row-resize!important;user-select:none}
 .tema select{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--zona);padding:0 10px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -112,7 +120,7 @@ code{font:12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--zona);
 .cons-tab.muerta{opacity:.6}
 .cons-tab .x{border:0;background:none;color:var(--mute);cursor:pointer;font-size:16px;line-height:1;padding:4px 6px;border-radius:6px}
 .cons-tab .x:hover{color:var(--sens)}
-#cons-area{height:46vh;border-radius:0 0 10px 10px;overflow:hidden;background:#0d1117;position:relative}
+#cons-area{height:var(--alto-cons,46vh);border-radius:0 0 10px 10px;overflow:hidden;background:#0d1117;position:relative}
 #cons-area > div{position:absolute;inset:6px}
 #cons-area > div[hidden]{display:none}
 #cons-vacio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa4b2;font-size:14px;text-align:center;padding:20px}
@@ -250,8 +258,8 @@ dialog::backdrop{background:#0008}
 .lentes{display:flex;gap:4px;padding:0 max(14px,2vw);background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto}
 .lentes button{border:0;background:none;min-height:46px;padding:0 14px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent;white-space:nowrap;flex-shrink:0}
 .lentes button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--on)}
-.cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 430px;min-height:calc(100vh - 120px)}
-@media(max-width:1050px){.cuerpo{grid-template-columns:minmax(0,1fr)}}
+.cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 7px var(--ancho-panel,430px);min-height:calc(100vh - 120px)}
+@media(max-width:1050px){.cuerpo{grid-template-columns:minmax(0,1fr)}.tirador.v{display:none}}
 .lienzo{padding:14px max(14px,2vw);display:flex;flex-direction:column;gap:10px}
 .que{margin:0;color:var(--mute);max-width:90ch}
 .que b{color:var(--ink)}
@@ -408,6 +416,7 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
     <div class="mapa-wrap"><svg id="mapa" role="img" aria-label="Mapa de piezas del sistema"></svg></div></div>
     <div class="leyenda" id="leyenda"></div>
   </section>
+  <div class="tirador v" id="tirador-panel" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Ancho del panel (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el ancho; doble clic: como estaba" tabindex="0"></div>
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </main>
 <dialog id="dlg-abrir" aria-labelledby="dlg-t"><form class="dlg" method="dialog" id="form-abrir">
@@ -433,6 +442,7 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
     <button class="b" id="btn-pets" aria-expanded="false">Peticiones <span class="n" id="n-pets"></span></button>
   </div>
   <div id="cons" hidden>
+    <div class="tirador h" id="tirador-cons" role="separator" aria-orientation="horizontal" aria-controls="cons-area" aria-label="Alto de las consolas (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el alto; doble clic: como estaba" tabindex="0"></div>
     <p id="cons-aviso" role="status"></p>
     <div class="cons-tabs" id="cons-tabs" role="tablist" aria-label="Consolas"></div>
     <div id="cons-area"><div id="cons-vacio"></div></div>
@@ -2820,6 +2830,35 @@ function confirmarCierre(t) { const k = '_cerrar' + t.id; if (S[k] && Date.now()
 new ResizeObserver(() => { const h = $('#franja').hidden ? 0 : $('#franja').offsetHeight; document.body.style.paddingBottom = h ? (h + 8) + 'px' : '';
   document.documentElement.style.setProperty('--franja', h ? Math.max(0, h - 56) + 'px' : '0px'); }).observe($('#franja'));
 window.addEventListener('resize', () => { const x = TERMS[S.consAct[consSis()]]; if (x && !$('#cons').hidden) x.tam(); });
+/* Tiradores: el ancho del panel de la derecha y el alto de las consolas se cambian arrastrando o con las flechas
+   (Mayús: más deprisa); doble clic, como estaban. Cada PactoCode guarda los suyos. */
+function tirador(el, {clave, prop, eje, signo, min, max, medir, despues}) {
+  const raiz = document.documentElement;
+  const poner = px => { px = Math.round(Math.max(min, Math.min(max(), px))); raiz.style.setProperty(prop, px + 'px'); return px; };
+  const guardar = px => { try { localStorage.setItem(clave, String(px)); } catch {} };
+  const g = Number(localStorage.getItem(clave)); if (g > 0) poner(g);
+  let desde = null;
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    desde = {p: eje === 'x' ? e.clientX : e.clientY, v: medir()};
+    el.classList.add('arrastra'); document.body.classList.add('arrastrando-' + eje);
+  });
+  el.addEventListener('pointermove', e => { if (!desde) return; poner(desde.v + signo * ((eje === 'x' ? e.clientX : e.clientY) - desde.p)); despues(false); });
+  const fin = () => { if (!desde) return; desde = null; el.classList.remove('arrastra'); document.body.classList.remove('arrastrando-' + eje); guardar(medir()); despues(true); };
+  el.addEventListener('pointerup', fin); el.addEventListener('pointercancel', fin);
+  el.addEventListener('dblclick', () => { raiz.style.removeProperty(prop); try { localStorage.removeItem(clave); } catch {} despues(true); });
+  el.addEventListener('keydown', e => {
+    const k = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1}[e.key]; if (!k) return;
+    e.preventDefault(); guardar(poner(medir() + signo * k * (e.shiftKey ? 80 : 20))); despues(true);
+  });
+}
+let tamCons = 0;
+const ajustarCons = () => { cancelAnimationFrame(tamCons); tamCons = requestAnimationFrame(() => { const x = TERMS[S.consAct[consSis()]]; if (x && !$('#cons').hidden) x.tam(); }); };
+tirador($('#tirador-panel'), {clave: 'pactocode.anchoPanel', prop: '--ancho-panel', eje: 'x', signo: -1, min: 280, max: () => Math.max(280, innerWidth - 420),
+  medir: () => $('#panel').getBoundingClientRect().width, despues: fin => { if (fin) { clearTimeout(S._rz); S._rz = setTimeout(dibujar, 60); } }});
+tirador($('#tirador-cons'), {clave: 'pactocode.altoCons', prop: '--alto-cons', eje: 'y', signo: -1, min: 120, max: () => Math.max(120, innerHeight - 200),
+  medir: () => $('#cons-area').getBoundingClientRect().height, despues: ajustarCons});
 $('#btn-pets').addEventListener('click', () => { const v = $('#pets').hidden; $('#pets').hidden = !v; $('#btn-pets').setAttribute('aria-expanded', v); if (v) $('#txt-pet').focus(); });
 $('#form-pet').addEventListener('submit', async e => {
   e.preventDefault(); const t = $('#txt-pet').value.trim(); if (!t) return;
