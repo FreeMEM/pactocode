@@ -59,7 +59,9 @@ fn main() {
     }
     // El prototipo de Pacto que viene con el paquete, para los .pacto que no están dentro del repositorio de Pacto.
     // Aquí, antes de que haya hilos.
-    if std::env::var_os("PACTOCODE_PROTOTIPO").is_none() {
+    // (Una heredada que ya no existe, como la de una AppImage cerrada, no vale.)
+    let vale = std::env::var_os("PACTOCODE_PROTOTIPO").is_some_and(|p| std::path::Path::new(&p).join("pacto/__main__.py").is_file());
+    if !vale {
         let p = base().join("prototipo");
         if p.join("pacto/__main__.py").is_file() {
             std::env::set_var("PACTOCODE_PROTOTIPO", p);
