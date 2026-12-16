@@ -33,9 +33,33 @@
 .tirador:hover,.tirador.arrastra,.tirador:focus-visible{background:color-mix(in srgb,var(--on) 50%,transparent)}
 .tirador:focus-visible{outline-offset:0}
 .tirador.v{cursor:col-resize;position:sticky;top:0;height:calc(100vh - 120px - var(--franja, 0px));margin-right:-1px}
-.tirador.h{cursor:row-resize;height:7px;margin:0 0 4px}
+.tirador.h{cursor:row-resize;height:12px;margin:0 0 4px;position:relative}
+/* El asa se ve siempre: una raya fina a lo largo y una pastilla en el centro. */
+.tirador::before,.tirador::after{content:"";position:absolute;pointer-events:none;border-radius:3px}
+.tirador.h::before{left:0;right:0;top:50%;height:1px;background:color-mix(in srgb,var(--mute) 35%,transparent)}
+.tirador.h::after{left:50%;top:50%;width:48px;height:5px;transform:translate(-50%,-50%);background:var(--mute);opacity:.75}
+.tirador.v::after{left:50%;top:50%;width:5px;height:48px;transform:translate(-50%,-50%);background:var(--mute);opacity:.75}
+.tirador:hover::after,.tirador.arrastra::after,.tirador:focus-visible::after{background:var(--on);opacity:1}
 body.arrastrando-x,body.arrastrando-x *{cursor:col-resize!important;user-select:none}
 body.arrastrando-y,body.arrastrando-y *{cursor:row-resize!important;user-select:none}
+/* Peticiones en cola: que se vea que se van a recoger. */
+.giro{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:girar .9s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
+.est.cola{color:var(--ink);background:color-mix(in srgb,var(--on) 20%,transparent);border:1px solid color-mix(in srgb,var(--on) 55%,transparent)}
+.est.cola .n{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;border-radius:10px;background:var(--on);color:var(--sobre-on);font-weight:700;font-size:12px}
+.est.entrega{color:var(--ink);background:color-mix(in srgb,var(--nuevo) 22%,transparent);border:1px solid var(--nuevo)}
+.est.tiene{color:var(--ink);background:color-mix(in srgb,var(--claude) 25%,transparent)}
+.est.sin{color:var(--ink);background:color-mix(in srgb,var(--sens) 22%,transparent)}
+#lista-pets li.en-cola{position:relative;padding-left:14px}
+#lista-pets li.en-cola::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:4px;border-radius:2px;
+  background:repeating-linear-gradient(180deg,var(--on) 0 6px,transparent 6px 12px);background-size:100% 24px;animation:cinta 1s linear infinite}
+@keyframes cinta{to{background-position:0 24px}}
+.cola-puestos{display:inline-flex;gap:3px;margin-left:8px;vertical-align:middle}
+.cola-puestos i{width:8px;height:8px;border-radius:2px;background:color-mix(in srgb,var(--mute) 45%,transparent)}
+.cola-puestos i.yo{background:var(--on);box-shadow:0 0 0 2px color-mix(in srgb,var(--on) 35%,transparent)}
+#btn-pets.con-cola .n::after{content:"";display:inline-block;width:8px;height:8px;margin-left:4px;vertical-align:0;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:girar .9s linear infinite}
+@media (prefers-reduced-motion:reduce){.giro,#btn-pets.con-cola .n::after{animation-duration:3s}#lista-pets li.en-cola::before{animation:none}}
+.b.pedido,.b.pedido:disabled{opacity:1;cursor:default;color:var(--ink);background:color-mix(in srgb,var(--on) 16%,var(--card));border:1px dashed var(--on)}
 .tema select{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--zona);padding:0 10px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -2610,9 +2634,75 @@ function pintarFranja() {
     $('#franja-msg').innerHTML = 'Hecho: ' + (p.respuesta ? enlazarCitas(p.respuesta, p.sis) : esc(p.texto || ''));
   }
   $('#n-pets').textContent = pend.length || '';
-  $('#lista-pets').innerHTML = ps.slice().reverse().slice(0, 30).map(p => `<li class="${p.estado === 'hecha' ? 'pet-hecha' : ''}">
-    <div class="fila"><b>${esc(p.texto || p.tipo || '')}</b>${p.estado === 'hecha' ? estado('hecha') : p.recogida ? `<span class="est" style="color:var(--ink);background:color-mix(in srgb,var(--claude) 25%,transparent)">la tiene ${esc(p.recogida.por)}</span>` : `<span class="est" style="color:var(--ink);background:color-mix(in srgb,var(--sens) 22%,transparent)">nadie la ha recogido</span>`}</div>
-    <span class="ayuda">${esc(MOD[p.sis]?.sistema.nombre || p.sis || '')} · ${esc(cuandoT(p.ts, p.hora))}${p.respuesta ? ' · Claude: ' + enlazarCitas(p.respuesta, p.sis) : ''}</span></li>`).join('') || '<li class="calc">Ninguna todavía.</li>';
+  $('#btn-pets').classList.toggle('con-cola', pend.length > 0);
+  marcarPedidos();
+  $('#lista-pets').innerHTML = ps.slice().reverse().slice(0, 30).map(p => {
+    const c = p.estado === 'pendiente' && !p.recogida ? colaDe(p) : null;
+    return `<li class="${p.estado === 'hecha' ? 'pet-hecha' : c ? 'en-cola' : ''}">
+    <div class="fila"><b>${esc(p.texto || p.tipo || '')}</b>${p.estado === 'hecha' ? estado('hecha') : p.recogida ? `<span class="est tiene"><span class="giro"></span>trabajando en ella: ${esc(p.recogida.por)}</span>` : chipCola(c)}</div>
+    ${c ? `<span class="ayuda">${fraseCola(p, c)}</span>` : ''}
+    <span class="ayuda">${esc(MOD[p.sis]?.sistema.nombre || p.sis || '')} · ${esc(cuandoT(p.ts, p.hora))}${p.respuesta ? ' · Claude: ' + enlazarCitas(p.respuesta, p.sis) : ''}</span></li>`;
+  }).join('') || '<li class="calc">Ninguna todavía.</li>';
+}
+/* La cola. Cada petición sin recoger la escribe PactoCode (cada 2 s) en una consola de Claude Code de su carpeta que
+   esté esperando, una por consola y por orden de llegada (terminal.rs, repartir). Aquí se cuenta su puesto entre las
+   de su carpeta y cuántas consolas de esa carpeta hay, libres o trabajando. */
+/* Los botones que piden algo a Claude no dejan pedirlo otra vez: mientras la petición siga pendiente dicen en qué va
+   (en cola y su puesto, entregándola, o Claude en ello), con un giro. Se mira cada vez que la página cambia. */
+const ACTS_PIDEN = new Set(['arreglar', 'estudiar', 'auditar', 'carga', 'medir', 'pantallas', 'estado', 'alerta-claude', 'operar-accion', 'cobertura-claude', 'alertas-unir']);
+function claveBoton(b) {
+  const a = b.dataset.act; if (!ACTS_PIDEN.has(a)) return null;
+  if (a === 'arreglar') { const x = M()?.hallazgos?.[+b.dataset.id]; return x ? 'arreglar:' + x.frase : null; }
+  return a + ':' + (b.dataset.id ?? '');
+}
+function marcarPedidos() {
+  const sis = !S.inicio && M()?.sistema.id;
+  const pend = sis ? (S.peticiones || []).filter(p => p.estado === 'pendiente' && p.sis === sis) : [];
+  for (const b of document.querySelectorAll('button[data-act]')) {
+    const k = claveBoton(b); if (!k) continue;
+    // Las peticiones de antes no llevan ref: las de arreglar se reconocen por la frase del problema entre comillas.
+    const p = pend.find(x => x.ref === k) || (k.startsWith('arreglar:') ? pend.find(x => !x.ref && x.tipo === 'arreglar' && x.texto?.includes(`"${k.slice(9)}"`)) : null);
+    if (!p) {
+      if (b.dataset.pedido) { b.innerHTML = b.dataset.orig || b.innerHTML; b.disabled = false; b.classList.remove('pedido'); delete b.dataset.pedido; b.removeAttribute('title'); }
+      continue;
+    }
+    if (!b.dataset.pedido) b.dataset.orig = b.innerHTML;
+    const c = p.recogida ? null : colaDe(p);
+    const txt = p.recogida ? 'Claude está en ello' : c.veConsolas && !c.cons ? 'Solicitado · falta abrir Claude Code' : c.libres >= c.pos ? 'Solicitado · entregándolo…' : `Solicitado · en cola nº ${c.pos}`;
+    const html = `<span class="giro"></span>${esc(txt)}`;
+    if (b.innerHTML !== html) b.innerHTML = html;
+    if (!b.disabled) b.disabled = true;
+    b.classList.add('pedido'); b.dataset.pedido = p.id;
+    b.title = p.recogida ? `La tiene ${p.recogida.por}. Cuando acabe, el botón vuelve.` : 'Ya está pedido: espera a que Claude lo recoja. Míralo en Peticiones.';
+  }
+}
+{ let pendiente = false;
+  new MutationObserver(() => { if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; marcarPedidos(); }); })
+    .observe(document.body, {childList: true, subtree: true}); }
+function colaDe(p) {
+  const dir = p.carpeta || MOD[p.sis]?.sistema.fuente?.ruta || '';
+  const fila = (S.peticiones || []).filter(x => x.estado === 'pendiente' && !x.recogida && (x.carpeta || MOD[x.sis]?.sistema.fuente?.ruta || '') === dir)
+    .sort((a, b) => (a.ts || 0) - (b.ts || 0) || a.id - b.id);
+  const toca = cwd => !!dir && !!cwd && (cwd === dir || cwd.startsWith(dir + '/') || dir.startsWith(cwd + '/'));
+  const cons = (S.cons || []).filter(t => t.orden === 'claude' && t.viva && toca(t.cwd));
+  const estado = t => (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
+  const libres = cons.filter(t => estado(t) === 'esperando').length;
+  return {pos: fila.findIndex(x => x.id === p.id) + 1, total: fila.length, cons: cons.length, libres, trab: cons.length - libres, dir,
+    veConsolas: S.puerta !== 'aparato'};
+}
+function chipCola(c) {
+  if (c.veConsolas && !c.cons) return `<span class="est sin">sin consola de Claude Code que la recoja</span>`;
+  if (c.libres >= c.pos) return `<span class="est entrega"><span class="giro"></span>entregándola a una consola libre…</span>`;
+  const puestos = c.total <= 8 ? `<span class="cola-puestos" aria-hidden="true">${Array.from({length: c.total}, (_, i) => `<i class="${i + 1 === c.pos ? 'yo' : ''}"></i>`).join('')}</span>` : '';
+  return `<span class="est cola" title="Puesto ${c.pos} de ${c.total} en la cola de esta carpeta"><span class="giro"></span>en cola<span class="n">${c.pos}</span></span>${puestos}`;
+}
+function fraseCola(p, c) {
+  const carpeta = esc(c.dir.replace(/^\/home\/[^/]+/, '~'));
+  if (c.veConsolas && !c.cons) return `No hay ninguna consola de Claude Code abierta en ${carpeta}: ábrela y la recogerá sola. <button class="b" data-act="abrir-claude-pet" data-sis="${esc(p.sis || '')}">Abrir Claude Code aquí</button>`;
+  if (c.libres >= c.pos) return 'Hay una consola esperando: le llega en un par de segundos.';
+  const delante = c.pos - 1 - c.libres;
+  const quien = c.cons ? `${pl(c.trab, 'consola trabajando', 'consolas trabajando')} en ${carpeta}` : 'las sesiones de Claude';
+  return `${delante > 0 ? `${pl(delante, 'petición va', 'peticiones van')} antes. ` : 'Es la siguiente. '}Se escribirá sola en la primera consola que acabe (${quien}). No hace falta pedirla otra vez.`;
 }
 /* ---------- ¿Está Claude trabajando? ----------
    Se mira en Agentes (el servidor lo relee cada 5 s): una sesión está "conectada a PactoCode" si se abrió en una
@@ -2644,6 +2734,12 @@ function pintarActividad() {
   else if (con.length) { el.className = 'espera'; el.innerHTML = `<span class="punto"></span>${pl(con.length, 'sesión conectada', 'sesiones conectadas')}, esperando`; el.title = con.map(x => x.nombre).join(', '); }
   else { el.className = 'nadie'; el.innerHTML = `<span class="punto"></span>Ninguna sesión de Claude conectada${S.puerta !== 'aparato' ? ' <button class="b" data-act="abrir-claude">Abrir Claude Code</button>' : ''}`; el.title = 'Las peticiones esperan hasta que una sesión de Claude conectada a PactoCode las recoja.'; }
 }
+$('#lista-pets').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="abrir-claude-pet"]'); if (!b) return;
+  const sis = b.dataset.sis;
+  if (sis && sis !== S.sis && MOD[sis]) location.hash = '#' + sis;
+  setTimeout(() => { $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('claude'); }, sis && sis !== S.sis ? 300 : 0);
+});
 $('#claude-act').addEventListener('click', e => { if (e.target.closest('[data-act="abrir-claude"]')) { $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('claude'); } });
 
 /* ---------- consolas: Claude Code o la shell, en pestañas, cada proyecto con las suyas ---------- */
@@ -2927,22 +3023,38 @@ $('#inicio').addEventListener('click', async e => {
   if (e.target.closest('[data-act="vincular-movil"]')) vincularMovil();
 });
 async function pedir(tipo, texto) {
+  // Qué botón lo pide: con eso el botón se queda en "Solicitado" mientras la petición siga pendiente.
+  const boton = document.activeElement?.closest?.('button[data-act]');
+  const ref = boton ? claveBoton(boton) : null;
   if (['construir', 'arreglar'].includes(tipo) && !(await confirmarAparato(tipo === 'construir' ? 'Mandar construir a Claude: cambiará el código.' : 'Pedir a Claude que lo arregle: cambiará el código.'))) return;
   const m = M();
+  // La misma petición ya pendiente: no se duplica; se dice dónde está.
+  const igual = (S.peticiones || []).find(p => p.estado === 'pendiente' && p.sis === m.sistema.id && (p.texto === texto || (ref && p.ref === ref)
+    || (ref?.startsWith('arreglar:') && p.tipo === 'arreglar' && p.texto?.includes(`"${ref.slice(9)}"`))));
+  if (igual) {
+    const c = igual.recogida ? null : colaDe(igual);
+    toast(igual.recogida ? `Ya la tiene ${igual.recogida.por}: no hace falta pedirla otra vez.` : `Ya está en la cola (puesto ${c.pos}): la recogerá la primera consola libre.`);
+    $('#pets').hidden = false; $('#btn-pets').setAttribute('aria-expanded', true);
+    return;
+  }
   try {
-    const r = await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo, texto})});
+    const r = await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo, texto, ...(ref ? {ref} : {})})});
     const v = await r.json(); avisarPedido(v.id, texto);
+    S.peticiones = [...(S.peticiones || []).filter(x => x.id !== v.id), {id: v.id, sis: m.sistema.id, tipo, texto, ref, estado: 'pendiente', ts: Date.now() / 1000}];
+    marcarPedidos();
   } catch { toast('No se pudo pedir: no hay servidor de PactoCode.'); }
 }
 // Lo que se acaba de pedir: el botón pulsado lo dice y la franja sigue la petición hasta que Claude responde.
 S.misPedidos = {};
 function avisarPedido(id, texto) {
   const b = document.activeElement;
-  if (b?.tagName === 'BUTTON' && !b.closest('#franja')) { b.textContent = 'Pedido a Claude ✓'; b.disabled = true; }
+  if (b?.tagName === 'BUTTON' && !b.closest('#franja') && !b.dataset.act) { b.textContent = 'Pedido a Claude ✓'; b.disabled = true; }
   if (id != null) S.misPedidos[id] = 'pendiente';
   const ss = sesionesClaude() || [];
   const corto = String(texto || '').split(/[.:\n]/)[0].slice(0, 90);
-  $('#franja-msg').textContent = `Pedido: "${corto}". ` + (ss.some(x => x.conectada) ? 'Esperando a que Claude lo recoja.' : 'No hay ninguna sesión de Claude conectada: abre una para que lo recoja.');
+  const p = (S.peticiones || []).find(x => x.id === id), c = p && !p.recogida ? colaDe(p) : null;
+  $('#franja-msg').textContent = `Pedido: "${corto}". ` + (c && c.veConsolas && c.cons ? (c.libres >= c.pos ? 'Se lo doy ahora a una consola libre.' : `En cola, puesto ${c.pos}: la recogerá la primera consola que acabe.`)
+    : ss.some(x => x.conectada) ? 'En cola: la recogerá Claude en cuanto quede libre.' : 'No hay ninguna sesión de Claude conectada: abre una para que lo recoja.');
   $('#n-pets').classList.add('latido'); setTimeout(() => $('#n-pets').classList.remove('latido'), 1200);
 }
 /* ¿Sigue valiendo el mapa? El servidor compara las citas fichero:línea con el código de ahora (con git, desde el commit
@@ -3088,8 +3200,8 @@ async function conectar() {
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
       document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarFranja(); pintarActividad();
       if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
-  es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); });
-  es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); });
+  es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); });
+  es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); pintarFranja(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('peticiones', ev => { S.peticiones = JSON.parse(ev.data); pintarFranja(); if (S.inicio) pintarInicio(); else if (['github', 'auditar'].includes(S.lente)) pintarPanel(); });
   es.onerror = () => { S.vivo = false; pill.className = 'vivo off'; pill.textContent = 'Sin conexión'; $('#btn-abrir').hidden = true; $('#btn-mapa').hidden = true; };

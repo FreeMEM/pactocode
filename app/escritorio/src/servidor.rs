@@ -778,7 +778,6 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
             };
         }
         "/api/foco" => e.emitir("foco", &v),
-        "/api/recargar" => e.recargar(true),
         "/api/peticion" => {
             let n = e.pedir(v);
             return sin_cache(Json(json!({"id": n})));
@@ -896,7 +895,6 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/decision", post(recibir))
         .route("/api/visto", post(recibir))
         .route("/api/foco", post(recibir))
-        .route("/api/recargar", post(recibir))
         .route("/api/peticion", post(recibir))
         .route("/api/latido", post(recibir))
         .route("/api/recogida", post(recibir))
