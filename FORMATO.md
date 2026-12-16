@@ -1,0 +1,92 @@
+# Modelo del sistema, versión 0
+
+Es lo único que la interfaz necesita leer. No necesita el código. Cualquier lenguaje puede producirlo:
+
+- **Pacto**: exacto, porque los efectos y las llaves están en las firmas.
+- **Otros lenguajes**: aproximado, sacado de analizar el código, de observar la ejecución (trazas) y de lo que
+  escribe una persona o un agente leyendo el código.
+
+Cada hecho dice de dónde sale, en el campo `origen`, para que la interfaz distinga lo seguro de lo deducido:
+
+| `origen` | Quiere decir |
+|---|---|
+| `firma` | Declarado en una firma de Pacto. Seguro. |
+| `analisis` | Sacado del código por un programa (por ejemplo, `extraer_django.py`). |
+| `traza` | Visto en una ejecución real. |
+| `lectura` | Escrito por una persona o un agente que leyó el código. Lleva siempre `codigo`. |
+| `diseno` | Diseñado pero aún no existe. Se dibuja con borde discontinuo. |
+
+`codigo` es una lista de `{"ruta": "...", "linea": N}`: el sitio exacto donde se puede comprobar el hecho.
+
+## Forma
+
+```json
+{
+  "version": 0,
+  "sistema": {"nombre": "", "que": "", "fuente": {"repo": "", "commit": "", "ruta": "", "junto": []}},
+  "capas":   [{"id": "", "nombre": ""}],
+  "piezas":  [{"id": "", "nombre": "", "tipo": "", "capa": "", "que": "", "codigo": [], "origen": ""}],
+  "conexiones": [{"de": "", "a": "", "efecto": "", "protocolo": "", "lleva": "", "codigo": [], "origen": ""}],
+  "datos":   [{"id": "", "nombre": "", "sensible": false, "donde": [""], "vida": "", "ven": [""], "sale_fuera": "", "codigo": [], "origen": ""}],
+  "promesas":[{"id": "", "frase": "", "cumple": [], "pruebas": [], "estado": "comprobada | parcial | sin prueba | rota"}],
+  "roles":   [{"id": "", "nombre": "", "puede": [""], "codigo": []}],
+  "recorridos": [{"id": "", "nombre": "", "pasos": [
+      {"de": "", "a": "", "tipo": "peticion | respuesta | datos | evento | externo | senal",
+       "s": "frase simple", "m": "frase media", "av": "detalle técnico", "lleva": "", "codigo": {"ruta": "", "linea": 0}}
+  ]}],
+  "cambios": [{"id": "", "titulo": "", "commit": "", "piezas": {}, "conexiones": {}, "datos": {}, "promesas": {}, "recorridos": {}}],
+  "hallazgos": [{"tipo": "seguridad | flujo | muerto | rendimiento | fiabilidad | documentacion | otro", "gravedad": "alta | media | baja",
+                 "frase": "", "piezas": [], "codigo": [], "verificado": false, "arreglo": "", "estado": "abierto | arreglado | aceptado", "auto": false}],
+  "mediciones": [{"de": "", "a": "", "pieza": "", "recorrido": "", "p50_ms": 0, "p95_ms": 0, "max_ms": 0, "muestras": 0,
+                  "fuente": "prueba | traza | registro | estimacion", "cuando": "", "como": "", "trafico": 0}],
+  "pantallas": [{"id": "", "nombre": "", "ruta": "", "pieza": "", "captura": "fichero en capturas/", "que": "",
+                 "zonas": [{"nombre": "", "hace": "", "caja": [0, 0, 0, 0], "recorrido": "", "piezas": []}]}],
+  "tareas":  [{"id": "", "nombre": "", "cuando": "cada día a las 03:00", "pieza": "donde corre", "piezas": ["a qué afecta"],
+               "que": "", "codigo": [], "origen": ""}],
+  "alertas": [{"id": "", "nombre": "", "gravedad": "critica | aviso | info", "area": "copias, seguridad…", "piezas": [],
+               "que": "qué significa", "accion": "qué hacer", "estado": "ok | disparada | sin datos", "desde": "", "codigo": []}]
+}
+```
+
+Una pieza puede llevar `estado` cuando se opera el sistema en marcha:
+`{"salud": "ok | aviso | caida | parada", "detalle": "", "cuando": "", "fuente": "prometheus | claude | manual"}`.
+Lo pone Claude (por MCP) o un conector de solo lectura; el modo Operar colorea el mapa con él.
+
+`sistema.proyecto` (opcional) dice a qué proyecto pertenece un sistema, para agruparlo en Inicio y en el selector.
+Si falta, se deduce de la carpeta del código (`~/Projects/<proyecto>/...`) y de los enlaces con otros sistemas.
+
+Una pieza puede llevar `enlace` a otro sistema: `{"sistema": "infra-geosian", "pieza": "ct121", "como": "corre en"}`.
+Sin `pieza`, lleva al sistema entero (un contenedor que dentro tiene una aplicación con su propio mapa). Basta con
+ponerlo en un lado: la interfaz enseña también el camino de vuelta. Si el otro sistema no está abierto, lo dice.
+
+Una medición con `pieza` y sin `de`/`a` es el tiempo de una pieza entera (lo saca `importar_registro` de un registro
+de acceso, cruzando cada petición con la ruta y la vista que la atiende); su `trafico` es el del minuto punta, en
+peticiones por segundo, y Medir lo usa si la pieza no tiene `carga.trafico`.
+
+Y `carga`, para simular más tráfico en Medir:
+`{"capacidad": 0, "trafico": 0, "unidad": "peticiones/s", "como": "", "origen": "", "cuando": "", "codigo": []}`.
+`capacidad` es lo que aguanta (medido con una prueba, o sacado de la configuración: procesos de gunicorn, tamaño del
+pool de la base de datos, límites de la cola); `trafico`, lo que recibe hoy en hora punta (de registros de acceso o
+del código). Los dos son números de 0 en adelante y van en la misma unidad. Si una pieza tiene capacidad pero no
+tráfico, Medir lo estima con lo que le llega de quien la llama, y lo dice.
+
+Tipos de pieza: `pantalla`, `app`, `api`, `modulo`, `trabajador`, `planificador`, `db`, `cache`, `cola`, `ficheros`, `externo`;
+para infraestructura, `nodo`, `contenedor`, `maquina`, `red`, `almacen`, `copias`, `vigilancia`.
+
+Efectos: los mismos nombres que en Pacto (`db.read`, `db.write`, `cache.read`, `queue.push`, `net.send`, `fs.write`,
+`mail.send`, `push.send`...). En Pacto salen de `effects { ... }`; en otros lenguajes, del análisis o de la lectura.
+
+Reglas:
+
+- Los ids son cortos y estables: la interfaz los usa para enlazar piezas, datos, recorridos y cambios.
+- Ningún texto lleva HTML: la interfaz lo escapa todo.
+- Un recorrido solo usa piezas que existen en `piezas`.
+
+`sistema.fuente.ruta` es la carpeta del código. `sistema.fuente.junto` lista otras carpetas con código del mismo
+sistema, cuando el frontend y el backend viven en repositorios distintos: la herramienta `rutas` las cruza juntas
+(lo mismo que `pactocode --rutas FRONTEND BACKEND`). `sistema.fuente.commit` es el commit en que se hizo o se puso
+al día el modelo: con él, PactoCode dice qué ficheros citados han cambiado desde entonces (`/api/frescura` y la
+segunda línea de la herramienta `mapa`). Quien ponga al día un modelo debe actualizarlo. `sistema.fuente.prefijo`
+(opcional) es el nombre que llevan delante las citas de la carpeta principal cuando no coincide con el de la carpeta:
+Con3cta cita "Con3cta-ciudad/src/proxy.js" y su copia está en `Con3cta-ciudad-mijas3d`. Las citas también se pueden
+abrir desde la pantalla (`/api/fragmento`): solo las que el modelo cita y dentro de estas carpetas.

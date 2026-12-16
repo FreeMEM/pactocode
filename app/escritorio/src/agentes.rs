@@ -1,0 +1,626 @@
+//! Los agentes de esta máquina como un sistema más: las sesiones de Claude Code abiertas, quién manda a quién
+//! (la persona, los jefes de área, las sesiones de trabajo y los vigías) y lo que gasta cada cuenta.
+//!
+//! Todo se lee, nada se escribe: `~/.claude*/sessions/*.json` (cada sesión deja ahí su nombre y su estado),
+//! `~/Projects/areas.md` (el reparto de áreas), `~/.claude/cache/usage-now-*.json` (lo que deja la barra de estado)
+//! y `~/.claude/state/cuota-config.json` (los mandos del panel "Cuota semanal"). El modelo vive solo en memoria:
+//! no se guarda en disco, porque lleva lo último que se pidió a cada sesión.
+
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn casa() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+}
+
+fn ahora() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+}
+
+fn hace(seg: f64) -> String {
+    let s = seg.max(0.0);
+    if s < 90.0 {
+        "hace un momento".into()
+    } else if s < 5400.0 {
+        format!("hace {} min", (s / 60.0).round())
+    } else if s < 2.0 * 86400.0 {
+        format!("hace {} h", (s / 3600.0).round())
+    } else {
+        format!("hace {} días", (s / 86400.0).round())
+    }
+}
+
+pub struct Area {
+    pub id: String,
+    pub nombre: String,
+    pub jefe: Option<String>,
+    pub cuenta: String,
+    pub canal: Option<String>,
+    pub repos: Vec<String>,
+}
+
+/// `## geosian (Mientras Esperas S.L.)` con sus líneas `- Jefe: sesión `jefe-geosian``, `- Repos: `a`, `b*``…
+pub fn areas(texto: &str) -> Vec<Area> {
+    let mut v: Vec<Area> = Vec::new();
+    let tics = |l: &str| -> Vec<String> { l.split('`').skip(1).step_by(2).map(String::from).collect() };
+    for l in texto.lines() {
+        if let Some(t) = l.strip_prefix("## ") {
+            let nombre = t.split(" (").next().unwrap_or(t).trim().to_string();
+            if nombre.to_lowercase().starts_with("sin área") {
+                v.push(Area { id: "sin-area".into(), nombre: "Sin área".into(), jefe: None, cuenta: "ftapias".into(), canal: None, repos: Vec::new() });
+                continue;
+            }
+            let id = nombre.split_whitespace().next().unwrap_or("").to_lowercase();
+            v.push(Area { id, nombre, jefe: None, cuenta: String::new(), canal: None, repos: Vec::new() });
+            continue;
+        }
+        let Some(a) = v.last_mut() else { continue };
+        let l = l.trim_start_matches("- ").trim();
+        if l.starts_with("Jefe:") {
+            a.jefe = tics(l).into_iter().find(|x| x.starts_with("jefe-"));
+        } else if l.starts_with("Cuenta:") {
+            a.cuenta = l["Cuenta:".len()..].split_whitespace().next().unwrap_or("").to_string();
+        } else if l.starts_with("Canal:") {
+            a.canal = tics(l).into_iter().next();
+        } else if l.starts_with("Repos:") {
+            a.repos = tics(l);
+        }
+    }
+    v
+}
+
+/// ¿Esta carpeta es de uno de los repos del área? `geosian/*` vale para todo lo que cuelga de geosian;
+/// `trainalong-*-wt` para cualquier carpeta que empiece por trainalong- y acabe en -wt.
+fn de_area(carpeta: &str, a: &Area) -> bool {
+    let p = casa().join("Projects");
+    let Some(rel) = Path::new(carpeta).strip_prefix(&p).ok().and_then(|r| r.to_str()) else { return false };
+    let primero = rel.split('/').next().unwrap_or("");
+    a.repos.iter().any(|r| {
+        let r = r.trim_end_matches("/*");
+        match r.split_once('*') {
+            Some((ini, fin)) => primero.starts_with(ini) && primero.ends_with(fin),
+            None => primero == r,
+        }
+    })
+}
+
+/// Nombre, estado y carpeta de la sesión de Claude Code con ese proceso, si está viva.
+pub(crate) fn sesion_de(pid: u32) -> Option<Value> {
+    sesiones().into_iter().find(|s| s.pid == pid as u64).map(|s| {
+        let estado = match s.estado.as_str() { "busy" => "trabajando", "idle" => "esperando", "shell" => "en la terminal", e => e };
+        json!({"pid": pid, "nombre": s.nombre, "estado": estado, "carpeta": s.carpeta})
+    })
+}
+
+/// Las cuentas de Claude Code de esta máquina: "desarrollo" (`~/.claude`) y una por cada `~/.claude-NOMBRE`.
+pub(crate) fn cuentas() -> Vec<String> {
+    let mut v = vec!["desarrollo".to_string()];
+    if let Ok(rd) = fs::read_dir(casa()) {
+        let mut otras: Vec<String> = rd.flatten().filter(|d| d.path().is_dir())
+            .filter_map(|d| d.file_name().to_str()?.strip_prefix(".claude-").map(String::from)).collect();
+        otras.sort();
+        v.extend(otras);
+    }
+    v
+}
+
+/// El correo con el que está iniciada una cuenta, según su configuración local (`.claude.json`, `oauthAccount`).
+pub(crate) fn correo_de(cuenta: &str) -> Option<String> {
+    let fs_ = if cuenta == "desarrollo" { vec![casa().join(".claude.json"), casa().join(".claude/.claude.json")] }
+        else { vec![casa().join(format!(".claude-{cuenta}/.claude.json"))] };
+    fs_.iter().find_map(|f| {
+        let v: Value = serde_json::from_str(&fs::read_to_string(f).ok()?).ok()?;
+        v["oauthAccount"]["emailAddress"].as_str().map(String::from)
+    })
+}
+
+/// La cuenta del área a la que pertenece una carpeta según `~/Projects/areas.md`, con el nombre del área.
+pub(crate) fn cuenta_de_area(carpeta: &str) -> Option<(String, String)> {
+    let ars = fs::read_to_string(casa().join("Projects/areas.md")).map(|t| areas(&t)).unwrap_or_default();
+    ars.iter().filter(|a| a.id != "sin-area" && !a.cuenta.is_empty()).find(|a| de_area(carpeta, a)).map(|a| (a.nombre.clone(), a.cuenta.clone()))
+}
+
+/// Cómo va la cuota de una cuenta: VERDE, AMBAR o ROJO.
+pub(crate) fn nivel_cuota(cuenta: &str) -> String {
+    let cfg: Value = fs::read_to_string(casa().join(".claude/state/cuota-config.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    cuota(cuenta, &cfg)["nivel"].as_str().unwrap_or("VERDE").to_string()
+}
+
+struct Sesion {
+    pid: u64,
+    nombre: String,
+    estado: String,
+    carpeta: String,
+    cuenta: String,
+    id: String,
+    desde: f64,
+}
+
+fn sesiones() -> Vec<Sesion> {
+    let mut v = Vec::new();
+    let mut vistos = std::collections::HashSet::new();
+    for dir in [".claude", ".claude-ftapias"] {
+        let Ok(rd) = fs::read_dir(casa().join(dir).join("sessions")) else { continue };
+        for f in rd.flatten() {
+            let p = f.path();
+            if p.extension().is_none_or(|e| e != "json") {
+                continue;
+            }
+            let Ok(d) = fs::read_to_string(&p).map(|t| serde_json::from_str::<Value>(&t).unwrap_or(Value::Null)) else { continue };
+            let Some(pid) = d["pid"].as_u64() else { continue };
+            // Solo las vivas: el fichero se queda si la sesión se cerró mal.
+            if !Path::new(&format!("/proc/{pid}")).exists() || !vistos.insert(pid) {
+                continue;
+            }
+            v.push(Sesion {
+                pid,
+                nombre: d["name"].as_str().unwrap_or("sin nombre").to_string(),
+                estado: d["status"].as_str().unwrap_or("").to_string(),
+                carpeta: d["cwd"].as_str().unwrap_or("").to_string(),
+                cuenta: cuenta_de(pid),
+                id: d["sessionId"].as_str().unwrap_or("").to_string(),
+                desde: d["startedAt"].as_f64().map(|x| x / 1000.0).unwrap_or(0.0),
+            });
+        }
+    }
+    v
+}
+
+/// Con qué cuenta corre una sesión: su CLAUDE_CONFIG_DIR (~/.claude-ftapias -> ftapias; sin él, la de ~/.claude).
+/// Del entorno del proceso solo se mira esa variable.
+fn cuenta_de(pid: u64) -> String {
+    let env = fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+    env.split(|b| *b == 0)
+        .filter_map(|x| std::str::from_utf8(x).ok())
+        .find_map(|x| x.strip_prefix("CLAUDE_CONFIG_DIR="))
+        .and_then(|d| Path::new(d.trim_end_matches('/')).file_name()?.to_str()?.strip_prefix(".claude-").map(String::from))
+        .unwrap_or_else(|| "desarrollo".into())
+}
+
+/// La transcripción de una sesión: cuándo escribió por última vez, lo último que pidió la persona y qué otras
+/// sesiones le han escrito (los mensajes entre sesiones llegan como `<cross-session-message from-name="…">`).
+fn transcripcion(id: &str) -> (Option<f64>, Option<String>, Vec<String>) {
+    if id.is_empty() {
+        return (None, None, Vec::new());
+    }
+    for dir in [".claude", ".claude-ftapias"] {
+        let Ok(rd) = fs::read_dir(casa().join(dir).join("projects")) else { continue };
+        for p in rd.flatten() {
+            let f = p.path().join(format!("{id}.jsonl"));
+            let Ok(meta) = fs::metadata(&f) else { continue };
+            let cuando = meta.modified().ok().and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs_f64());
+            let mut texto = String::new();
+            if let Ok(mut fh) = fs::File::open(&f) {
+                let n = meta.len();
+                let _ = fh.seek(SeekFrom::Start(n.saturating_sub(400_000)));
+                let mut b = Vec::new();
+                let _ = fh.read_to_end(&mut b);
+                texto = String::from_utf8_lossy(&b).into_owned();
+            }
+            let mut pide = None;
+            let mut de = Vec::new();
+            for x in texto.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+                if x["type"] != "user" {
+                    continue;
+                }
+                let c = &x["message"]["content"];
+                let Some(t) = c.as_str().map(String::from).or_else(|| {
+                    c.as_array()?.iter().find(|b| b["type"] == "text").and_then(|b| b["text"].as_str()).map(String::from)
+                }) else { continue };
+                let t = t.trim();
+                if let Some(i) = t.find("from-name=\"") {
+                    let resto = &t[i + 11..];
+                    if let Some(nombre) = resto.split('"').next().filter(|n| !n.is_empty()) {
+                        if !de.iter().any(|d: &String| d == nombre) {
+                            de.push(nombre.to_string());
+                        }
+                    }
+                    continue;
+                }
+                // Las órdenes y avisos del sistema no son peticiones de la persona.
+                if pide.is_none() && !t.is_empty() && !t.starts_with('<') && !t.starts_with('[') && !t.starts_with("Another Claude session") {
+                    pide = Some(t.chars().take(140).collect::<String>());
+                }
+            }
+            return (cuando, pide, de);
+        }
+    }
+    (None, None, Vec::new())
+}
+
+/// Segundos desde 1970 de una fecha ISO como "2026-12-15T18:28:42.050Z" (siempre en UTC en las transcripciones).
+fn epoch(iso: &str) -> Option<f64> {
+    let (f, h) = iso.split_once('T')?;
+    let mut d = f.split('-').map(|x| x.parse::<i64>());
+    let (y, m, dd) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);
+    let h = h.trim_end_matches('Z');
+    let mut t = h.split(':');
+    let (hh, mm, ss) = (t.next()?.parse::<f64>().ok()?, t.next()?.parse::<f64>().ok()?, t.next()?.parse::<f64>().ok()?);
+    // Días desde 1970 (algoritmo de Howard Hinnant).
+    let y2 = if m <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + dd - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let dias = era * 146097 + doe - 719468;
+    Some(dias as f64 * 86400.0 + hh * 3600.0 + mm * 60.0 + ss)
+}
+
+/// Tokens que ha gastado una transcripción: lo que entra nuevo (entrada más lo que se escribe en caché), lo que sale,
+/// y lo que se relee de caché (barato, se cuenta aparte). Cada mensaje sale varias veces en el fichero (una por
+/// bloque), así que se cuenta por su id. Se lee por trozos: solo lo que se ha añadido desde la última vez.
+#[derive(Default, Clone)]
+pub struct Gasto {
+    leido: u64,
+    vistos: std::collections::HashSet<String>,
+    pub entrada: u64,
+    pub salida: u64,
+    pub cache: u64,
+    pub mensajes: u64,
+    /// Tokens nuevos (entrada + salida) por hora, para "en la última hora".
+    pub por_hora: HashMap<i64, u64>,
+}
+
+fn sumar(g: &mut Gasto, f: &Path) {
+    let Ok(meta) = fs::metadata(f) else { return };
+    if meta.len() < g.leido {
+        *g = Gasto::default();
+    }
+    if meta.len() == g.leido {
+        return;
+    }
+    let Ok(mut fh) = fs::File::open(f) else { return };
+    let _ = fh.seek(SeekFrom::Start(g.leido));
+    let mut b = Vec::new();
+    let _ = fh.read_to_end(&mut b);
+    // Solo hasta el último salto de línea: una línea a medio escribir se lee la próxima vez.
+    let Some(fin) = b.iter().rposition(|c| *c == b'\n') else { return };
+    g.leido += fin as u64 + 1;
+    for l in b[..fin].split(|c| *c == b'\n') {
+        if !l.windows(7).any(|w| w == b"\"usage\"") {
+            continue;
+        }
+        let Ok(x) = serde_json::from_slice::<Value>(l) else { continue };
+        let m = &x["message"];
+        let Some(id) = m["id"].as_str() else { continue };
+        if m["model"] == "<synthetic>" || !g.vistos.insert(id.to_string()) {
+            continue;
+        }
+        let u = &m["usage"];
+        let n = |k: &str| u[k].as_u64().unwrap_or(0);
+        let entra = n("input_tokens") + n("cache_creation_input_tokens");
+        g.entrada += entra;
+        g.salida += n("output_tokens");
+        g.cache += n("cache_read_input_tokens");
+        g.mensajes += 1;
+        if let Some(t) = x["timestamp"].as_str().and_then(epoch) {
+            *g.por_hora.entry((t / 3600.0).floor() as i64).or_default() += entra + n("output_tokens");
+        }
+    }
+}
+
+static GASTOS: std::sync::Mutex<Option<HashMap<PathBuf, Gasto>>> = std::sync::Mutex::new(None);
+
+/// Los subagentes de una sesión que están trabajando ahora (sin `finished` en su ficha y con su transcripción tocada
+/// hace menos de 2 horas) o que han terminado hace menos de 10 minutos. Cada uno con su encargo, su tipo y su gasto.
+/// Lee `projects/<carpeta>/<sesion>/subagents/agent-*.meta.json` y su `.jsonl`; no escribe nada.
+fn subagentes(id: &str) -> Vec<Value> {
+    if id.is_empty() {
+        return Vec::new();
+    }
+    let t = ahora();
+    let mut v = Vec::new();
+    for dir in [".claude", ".claude-ftapias"] {
+        let Ok(rd) = fs::read_dir(casa().join(dir).join("projects")) else { continue };
+        for p in rd.flatten() {
+            let d = p.path().join(id).join("subagents");
+            let Ok(rd) = fs::read_dir(&d) else { continue };
+            for e in rd.flatten() {
+                let f = e.path();
+                let Some(n) = f.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".jsonl")).map(String::from) else { continue };
+                let tocada = fs::metadata(&f).and_then(|m| m.modified()).ok()
+                    .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+                let meta: Value = fs::read_to_string(d.join(format!("{n}.meta.json"))).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+                let acabado = meta["finished"] == true;
+                let quieto = t - tocada;
+                if !((!acabado && quieto < 7200.0) || (acabado && quieto < 600.0)) {
+                    continue;
+                }
+                let mut cache = GASTOS.lock().unwrap();
+                let g = cache.get_or_insert_with(HashMap::new).entry(f.clone()).or_default();
+                sumar(g, &f);
+                v.push(json!({"id": n.trim_start_matches("agent-"), "encargo": meta["description"].as_str().unwrap_or("sin descripción"),
+                    "tipo": meta["agentType"].as_str().unwrap_or("agente"), "acabado": acabado, "quieto": hace(quieto),
+                    "tokens": g.entrada + g.salida, "mensajes": g.mensajes}));
+            }
+            return v;
+        }
+    }
+    v
+}
+
+/// El gasto de una sesión (su transcripción y las de sus subagentes) y cuántos subagentes ha lanzado.
+fn gasto(id: &str) -> Option<(Gasto, usize)> {
+    if id.is_empty() {
+        return None;
+    }
+    for dir in [".claude", ".claude-ftapias"] {
+        let Ok(rd) = fs::read_dir(casa().join(dir).join("projects")) else { continue };
+        for p in rd.flatten() {
+            let f = p.path().join(format!("{id}.jsonl"));
+            if !f.exists() {
+                continue;
+            }
+            let mut fs_: Vec<PathBuf> = vec![f];
+            let subs: Vec<PathBuf> = fs::read_dir(p.path().join(id).join("subagents")).into_iter().flatten().flatten()
+                .map(|e| e.path()).filter(|x| x.extension().is_some_and(|e| e == "jsonl")).collect();
+            let nsub = subs.len();
+            fs_.extend(subs);
+            let mut cache = GASTOS.lock().unwrap();
+            let c = cache.get_or_insert_with(HashMap::new);
+            let mut total = Gasto::default();
+            for f in fs_ {
+                let g = c.entry(f.clone()).or_default();
+                sumar(g, &f);
+                total.entrada += g.entrada;
+                total.salida += g.salida;
+                total.cache += g.cache;
+                total.mensajes += g.mensajes;
+                for (h, n) in &g.por_hora {
+                    *total.por_hora.entry(*h).or_default() += n;
+                }
+            }
+            return Some((total, nsub));
+        }
+    }
+    None
+}
+
+fn rama(carpeta: &str) -> Option<String> {
+    let mut d = PathBuf::from(carpeta);
+    for _ in 0..6 {
+        let g = d.join(".git");
+        let head = if g.is_dir() {
+            fs::read_to_string(g.join("HEAD")).ok()
+        } else if g.is_file() {
+            let t = fs::read_to_string(&g).ok()?;
+            let dir = t.trim().strip_prefix("gitdir: ")?;
+            fs::read_to_string(Path::new(dir).join("HEAD")).ok()
+        } else {
+            None
+        };
+        if let Some(h) = head {
+            return h.trim().strip_prefix("ref: refs/heads/").map(String::from);
+        }
+        if !d.pop() {
+            break;
+        }
+    }
+    None
+}
+
+/// Cómo va el gasto de una cuenta frente a su semana, con el mismo criterio que `cuota.py`.
+pub fn cuota(cuenta: &str, cfg: &Value) -> Value {
+    let f = if cuenta == "desarrollo" { "usage-now.json".to_string() } else { format!("usage-now-{cuenta}.json") };
+    let Ok(d) = fs::read_to_string(casa().join(".claude/cache").join(f)).map(|t| serde_json::from_str::<Value>(&t).unwrap_or(Value::Null)) else {
+        return json!({"cuenta": cuenta, "nivel": "VERDE", "motivo": "sin datos de uso"});
+    };
+    let t = ahora();
+    let s = &d["rl"]["seven_day"];
+    let c = &d["rl"]["five_hour"];
+    let mut uso7 = s["used_percentage"].as_f64();
+    let mut reset7 = s["resets_at"].as_f64();
+    let mut uso5 = c["used_percentage"].as_f64();
+    if c["resets_at"].as_f64().is_some_and(|r| r < t) {
+        uso5 = Some(0.0);
+    }
+    if reset7.is_some_and(|r| r < t) {
+        uso7 = Some(0.0);
+        reset7 = None;
+    }
+    let objetivo = cfg["objetivo"].as_f64().unwrap_or(95.0);
+    let edad = (t - d["t"].as_f64().unwrap_or(0.0)) / 60.0;
+    let Some(u7) = uso7 else { return json!({"cuenta": cuenta, "nivel": "VERDE", "motivo": "sin datos de uso"}) };
+    let quedan = (reset7.unwrap_or(t + 7.0 * 86400.0) - t).max(0.0);
+    let transcurrido = (1.0 - quedan / (7.0 * 86400.0)).clamp(0.0, 1.0);
+    let toca = objetivo * transcurrido;
+    let exceso = u7 - toca;
+    let dias = quedan / 86400.0;
+    let por_dia = if dias > 0.05 { (objetivo - u7).max(0.0) / dias } else { 0.0 };
+    let (ma, mr) = (cfg["margenAmbar"].as_f64().unwrap_or(5.0), cfg["margenRojo"].as_f64().unwrap_or(15.0));
+    let mut nivel = "VERDE";
+    if exceso > ma || u7 >= objetivo - 7.0 {
+        nivel = "AMBAR";
+    }
+    if exceso > mr || u7 >= objetivo {
+        nivel = "ROJO";
+    }
+    let mut motivo = format!("semana al {u7:.0} %, tocaría {toca:.0} %; quedan {dias:.1} días a {por_dia:.0} % por día");
+    if let Some(u5) = uso5 {
+        if u5 >= 90.0 {
+            nivel = "ROJO";
+            motivo += &format!("; ventana de 5 h al {u5:.0} %");
+        } else if u5 >= 75.0 && nivel == "VERDE" {
+            nivel = "AMBAR";
+            motivo += &format!("; ventana de 5 h al {u5:.0} %");
+        }
+    }
+    if cfg["piloto"] == false {
+        nivel = cfg["manual"][cuenta].as_str().unwrap_or("VERDE");
+        motivo = "nivel puesto a mano en el panel (piloto automático apagado)".into();
+    }
+    if edad > 90.0 {
+        motivo += &format!(" (dato de {})", hace(edad * 60.0));
+    }
+    let fin = reset7.unwrap_or(t + 7.0 * 86400.0);
+    json!({"cuenta": cuenta, "nivel": nivel, "motivo": motivo, "semana": u7, "toca": toca, "cinco_h": uso5, "por_dia": por_dia, "dias": dias,
+        "objetivo": objetivo, "inicio": fin - 7.0 * 86400.0, "fin": fin, "ahora": t, "historial": historial(cuenta, fin)})
+}
+
+/// Las muestras de esta semana de una cuenta, del historial que apunta `cuota.py` (solo se lee): [segundos, %].
+fn historial(cuenta: &str, fin: f64) -> Vec<[f64; 2]> {
+    let inicio = fin - 7.0 * 86400.0;
+    let Ok(t) = fs::read_to_string(casa().join(".claude/state/cuota-historial.jsonl")) else { return Vec::new() };
+    let mut v: Vec<[f64; 2]> = t.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|x| x["c"] == cuenta)
+        .filter_map(|x| Some([x["t"].as_f64()?, x["u7"].as_f64()?]))
+        .filter(|[ts, _]| *ts >= inicio && *ts <= fin)
+        .collect();
+    v.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    v
+}
+
+pub fn modelo() -> Value {
+    let cfg: Value = fs::read_to_string(casa().join(".claude/state/cuota-config.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    let ars = fs::read_to_string(casa().join("Projects/areas.md")).map(|t| areas(&t)).unwrap_or_default();
+    let ss = sesiones();
+    let t = ahora();
+    let mut piezas = vec![json!({"id": "tu", "nombre": "Tú", "tipo": "persona", "capa": "tu", "que": "El piloto: toda cadena de encargos empieza aquí.", "origen": "traza"})];
+    let mut conexiones = Vec::new();
+    let mut cuentas: Vec<String> = Vec::new();
+    for a in &ars {
+        if !cuentas.contains(&a.cuenta) && !a.cuenta.is_empty() {
+            cuentas.push(a.cuenta.clone());
+        }
+        piezas.push(json!({"id": format!("area-{}", a.id), "nombre": a.nombre, "tipo": "grupo", "capa": "trabajo",
+            "que": format!("Área {}: cuenta {}{}.", a.nombre, a.cuenta, a.canal.as_ref().map(|c| format!(", canal {c}")).unwrap_or_default()),
+            "lista": a.repos, "lista_titulo": "Repos", "origen": "lectura", "codigo": [{"ruta": "~/Projects/areas.md", "linea": 1}]}));
+    }
+    for s in &ss {
+        if !cuentas.contains(&s.cuenta) {
+            cuentas.push(s.cuenta.clone());
+        }
+    }
+    let mut cuotas = Vec::new();
+    for c in &cuentas {
+        let q = cuota(c, &cfg);
+        let salud = match q["nivel"].as_str() { Some("ROJO") => "caida", Some("AMBAR") => "aviso", _ => "ok" };
+        piezas.push(json!({"id": format!("cuenta-{c}"), "nombre": format!("Cuenta {c}"), "tipo": "cuenta", "capa": "cuentas",
+            "que": q["motivo"], "estado": {"salud": salud, "detalle": format!("{}: {}", q["nivel"].as_str().unwrap_or(""), q["motivo"].as_str().unwrap_or("")), "fuente": "cuota"}, "origen": "traza"}));
+        cuotas.push(q);
+    }
+    let mut por_area: HashMap<String, usize> = HashMap::new();
+    for s in &ss {
+        let id = format!("s{}", s.pid);
+        let jefe_de = ars.iter().find(|a| a.jefe.as_deref() == Some(s.nombre.as_str()));
+        let vigia = matches!(s.nombre.as_str(), "signal" | "telegram");
+        let area = jefe_de.or_else(|| ars.iter().find(|a| a.canal.as_deref() == Some(s.nombre.as_str())))
+            .or_else(|| ars.iter().filter(|a| a.id != "sin-area").find(|a| de_area(&s.carpeta, a)));
+        let (capa, papel) = if jefe_de.is_some() { ("jefes", "jefe") } else if vigia { ("vigias", "vigía") } else { ("trabajo", "trabajo") };
+        let (ultima, pide, de) = transcripcion(&s.id);
+        let quieta = ultima.map(|u| t - u).unwrap_or(t - s.desde);
+        let carpeta = s.carpeta.replace(&casa().to_string_lossy().to_string(), "~");
+        let r = rama(&s.carpeta);
+        let estado = match s.estado.as_str() { "busy" => "trabajando", "idle" => "esperando", "shell" => "en la terminal", e => e };
+        let mut p = json!({"id": id, "nombre": s.nombre, "tipo": "agente", "capa": capa,
+            "que": format!("{}{}", carpeta, r.as_ref().map(|r| format!(" · rama {r}")).unwrap_or_default()),
+            "agente": {"papel": papel, "estado": estado, "ultima": hace(quieta), "quieta_min": (quieta / 60.0).floor(), "cuenta": s.cuenta, "abierta": hace(t - s.desde),
+                       "carpeta": carpeta, "rama": r, "pide": pide},
+            "estado": {"salud": if s.estado == "busy" { "ok" } else if quieta > 86400.0 { "parada" } else { "quieta" },
+                       "detalle": format!("{estado}, última actividad {}", hace(quieta)), "fuente": "sesiones"},
+            "origen": "traza"});
+        if let Some(a) = area {
+            if papel == "trabajo" {
+                p["padre"] = json!(format!("area-{}", a.id));
+                *por_area.entry(a.id.clone()).or_default() += 1;
+            }
+            p["agente"]["area"] = json!(a.nombre);
+        }
+        if let Some((g, nsub)) = gasto(&s.id) {
+            let h = (t / 3600.0).floor() as i64;
+            let hora = g.por_hora.get(&h).copied().unwrap_or(0) + g.por_hora.get(&(h - 1)).copied().unwrap_or(0) * ((3600.0 - t % 3600.0) / 3600.0) as u64;
+            let dia: u64 = (0..24).map(|k| g.por_hora.get(&(h - k)).copied().unwrap_or(0)).sum();
+            p["agente"]["tokens"] = json!({"entrada": g.entrada, "salida": g.salida, "cache": g.cache, "mensajes": g.mensajes,
+                "hora": hora, "dia": dia, "subagentes": nsub});
+        }
+        let capa_s = p["capa"].clone();
+        piezas.push(p);
+        conexiones.push(json!({"de": id, "a": format!("cuenta-{}", s.cuenta), "efecto": "gasta", "origen": "traza"}));
+        // Sus subagentes de ahora, como piezas hijas de la sesión.
+        for x in subagentes(&s.id) {
+            let sid = format!("{id}-{}", x["id"].as_str().unwrap_or(""));
+            let acabado = x["acabado"] == true;
+            let estado = if acabado { "terminado" } else { "trabajando" };
+            piezas.push(json!({"id": sid, "nombre": x["encargo"], "tipo": "subagente", "capa": capa_s, "padre": id,
+                "que": format!("Subagente {} de {}: {}.", x["tipo"].as_str().unwrap_or(""), s.nombre, x["encargo"].as_str().unwrap_or("")),
+                "agente": {"papel": "subagente", "estado": estado, "ultima": x["quieto"], "cuenta": s.cuenta, "tipo": x["tipo"],
+                           "tokens": {"total": x["tokens"], "mensajes": x["mensajes"]}},
+                "estado": {"salud": if acabado { "quieta" } else { "ok" }, "detalle": format!("{estado}, última actividad {}", x["quieto"].as_str().unwrap_or("")), "fuente": "sesiones"},
+                "origen": "traza"}));
+        }
+        // Quién le ha escrito últimamente (mensajes entre sesiones).
+        for n in de {
+            if let Some(o) = ss.iter().find(|x| x.nombre == n) {
+                conexiones.push(json!({"de": format!("s{}", o.pid), "a": id, "efecto": "escribe", "lleva": "mensajes entre sesiones", "origen": "traza"}));
+            }
+        }
+        if papel == "jefe" {
+            conexiones.push(json!({"de": "tu", "a": id, "efecto": "manda", "lleva": "encargos y permisos", "origen": "traza"}));
+            if let Some(a) = jefe_de {
+                conexiones.push(json!({"de": id, "a": format!("area-{}", a.id), "efecto": "reparte", "lleva": "sesiones de trabajo", "origen": "lectura"}));
+            }
+        } else if papel == "vigía" {
+            if let Some(j) = area.and_then(|a| a.jefe.as_ref()).and_then(|j| ss.iter().find(|x| &x.nombre == j)) {
+                conexiones.push(json!({"de": id, "a": format!("s{}", j.pid), "efecto": "avisa", "lleva": "mensajes del canal", "origen": "lectura"}));
+            }
+        } else if area.is_none() {
+            conexiones.push(json!({"de": "tu", "a": id, "efecto": "manda", "origen": "traza"}));
+        }
+    }
+    // Un área sin sesiones abiertas no se pinta.
+    piezas.retain(|p| !p["id"].as_str().unwrap_or("").starts_with("area-") || por_area.contains_key(p["id"].as_str().unwrap_or("").trim_start_matches("area-")));
+    let ids: std::collections::HashSet<String> = piezas.iter().filter_map(|p| p["id"].as_str().map(String::from)).collect();
+    conexiones.retain(|c| ids.contains(c["de"].as_str().unwrap_or("")) && ids.contains(c["a"].as_str().unwrap_or("")));
+    let max = cfg["maxSesiones"].as_u64().unwrap_or(3);
+    let mut hallazgos = Vec::new();
+    for (a, n) in &por_area {
+        if *n as u64 > max {
+            hallazgos.push(json!({"tipo": "otro", "gravedad": "media", "frase": format!("El área {a} tiene {n} sesiones de trabajo abiertas; el tope es {max}."),
+                "piezas": [format!("area-{a}")], "origen": "traza", "verificado": true}));
+        }
+    }
+    let viejas: Vec<String> = piezas.iter().filter(|p| p["agente"]["quieta_min"].as_f64().is_some_and(|q| q > 1440.0) && p["agente"]["papel"] == "trabajo")
+        .filter_map(|p| p["id"].as_str().map(String::from)).collect();
+    if !viejas.is_empty() {
+        hallazgos.push(json!({"tipo": "otro", "gravedad": "baja", "frase": format!("{} sesiones de trabajo llevan más de un día sin hacer nada: se pueden cerrar.", viejas.len()),
+            "piezas": viejas, "origen": "traza", "verificado": true, "arreglo": "Escribe /exit en cada una, o pide al jefe de su área que pase /limpieza."}));
+    }
+    json!({"version": 0, "sistema": {"id": "agentes", "nombre": "Agentes de esta máquina", "orden": 1, "vivo": true,
+            "que": format!("{} sesiones de Claude abiertas, quién manda a quién y lo que gasta cada cuenta. Se lee en vivo de esta máquina; no se guarda.", ss.len())},
+        "capas": [{"id": "tu", "nombre": "Tú"}, {"id": "jefes", "nombre": "Jefes de área"}, {"id": "vigias", "nombre": "Vigías de canal"},
+                  {"id": "trabajo", "nombre": "Sesiones de trabajo"}, {"id": "cuentas", "nombre": "Cuentas y cuota"}],
+        "piezas": piezas, "conexiones": conexiones, "hallazgos": hallazgos,
+        // Las áreas de ~/Projects/areas.md, también las que no tienen nada abierto: para abrir una sesión de trabajo.
+        "areas": ars.iter().filter(|a| a.id != "sin-area").map(|a| json!({"id": a.id, "nombre": a.nombre, "cuenta": a.cuenta, "jefe": a.jefe,
+            "jefe_abierto": a.jefe.as_ref().is_some_and(|j| ss.iter().any(|s| &s.nombre == j)), "abiertas": por_area.get(&a.id).copied().unwrap_or(0),
+            "carpetas": a.repos.iter().map(|r| r.trim_end_matches("/*")).filter(|r| !r.contains('*')).map(|r| format!("~/Projects/{r}")).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+        "sesiones": ss.iter().map(|s| s.nombre.clone()).collect::<Vec<_>>(),
+        "cuota": {"cuentas": cuotas, "mandos": cfg, "panel": "https://claude.ai/artifact/VXS3Quvk1XBrEfbwpCLqBs"}})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lee_fechas() {
+        assert_eq!(epoch("1970-01-02T00:00:00Z"), Some(86400.0));
+        assert_eq!(epoch("2026-12-15T18:28:42.5Z"), Some(1797359322.5));
+    }
+
+    #[test]
+    fn lee_areas() {
+        let t = "# Áreas\n\n## geosian (Mientras Esperas S.L.)\n\n- Cuenta: ftapias (`~/.claude-ftapias`), desde ayer\n- Jefe: sesión `jefe-geosian`, en `~/Projects/geosian`\n- Canal: Signal (sesión `signal`)\n- Repos: `geosian/*`, `trainalong-*-wt`\n\n## Sin área (personales)\n";
+        let a = areas(t);
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0].id, "geosian");
+        assert_eq!(a[0].jefe.as_deref(), Some("jefe-geosian"));
+        assert_eq!(a[0].canal.as_deref(), Some("signal"));
+        assert_eq!(a[0].cuenta, "ftapias");
+        assert_eq!(a[0].repos, ["geosian/*", "trainalong-*-wt"]);
+    }
+}

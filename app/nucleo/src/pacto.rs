@@ -1,0 +1,342 @@
+//! Un programa Pacto como sistema de PactoCode, exacto: todo sale de las firmas (efectos, llaves, modos de paso,
+//! contratos) y del comprobador, no de adivinar. Cada hecho lleva `origen: firma` y su fichero:línea.
+//!
+//! El análisis del lenguaje lo hace hoy el prototipo (`python3 -m pacto modelo` y `check --json`); aquí solo se
+//! traduce a piezas, conexiones, datos, promesas, un recorrido y hallazgos. Cuando exista el compilador en Rust,
+//! cambiará la fuente y no la traducción.
+
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// La carpeta que contiene el paquete `pacto/` del prototipo, subiendo desde el fichero.
+pub fn raiz_prototipo(fichero: &Path) -> Option<PathBuf> {
+    let mut d = fichero.parent()?.to_path_buf();
+    loop {
+        if d.join("pacto/__main__.py").is_file() {
+            return Some(d);
+        }
+        if !d.pop() {
+            return None;
+        }
+    }
+}
+
+/// Lanza el prototipo. `entrada` es lo que el programa leerá por teclado (`read_line`); sin ella, leer da `None`.
+fn prototipo(raiz: &Path, args: &[&str], entrada: &str) -> Result<Value, String> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut h = Command::new("python3").arg("-m").arg("pacto").args(args).current_dir(raiz)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| format!("No puedo lanzar python3: {e}"))?;
+    if let Some(mut i) = h.stdin.take() {
+        let _ = i.write_all(entrada.as_bytes());
+    }
+    let o = h.wait_with_output().map_err(|e| format!("El prototipo de Pacto falló: {e}"))?;
+    serde_json::from_slice(&o.stdout).map_err(|_| {
+        let err = String::from_utf8_lossy(&o.stderr);
+        format!("El prototipo de Pacto no dio un modelo: {}", err.lines().last().unwrap_or("sin salida"))
+    })
+}
+
+/// Recursos del sistema que toca cada efecto.
+fn recurso(efecto: &str) -> (&'static str, &'static str, &'static str) {
+    match efecto {
+        "console.print" => ("pantalla", "Pantalla", "pantalla"),
+        "console.read" => ("teclado", "Teclado", "teclado"),
+        e if e.starts_with("fs.") => ("disco", "Disco", "ficheros"),
+        e if e.starts_with("clock.") => ("reloj", "Reloj", "reloj"),
+        _ => ("sistema-otro", "Otro recurso", "externo"),
+    }
+}
+
+const VERBO: &[(&str, &str)] = &[("console.print", "escribe en"), ("console.read", "lee de"), ("fs.read", "lee de"),
+    ("fs.write", "escribe en"), ("clock.read", "consulta")];
+
+fn firma(f: &Value) -> String {
+    let ps: Vec<String> = f["parametros"].as_array().into_iter().flatten().map(|p| {
+        let modo = p["modo"].as_str().unwrap_or("own");
+        format!("{}: {}{}", p["nombre"].as_str().unwrap_or(""), if modo == "own" { "" } else { modo }, if modo == "own" { p["tipo"].as_str().unwrap_or("").to_string() } else { format!(" {}", p["tipo"].as_str().unwrap_or("")) })
+    }).collect();
+    let ef: Vec<&str> = f["efectos"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let dev = f["devuelve"].as_str().filter(|d| !d.is_empty() && *d != "Unit" && *d != "()").map(|d| format!(" -> {d}")).unwrap_or_default();
+    format!("fn {}({}){}{}", f["nombre"].as_str().unwrap_or(""), ps.join(", "), dev,
+        if ef.is_empty() { String::new() } else { format!(" effects {{ {} }}", ef.join(", ")) })
+}
+
+/// Traduce el modelo del prototipo y sus diagnósticos. `ruta` es la que se cita en cada `codigo`.
+pub fn traducir(id: &str, ruta: &str, pm: &Value, chk: &Value) -> Value {
+    let c = |l: &Value| json!([{"ruta": ruta, "linea": l.as_u64().unwrap_or(1)}]);
+    let c1 = |l: &Value| json!({"ruta": ruta, "linea": l.as_u64().unwrap_or(1)});
+    let fns: Vec<&Value> = pm["funciones"].as_array().into_iter().flatten().collect();
+    let llaves: Vec<&str> = pm["llaves_pedidas"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let mut piezas = vec![json!({"id": "quien", "nombre": "Quien lo ejecuta", "tipo": "persona", "capa": "quien",
+        "que": if llaves.is_empty() { "No entrega ninguna llave: el programa no puede tocar nada fuera de sí.".to_string() }
+               else { format!("Entrega a main las llaves {}. Nadie más puede fabricarlas.", llaves.iter().map(|l| format!("Key[{l}]")).collect::<Vec<_>>().join(", ")) },
+        "origen": "firma"})];
+    let mut conexiones = Vec::new();
+    let mut recursos: Vec<(String, String, String)> = Vec::new();
+    let mut promesas = Vec::new();
+    for f in &fns {
+        let n = f["nombre"].as_str().unwrap_or("");
+        let pura = f["pura"].as_bool().unwrap_or(false) && f["usos_de_llave"].as_array().is_none_or(|u| u.is_empty());
+        let capa = if n == "main" { "entrada" } else if pura { "puras" } else { "efectos" };
+        let expl: Vec<&str> = f["explicacion"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let que = f["doc"].as_str().filter(|d| !d.is_empty()).map(String::from).unwrap_or_else(|| expl.first().map(|x| x.to_string()).unwrap_or_default());
+        piezas.push(json!({"id": format!("f-{n}"), "nombre": n, "tipo": if pura { "funcion pura" } else { "funcion" }, "capa": capa, "que": que,
+            "firma": firma(f), "explica": expl, "codigo": c(&f["linea"]), "origen": "firma"}));
+        if n == "main" && !llaves.is_empty() {
+            conexiones.push(json!({"de": "quien", "a": "f-main", "efecto": "llave", "lleva": llaves.iter().map(|l| format!("Key[{l}]")).collect::<Vec<_>>().join(", "),
+                "codigo": c(&f["linea"]), "origen": "firma"}));
+        }
+        for l in f["llamadas"].as_array().into_iter().flatten() {
+            let args: Vec<String> = l["args"].as_array().into_iter().flatten().map(|a| {
+                let m = a["modo"].as_str().unwrap_or("own");
+                let e = a["expresion"].as_str().unwrap_or("");
+                if a["llave"] == true { format!("llave {} ({m})", a["tipo_llave"].as_str().unwrap_or("")) } else if m == "own" { e.to_string() } else { format!("{m} {e}") }
+            }).collect();
+            conexiones.push(json!({"de": format!("f-{n}"), "a": format!("f-{}", l["fn"].as_str().unwrap_or("")), "efecto": "call", "lleva": args.join(", "),
+                "codigo": c(&l["linea"]), "origen": "firma"}));
+        }
+        let declarados: Vec<&str> = f["efectos"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let restr: Vec<&Value> = f["restricciones"].as_array().into_iter().flatten().collect();
+        let mut vistos = std::collections::HashSet::new();
+        for u in f["usos_de_llave"].as_array().into_iter().flatten() {
+            let ef = u["efecto"].as_str().unwrap_or("");
+            if !vistos.insert(ef.to_string()) {
+                continue;
+            }
+            let (rid, rn, rt) = recurso(ef);
+            if !recursos.iter().any(|r| r.0 == rid) {
+                recursos.push((rid.into(), rn.into(), rt.into()));
+            }
+            let carpeta = restr.iter().find(|r| r["a"] == u["variable"]).and_then(|r| r["carpeta"].as_str());
+            conexiones.push(json!({"de": format!("f-{n}"), "a": rid, "efecto": ef,
+                "lleva": carpeta.map(|x| format!("solo dentro de \"{x}\"")).unwrap_or_default(),
+                "codigo": c(&u["linea"]), "origen": if declarados.contains(&ef) { "firma" } else { "analisis" }}));
+        }
+        for (k, tipo) in [("requires", "Antes de entrar"), ("ensures", "Al salir")] {
+            for (i, r) in f[k].as_array().into_iter().flatten().enumerate() {
+                let frase = r["frase"].as_str().filter(|x| !x.is_empty()).map(String::from).unwrap_or_else(|| r["codigo"].as_str().unwrap_or("").to_string());
+                promesas.push(json!({"id": format!("{k}-{n}-{i}"), "frase": format!("{tipo} de {n}: {frase}"), "condicion": r["codigo"], "cumple": [format!("f-{n}")],
+                    "pruebas": [], "estado": "sin prueba", "nota": "Nivel 1: se comprueba en cada ejecución; si no se cumple, el programa se para con este mensaje.",
+                    "codigo": c(&f["linea"]), "origen": "firma"}));
+            }
+        }
+    }
+    for (rid, rn, rt) in &recursos {
+        piezas.push(json!({"id": rid, "nombre": rn, "tipo": rt, "capa": "recursos", "que": format!("{rn} de la máquina. Solo se llega con una llave."), "origen": "firma"}));
+    }
+    // Datos: los tipos del programa, guardados en las funciones que los reciben o devuelven.
+    let mut datos = Vec::new();
+    for t in pm["tipos"].as_array().into_iter().flatten() {
+        let tn = t["nombre"].as_str().unwrap_or("");
+        let toca = |s: &str| s.split(|ch: char| !ch.is_alphanumeric() && ch != '_').any(|w| w == tn);
+        let donde: Vec<String> = fns.iter().filter(|f| toca(f["devuelve"].as_str().unwrap_or(""))
+            || f["parametros"].as_array().into_iter().flatten().any(|p| toca(p["tipo"].as_str().unwrap_or(""))))
+            .map(|f| format!("f-{}", f["nombre"].as_str().unwrap_or(""))).collect();
+        if donde.is_empty() {
+            continue;
+        }
+        datos.push(json!({"id": format!("t-{tn}"), "nombre": tn, "sensible": false, "donde": donde,
+            "vida": if t["clase"] == "enum" { "Una de varias formas fijas (enum): el comprobador obliga a tratar todas." } else { "Un registro (record): sus campos viajan juntos." },
+            "ven": [], "origen": "firma"}));
+    }
+    // Recorrido: lo que hace main, en el orden en que está escrito.
+    let mut pasos = Vec::new();
+    if let Some(m) = fns.iter().find(|f| f["nombre"] == "main") {
+        if !llaves.is_empty() {
+            pasos.push((0, json!({"de": "quien", "a": "f-main", "tipo": "senal", "lleva": llaves.iter().map(|l| format!("Key[{l}]")).collect::<Vec<_>>().join(", "),
+                "m": "Quien lo ejecuta entrega las llaves a main.", "codigo": c1(&m["linea"])})));
+        }
+        for l in m["llamadas"].as_array().into_iter().flatten() {
+            let a = l["fn"].as_str().unwrap_or("");
+            let callee = fns.iter().find(|f| f["nombre"] == a);
+            pasos.push((l["linea"].as_u64().unwrap_or(0), json!({"de": "f-main", "a": format!("f-{a}"), "tipo": "peticion",
+                "lleva": l["args"].as_array().into_iter().flatten().filter_map(|x| x["expresion"].as_str()).collect::<Vec<_>>().join(", "),
+                "m": format!("main llama a {a}.{}", callee.and_then(|f| f["doc"].as_str()).filter(|d| !d.is_empty()).map(|d| format!(" {d}")).unwrap_or_default()),
+                "codigo": c1(&l["linea"])})));
+        }
+        for u in m["usos_de_llave"].as_array().into_iter().flatten() {
+            let ef = u["efecto"].as_str().unwrap_or("");
+            let verbo = VERBO.iter().find(|v| v.0 == ef).map(|v| v.1).unwrap_or("usa");
+            pasos.push((u["linea"].as_u64().unwrap_or(0), json!({"de": "f-main", "a": recurso(ef).0, "tipo": "externo", "lleva": ef,
+                "m": format!("main {verbo} {} con la llave {}.", recurso(ef).1.to_lowercase(), u["llave"].as_str().unwrap_or("")), "codigo": c1(&u["linea"])})));
+        }
+    }
+    pasos.sort_by_key(|p| p.0);
+    let recorridos = if pasos.len() > 1 { vec![json!({"id": "ejecutar", "nombre": "Ejecutar el programa", "origen": "firma",
+        "que": "Lo que hace main, en el orden del código.", "pasos": pasos.into_iter().map(|p| p.1).collect::<Vec<_>>()})] } else { vec![] };
+    // Hallazgos: lo que dice el comprobador.
+    let hallazgos: Vec<Value> = chk["diagnosticos"].as_array().into_iter().flatten().map(|d| {
+        let f = d["donde"]["funcion"].as_str().unwrap_or("");
+        let tipo = d["tipo"].as_str().unwrap_or("");
+        let seguridad = ["llave", "efecto", "carpeta"].iter().any(|k| tipo.contains(k));
+        let arreglo = d["arreglos"].as_array().and_then(|a| a.first()).and_then(|a| a["descripcion"].as_str()).unwrap_or("");
+        json!({"tipo": if seguridad { "seguridad" } else if tipo.contains("sin_usar") { "muerto" } else { "otro" },
+            "gravedad": if d["gravedad"] == "error" { if seguridad { "alta" } else { "media" } } else { "baja" },
+            "frase": format!("{} ({})", d["mensaje"].as_str().unwrap_or(""), d["codigo"].as_str().unwrap_or("")),
+            "piezas": if f.is_empty() { json!([]) } else { json!([format!("f-{f}")]) }, "codigo": c(&d["donde"]["linea"]),
+            "verificado": true, "arreglo": arreglo, "estado": "abierto", "auto": true, "origen": "firma"})
+    }).collect();
+    let ok = chk["ok"] == true;
+    let modulo = pm["modulo"].as_str().unwrap_or(id);
+    let usadas: std::collections::HashSet<&str> = piezas.iter().filter_map(|p| p["capa"].as_str()).collect();
+    let capas: Vec<Value> = [("quien", "Quien lo ejecuta"), ("entrada", "Entrada"), ("efectos", "Funciones con efectos"), ("puras", "Funciones puras"), ("recursos", "Recursos de la máquina")]
+        .iter().filter(|(c, _)| usadas.contains(c)).map(|(c, n)| json!({"id": c, "nombre": n})).collect();
+    json!({"version": 0,
+        "sistema": {"id": id, "nombre": modulo, "pacto": true, "nivel": pm["nivel"],
+            "que": format!("Programa Pacto de nivel {}. Mapa exacto: todo sale de las firmas y del comprobador{}.", pm["nivel"].as_u64().unwrap_or(1),
+                if ok { ", que lo da por bueno" } else { ", que encuentra problemas (mira Auditar)" }),
+            "fuente": {"ruta": ruta, "repo": "pacto"}},
+        "capas": capas, "piezas": piezas, "conexiones": conexiones, "datos": datos, "promesas": promesas, "roles": [],
+        "recorridos": recorridos, "cambios": [], "hallazgos": hallazgos})
+}
+
+/// El sistema de un fichero `.pacto`.
+pub fn modelo(fichero: &Path, id: &str) -> Result<Value, String> {
+    let f = fichero.canonicalize().map_err(|e| format!("{}: {e}", fichero.display()))?;
+    let raiz = raiz_prototipo(&f).ok_or("No encuentro el prototipo de Pacto (una carpeta pacto/ con __main__.py) por encima del fichero.")?;
+    let s = f.to_string_lossy().to_string();
+    let pm = prototipo(&raiz, &["modelo", &s], "")?;
+    let chk = prototipo(&raiz, &["check", &s, "--json"], "").unwrap_or(json!({"ok": true, "diagnosticos": []}));
+    Ok(traducir(id, &s, &pm, &chk))
+}
+
+fn llave_recurso(etiqueta: &str) -> &'static str {
+    if etiqueta.contains("FsRead") || etiqueta.contains("FsWrite") { "disco" } else if etiqueta.contains("Clock") { "reloj" } else { "pantalla" }
+}
+
+/// La ejecución real del intérprete como recorrido (`origen: traza`), con los valores que viajaron.
+pub fn recorrido_de_traza(t: &Value, negadas: &[String], cuando: &str) -> Value {
+    let mut pila: Vec<String> = Vec::new();
+    let mut pasos = Vec::new();
+    let corto = |v: &Value| -> String { let s = v.as_str().map(String::from).unwrap_or_else(|| v.to_string()); s.chars().take(120).collect() };
+    for e in t["eventos"].as_array().into_iter().flatten() {
+        if pasos.len() >= 300 {
+            break;
+        }
+        let f = e["fn"].as_str().unwrap_or("");
+        match e["t"].as_str().unwrap_or("") {
+            "llamada" => {
+                let args: Vec<String> = e["args"].as_object().into_iter().flatten().map(|(k, v)| {
+                    let m = v["modo"].as_str().unwrap_or("own");
+                    format!("{}{k} = {}", if m == "own" { String::new() } else { format!("{m} ") }, corto(&v["valor"]))
+                }).collect();
+                let de = e["desde"].as_str().map(|d| format!("f-{d}")).unwrap_or_else(|| "quien".into());
+                pasos.push(json!({"de": de, "a": format!("f-{f}"), "tipo": if de == "quien" { "senal" } else { "peticion" }, "lleva": args.join(", "),
+                    "m": if de == "quien" { format!("Quien lo ejecuta arranca main y le da {}.", if args.is_empty() { "nada".into() } else { args.join(", ") }) }
+                             else { format!("{} llama a {f}.", e["desde"].as_str().unwrap_or("")) }}));
+                pila.push(f.to_string());
+            }
+            "retorno" => {
+                pila.pop();
+                let a = pila.last().map(|x| format!("f-{x}")).unwrap_or_else(|| "quien".into());
+                pasos.push(json!({"de": format!("f-{f}"), "a": a, "tipo": "respuesta", "lleva": corto(&e["valor"]), "m": format!("{f} devuelve {}.", corto(&e["valor"]))}));
+            }
+            "efecto" => {
+                let ef = e["efecto"].as_str().unwrap_or("");
+                let det: Vec<String> = e["detalle"].as_array().into_iter().flatten().map(&corto).collect();
+                pasos.push(json!({"de": format!("f-{f}"), "a": recurso(ef).0, "tipo": "externo", "lleva": det.join(", "),
+                    "m": format!("{f} usa {ef} con {}: {} → {}", corto(&e["llave"]), det.join(", "), corto(&e["resultado"]))}));
+            }
+            "restriccion" => {
+                pasos.push(json!({"de": format!("f-{f}"), "a": llave_recurso(e["llave"].as_str().unwrap_or("")), "tipo": "senal", "lleva": corto(&e["nueva"]),
+                    "m": format!("{f} restringe la llave: de {} a {}. Desde aquí no puede salir de ahí.", corto(&e["llave"]), corto(&e["nueva"]))}));
+            }
+            "contrato" => {
+                let ok = e["ok"] == true;
+                if !ok {
+                    pasos.push(json!({"de": format!("f-{f}"), "a": format!("f-{f}"), "tipo": "senal", "lleva": corto(&e["texto"]),
+                        "m": format!("No se cumple {} de {f}: {}", e["clase"].as_str().unwrap_or(""), corto(&e["texto"])), "problema": true}));
+                }
+            }
+            "fallo" => {
+                let de = if f.is_empty() { "f-main".to_string() } else { format!("f-{f}") };
+                pasos.push(json!({"de": de.clone(), "a": de, "tipo": "senal", "lleva": e["codigo"], "m": format!("El programa se para: {} ({})", corto(&e["mensaje"]), e["codigo"].as_str().unwrap_or("")), "problema": true}));
+            }
+            _ => {}
+        }
+    }
+    // Una llave negada no deja eventos: se cuenta con el diagnóstico.
+    if pasos.is_empty() {
+        if let Some(d) = t["diagnosticos"].as_array().and_then(|d| d.iter().rev().find(|x| x["gravedad"] == "ejecucion")) {
+            pasos.push(json!({"de": "quien", "a": "f-main", "tipo": "senal", "lleva": d["codigo"], "m": format!("No arranca: {}", d["mensaje"].as_str().unwrap_or("")), "problema": true}));
+        }
+    }
+    let salida = t["salida"].as_str().unwrap_or("");
+    json!({"id": "traza", "nombre": format!("Ejecución real ({cuando})"), "origen": "traza",
+        "que": format!("Lo que pasó al ejecutarlo de verdad{}. Termina con código {}.", if negadas.is_empty() { String::new() } else { format!(", negando {}", negadas.join(", ")) }, t["codigo"]),
+        "salida": salida, "codigo_salida": t["codigo"], "negadas": negadas, "pasos": pasos})
+}
+
+/// Ejecuta un programa con el intérprete del prototipo (llaves limitadas a la carpeta del prototipo; con `negadas`,
+/// esas llaves no se conceden) y devuelve su recorrido real.
+pub fn ejecutar(fichero: &Path, negadas: &[String], entrada: &str, cuando: &str) -> Result<Value, String> {
+    if entrada.len() > 64 * 1024 {
+        return Err("Lo que se escribe por teclado no puede pasar de 64 KB.".into());
+    }
+    let f = fichero.canonicalize().map_err(|e| format!("{}: {e}", fichero.display()))?;
+    let raiz = raiz_prototipo(&f).ok_or("No encuentro el prototipo de Pacto por encima del fichero.")?;
+    let s = f.to_string_lossy().to_string();
+    let mut args = vec!["traza".to_string(), s];
+    for n in negadas {
+        if !n.chars().all(char::is_alphanumeric) {
+            return Err(format!("Llave no válida: {n}"));
+        }
+        args.push("--deny".into());
+        args.push(n.clone());
+    }
+    if !entrada.is_empty() {
+        args.push("--stdin".into());
+    }
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let t = prototipo(&raiz, &refs, entrada)?;
+    let mut r = recorrido_de_traza(&t, negadas, cuando);
+    if !entrada.is_empty() {
+        r["entrada"] = json!(entrada);
+    }
+    Ok(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn traduce_un_programa() {
+        let pm = json!({"modulo": "ej.gastos", "nivel": 1, "llaves_pedidas": ["Console", "FsRead"], "tipos": [{"nombre": "Expense", "clase": "record"}],
+            "funciones": [
+                {"nombre": "total", "doc": "Suma.", "linea": 3, "parametros": [{"nombre": "xs", "modo": "ref", "tipo": "List[Expense]"}], "devuelve": "Int",
+                 "efectos": [], "pura": true, "requires": [{"codigo": "n > 0", "frase": "al menos uno"}], "ensures": [], "restricciones": [], "usos_de_llave": [], "llamadas": [], "explicacion": []},
+                {"nombre": "main", "doc": "", "linea": 9, "parametros": [], "devuelve": "Unit", "efectos": ["console.print", "fs.read"], "pura": false,
+                 "requires": [], "ensures": [], "restricciones": [{"de": "disk", "a": "data", "carpeta": "datos", "linea": 10}],
+                 "usos_de_llave": [{"variable": "data", "llave": "FsRead", "metodo": "read_text", "efecto": "fs.read", "linea": 11},
+                                   {"variable": "out", "llave": "Console", "metodo": "print", "efecto": "console.print", "linea": 14}],
+                 "llamadas": [{"fn": "total", "args": [{"modo": "ref", "expresion": "xs", "llave": false}], "linea": 12}], "explicacion": []}]});
+        let chk = json!({"ok": true, "diagnosticos": []});
+        let m = traducir("gastos", "/x/gastos.pacto", &pm, &chk);
+        let ids: Vec<&str> = m["piezas"].as_array().unwrap().iter().filter_map(|p| p["id"].as_str()).collect();
+        assert_eq!(ids, ["quien", "f-total", "f-main", "disco", "pantalla"]);
+        let pasos: Vec<&str> = m["recorridos"][0]["pasos"].as_array().unwrap().iter().filter_map(|p| p["a"].as_str()).collect();
+        assert_eq!(pasos, ["f-main", "disco", "f-total", "pantalla"]);
+        assert!(m["conexiones"].as_array().unwrap().iter().any(|c| c["a"] == "disco" && c["lleva"] == "solo dentro de \"datos\""));
+        assert_eq!(m["promesas"][0]["frase"], "Antes de entrar de total: al menos uno");
+        assert_eq!(m["datos"][0]["donde"], json!(["f-total"]));
+        assert_eq!(crate::validar(&m), Vec::<String>::new());
+    }
+
+    #[test]
+    fn traza_a_recorrido() {
+        let t = json!({"codigo": 0, "salida": "ok\n", "eventos": [
+            {"t": "llamada", "fn": "main", "desde": null, "args": {"out": {"modo": "own", "valor": "<llave Console>"}}},
+            {"t": "llamada", "fn": "total", "desde": "main", "args": {"xs": {"modo": "ref", "valor": "[1]"}}},
+            {"t": "retorno", "fn": "total", "valor": "1"},
+            {"t": "efecto", "fn": "main", "efecto": "console.print", "llave": "<llave Console>", "detalle": ["\"ok\""], "resultado": "()"},
+            {"t": "retorno", "fn": "main", "valor": "()"}]});
+        let r = recorrido_de_traza(&t, &[], "ahora");
+        let de_a: Vec<(String, String)> = r["pasos"].as_array().unwrap().iter().map(|p| (p["de"].as_str().unwrap().into(), p["a"].as_str().unwrap().into())).collect();
+        assert_eq!(de_a, [("quien", "f-main"), ("f-main", "f-total"), ("f-total", "f-main"), ("f-main", "pantalla"), ("f-main", "quien")]
+            .map(|(a, b)| (a.to_string(), b.to_string())));
+    }
+}

@@ -1,0 +1,1469 @@
+{
+ "version": 0,
+ "sistema": {
+  "id": "pactocode",
+  "nombre": "PactoCode",
+  "orden": 0,
+  "que": "La herramienta para entender, auditar y diseñar sistemas sin leer código, hablando con Claude. Este modelo es el de PactoCode leyéndose a sí mismo.",
+  "fuente": {
+   "ruta": "/home/freemem/Projects/pacto/pactocode",
+   "repo": "pacto/pactocode"
+  }
+ },
+ "capas": [
+  {
+   "id": "persona",
+   "nombre": "Quien lo usa"
+  },
+  {
+   "id": "app",
+   "nombre": "La aplicación"
+  },
+  {
+   "id": "nucleo",
+   "nombre": "Núcleo"
+  },
+  {
+   "id": "datos",
+   "nombre": "Datos"
+  },
+  {
+   "id": "fuera",
+   "nombre": "Fuera"
+  }
+ ],
+ "piezas": [
+  {
+   "id": "persona",
+   "nombre": "Tú",
+   "tipo": "persona",
+   "capa": "persona",
+   "nivel": 1,
+   "que": "Quien mira el mapa, decide y aprueba.",
+   "origen": "diseno"
+  },
+  {
+   "id": "claude",
+   "nombre": "Claude Code",
+   "tipo": "agente",
+   "capa": "persona",
+   "nivel": 1,
+   "que": "La IA: estudia el código y cambia el modelo por el MCP.",
+   "origen": "lectura"
+  },
+  {
+   "id": "ventana",
+   "nombre": "Ventana de escritorio",
+   "tipo": "app",
+   "capa": "app",
+   "nivel": 1,
+   "que": "Tauri: una ventana que carga la página del servidor local.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/main.rs",
+     "linea": 153
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "pagina",
+   "nombre": "Página",
+   "tipo": "pantalla",
+   "capa": "app",
+   "nivel": 1,
+   "que": "El mapa, los modos y los paneles. Un solo HTML con JavaScript y SVG, sin librerías.",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 1
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "servidor",
+   "nombre": "Servidor local",
+   "tipo": "api",
+   "capa": "app",
+   "nivel": 1,
+   "que": "Sirve la página y la API en 127.0.0.1:8940, y avisa de los cambios en vivo.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 632
+    }
+   ],
+   "origen": "lectura",
+   "carga": {
+    "capacidad": 27714.0,
+    "trafico": 1.25,
+    "unidad": "peticiones/s",
+    "origen": "traza",
+    "cuando": "23:23:34 UTC",
+    "como": "Capacidad medida: GET /api/estado con 8 clientes a la vez durante 2 s. Tráfico: una sesión de Claude con el MCP pregunta cada 0,8 s (mcp.rs, avisar).",
+    "codigo": [
+     {
+      "fichero": "app/escritorio/src/mcp.rs",
+      "linea": 392
+     }
+    ]
+   }
+  },
+  {
+   "id": "vigilante",
+   "nombre": "Vigilante de ficheros",
+   "tipo": "trabajador",
+   "capa": "app",
+   "nivel": 2,
+   "padre": "servidor",
+   "que": "Se entera por el sistema operativo de que cambia un modelo o la plantilla (notify), agrupa 40 ms, recarga y avisa a la página.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 245
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "eventos",
+   "nombre": "Canal en vivo",
+   "tipo": "api",
+   "capa": "app",
+   "nivel": 2,
+   "padre": "servidor",
+   "que": "Eventos del servidor a la página (SSE): modelo, foco, errores.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 479
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "mcp",
+   "nombre": "MCP",
+   "tipo": "api",
+   "capa": "app",
+   "nivel": 1,
+   "que": "Las herramientas de Claude: ver, cambiar, abrir, analizar, señalar, leer lo que miras.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 556
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "proyectos",
+   "nombre": "Abrir proyectos",
+   "tipo": "modulo",
+   "capa": "app",
+   "nivel": 1,
+   "que": "Saca el esqueleto de una carpeta, lo analiza y lo guarda; sugiere carpetas.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/proyectos.rs",
+     "linea": 10
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "nucleo",
+   "nombre": "Núcleo",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 1,
+   "que": "Lee, fusiona, valida y escribe modelos. Igual que nucleo.py.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/lib.rs",
+     "linea": 1
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "validar",
+   "nombre": "Validar",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "padre": "nucleo",
+   "que": "Comprueba que todo lo que se nombra existe.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/lib.rs",
+     "linea": 175
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "fusionar",
+   "nombre": "Fusionar",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "padre": "nucleo",
+   "que": "Junta el modelo a mano con lo que saca el extractor de Django.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/lib.rs",
+     "linea": 80
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "detector",
+   "nombre": "Detector",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 1,
+   "que": "Reconoce tecnologías y saca piezas y dependencias de cualquier carpeta.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/detectar.rs",
+     "linea": 1153
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "auditor",
+   "nombre": "Auditor",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 1,
+   "que": "Busca secretos escritos y módulos que nadie importa.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/auditar.rs",
+     "linea": 316
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "extractor",
+   "nombre": "Extractor de Django",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "que": "Programa en Python que lee modelos, rutas y tareas de Django.",
+   "codigo": [
+    {
+     "ruta": "extraer_django.py",
+     "linea": 1
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "ejemplos",
+   "nombre": "Modelos de ejemplo",
+   "tipo": "ficheros",
+   "capa": "datos",
+   "nivel": 1,
+   "que": "pactocode/modelos: OpenTimeTrack, Con3cta y este.",
+   "codigo": [
+    {
+     "ruta": "modelos/ott.json",
+     "linea": 1
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "abiertos",
+   "nombre": "Proyectos abiertos",
+   "tipo": "ficheros",
+   "capa": "datos",
+   "nivel": 1,
+   "que": "~/.local/share/pactocode/modelos: los que abres tú.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/main.rs",
+     "linea": 29
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "memoria",
+   "nombre": "Estado en memoria",
+   "tipo": "cache",
+   "capa": "datos",
+   "nivel": 2,
+   "que": "Modelos cargados, lo que miras, tus decisiones y las peticiones a Claude (estas dos, copiadas en estado.json).",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 26
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "repos",
+   "nombre": "Repositorios",
+   "tipo": "ficheros",
+   "capa": "fuera",
+   "nivel": 1,
+   "que": "El código de los proyectos. PactoCode solo los lee.",
+   "origen": "diseno"
+  },
+  {
+   "id": "git",
+   "nombre": "git",
+   "tipo": "externo",
+   "capa": "fuera",
+   "nivel": 2,
+   "que": "Para saber qué ficheros sigue cada repositorio.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/auditar.rs",
+     "linea": 111
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "mapa-ia",
+   "nombre": "Mapa para la IA",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 1,
+   "que": "El modelo en unas decenas de líneas para Claude: piezas, quién habla con quién, fichero:línea y problemas; también buscar e impacto.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/mapa.rs",
+     "linea": 74
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "frescura",
+   "nombre": "Frescura",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "que": "¿Sigue valiendo el mapa? Comprueba cada cita fichero:línea y qué ficheros citados cambiaron desde el commit del modelo.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/frescura.rs",
+     "linea": 65
+    }
+   ],
+   "origen": "lectura",
+   "padre": "mapa-ia"
+  },
+  {
+   "id": "rutas",
+   "nombre": "Rutas de la API",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 1,
+   "que": "Cruza las rutas que ofrece el backend con las que llama el frontend: llamadas rotas, rutas que nadie llama y las conexiones pantalla → servidor.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/rutas.rs",
+     "linea": 568
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "github",
+   "nombre": "GitHub",
+   "tipo": "modulo",
+   "capa": "app",
+   "nivel": 2,
+   "que": "PR, issues y despliegues de un sistema, solo para leer, con gh y la sesión de la persona.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/github.rs",
+     "linea": 167
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "agentes",
+   "nombre": "Agentes",
+   "tipo": "modulo",
+   "capa": "app",
+   "nivel": 2,
+   "que": "Las sesiones de Claude Code de esta máquina como un sistema más: quién manda a quién y lo que gasta cada cuenta.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/agentes.rs",
+     "linea": 1
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "registro",
+   "nombre": "Registros de acceso",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "que": "Lee registros de nginx, Apache o Caddy y da por ruta y por pieza peticiones, p50, p95, máximo, errores 5xx y el minuto punta.",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/registro.rs",
+     "linea": 140
+    }
+   ]
+  },
+  {
+   "id": "trazas",
+   "nombre": "Trazas",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "que": "Lee trazas de OpenTelemetry o Jaeger, asigna cada tramo a una pieza y mide cada salto entre piezas; añade al mapa las conexiones que demuestran.",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/trazas.rs",
+     "linea": 152
+    }
+   ]
+  },
+  {
+   "id": "visor",
+   "nombre": "Visor de código",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "que": "Unas líneas de código alrededor de una cita fichero:línea: solo lo que el modelo cita, dentro de las carpetas del sistema, con los valores que parecen secretos tapados.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/fragmento.rs",
+     "linea": 108
+    }
+   ],
+   "origen": "lectura",
+   "padre": "mapa-ia"
+  }
+ ],
+ "conexiones": [
+  {
+   "de": "persona",
+   "a": "pagina",
+   "efecto": "ui",
+   "lleva": "clics, modo, nivel, decisiones",
+   "origen": "diseno"
+  },
+  {
+   "de": "ventana",
+   "a": "servidor",
+   "efecto": "net.call",
+   "protocolo": "HTTP",
+   "lleva": "la página",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/main.rs",
+     "linea": 128
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "pagina",
+   "a": "servidor",
+   "efecto": "net.call",
+   "protocolo": "HTTP",
+   "lleva": "modelos, abrir, analizar, peticiones, trozos de código",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 1288
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "eventos",
+   "a": "pagina",
+   "efecto": "net.send",
+   "protocolo": "SSE",
+   "lleva": "modelo nuevo, foco de Claude",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 2328
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "claude",
+   "a": "mcp",
+   "efecto": "net.call",
+   "protocolo": "MCP por stdio",
+   "lleva": "órdenes y preguntas",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 570
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "validar",
+   "efecto": "usa",
+   "lleva": "modelo cambiado",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 71
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "ejemplos",
+   "efecto": "fs.write",
+   "lleva": "modelo validado",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 64
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "abiertos",
+   "efecto": "fs.write",
+   "lleva": "modelo validado",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 64
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "servidor",
+   "efecto": "net.call",
+   "protocolo": "HTTP",
+   "lleva": "si ya hay un PactoCode abierto, le pasa las órdenes",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 46
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "memoria",
+   "efecto": "cache.read",
+   "lleva": "lo que miras y tus decisiones",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 46
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "proyectos",
+   "efecto": "usa",
+   "lleva": "ruta a abrir",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 616
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "memoria",
+   "efecto": "cache.write",
+   "lleva": "selección, decisiones, peticiones",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 488
+    }
+   ]
+  },
+  {
+   "de": "proyectos",
+   "a": "detector",
+   "efecto": "usa",
+   "lleva": "carpeta",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/proyectos.rs",
+     "linea": 39
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "proyectos",
+   "a": "auditor",
+   "efecto": "usa",
+   "lleva": "carpeta y esqueleto",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/proyectos.rs",
+     "linea": 75
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "proyectos",
+   "a": "extractor",
+   "efecto": "run",
+   "lleva": "carpeta de Django",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/proyectos.rs",
+     "linea": 152
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "proyectos",
+   "a": "abiertos",
+   "efecto": "fs.write",
+   "lleva": "esqueleto con hallazgos",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/proyectos.rs",
+     "linea": 82
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "detector",
+   "a": "repos",
+   "efecto": "fs.read",
+   "lleva": "ficheros",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/detectar.rs",
+     "linea": 175
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "auditor",
+   "a": "repos",
+   "efecto": "fs.read",
+   "lleva": "ficheros de texto",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/auditar.rs",
+     "linea": 184
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "auditor",
+   "a": "git",
+   "efecto": "run",
+   "lleva": "git ls-files",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/auditar.rs",
+     "linea": 111
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "extractor",
+   "a": "repos",
+   "efecto": "fs.read",
+   "lleva": "código Python",
+   "codigo": [
+    {
+     "ruta": "extraer_django.py",
+     "linea": 1
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "vigilante",
+   "a": "ejemplos",
+   "efecto": "fs.read",
+   "lleva": "fecha de cada modelo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 150
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "vigilante",
+   "a": "abiertos",
+   "efecto": "fs.read",
+   "lleva": "fecha de cada modelo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 150
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "vigilante",
+   "a": "nucleo",
+   "efecto": "usa",
+   "lleva": "modelos que cambiaron",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 150
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "vigilante",
+   "a": "eventos",
+   "efecto": "usa",
+   "lleva": "aviso de cambio",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 125
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "mapa-ia",
+   "efecto": "usa",
+   "lleva": "herramientas mapa, buscar e impacto",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 108
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "frescura",
+   "efecto": "usa",
+   "lleva": "si el mapa sigue valiendo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 111
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "frescura",
+   "a": "git",
+   "efecto": "net.call",
+   "lleva": "git diff --name-only",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/frescura.rs",
+     "linea": 14
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "proyectos",
+   "a": "rutas",
+   "efecto": "usa",
+   "lleva": "conexiones pantalla → servidor",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/auditar.rs",
+     "linea": 335
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "rutas",
+   "efecto": "usa",
+   "lleva": "herramienta rutas",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 161
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "github",
+   "efecto": "usa",
+   "lleva": "PR, issues y despliegues",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 473
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "agentes",
+   "efecto": "usa",
+   "lleva": "sesiones y cuotas",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 230
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "registro",
+   "efecto": "usa",
+   "lleva": "registro de acceso",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 176
+    }
+   ]
+  },
+  {
+   "de": "mcp",
+   "a": "trazas",
+   "efecto": "usa",
+   "lleva": "trazas",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 198
+    }
+   ]
+  },
+  {
+   "de": "registro",
+   "a": "rutas",
+   "efecto": "usa",
+   "lleva": "rutas del backend",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/registro.rs",
+     "linea": 141
+    }
+   ]
+  },
+  {
+   "de": "servidor",
+   "a": "visor",
+   "efecto": "usa",
+   "lleva": "la cita y el modelo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 452
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "visor",
+   "a": "repos",
+   "efecto": "fs.read",
+   "lleva": "13 líneas del fichero citado",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/fragmento.rs",
+     "linea": 108
+    }
+   ],
+   "origen": "lectura"
+  }
+ ],
+ "datos": [
+  {
+   "id": "modelo",
+   "nombre": "Modelo de sistema",
+   "que": "Piezas, conexiones, recorridos, hallazgos y mediciones de un proyecto.",
+   "donde": [
+    "ejemplos",
+    "abiertos",
+    "memoria"
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "decisiones",
+   "nombre": "Tus decisiones",
+   "que": "Aprobado o rechazado, con nota para la IA, y las peticiones a Claude. Se guardan en estado.json, en la carpeta de datos.",
+   "donde": [
+    "memoria"
+   ],
+   "origen": "lectura"
+  }
+ ],
+ "promesas": [
+  {
+   "frase": "Nada se guarda sin validar: un cambio roto se rechaza entero.",
+   "estado": "comprobada",
+   "cumple": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 57
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "frase": "El visor de código no enseña nada que el modelo no cite, ni fuera de las carpetas del sistema, y tapa los secretos.",
+   "estado": "comprobada",
+   "cumple": [
+    {
+     "ruta": "app/nucleo/src/fragmento.rs",
+     "linea": 108
+    }
+   ],
+   "prueba": [
+    {
+     "ruta": "app/nucleo/src/fragmento.rs",
+     "linea": 150
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "frase": "Solo atiende a la propia máquina: otra web no puede leer ni mandar órdenes.",
+   "estado": "comprobada",
+   "cumple": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 185
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "frase": "Los repositorios de los proyectos solo se leen.",
+   "estado": "sin prueba",
+   "detalle": "Lo cumple el código hoy, pero no hay una prueba que lo vigile.",
+   "origen": "lectura"
+  },
+  {
+   "frase": "El análisis nunca copia el valor de un secreto.",
+   "estado": "comprobada",
+   "pruebas": [
+    {
+     "ruta": "app/nucleo/src/auditar.rs",
+     "linea": 279
+    }
+   ],
+   "origen": "lectura"
+  }
+ ],
+ "roles": [],
+ "recorridos": [
+  {
+   "id": "cambio-claude",
+   "nombre": "Claude cambia el modelo y lo ves al momento",
+   "pasos": [
+    {
+     "de": "claude",
+     "a": "mcp",
+     "s": "Claude pide un cambio.",
+     "m": "Llama a cambiar_modelo con las operaciones (poner, ajustar, quitar).",
+     "lleva": "operaciones"
+    },
+    {
+     "de": "mcp",
+     "a": "validar",
+     "s": "Se comprueba.",
+     "m": "Aplica las operaciones en una copia y la valida entera; si algo no existe, no guarda nada.",
+     "lleva": "modelo cambiado"
+    },
+    {
+     "de": "mcp",
+     "a": "abiertos",
+     "s": "Se guarda.",
+     "m": "Escribe el fichero de golpe, a través de uno temporal.",
+     "lleva": "modelo validado"
+    },
+    {
+     "de": "vigilante",
+     "a": "abiertos",
+     "s": "El servidor lo nota.",
+     "m": "El vigilante ve la fecha nueva en menos de 600 ms.",
+     "lleva": "fecha"
+    },
+    {
+     "de": "vigilante",
+     "a": "eventos",
+     "s": "Avisa.",
+     "m": "Recarga el modelo y lo manda por el canal en vivo.",
+     "lleva": "modelo nuevo"
+    },
+    {
+     "de": "eventos",
+     "a": "pagina",
+     "s": "Lo ves.",
+     "m": "La página redibuja el mapa y resalta lo nuevo unos segundos.",
+     "lleva": "modelo nuevo"
+    }
+   ],
+   "que": "Mide qué tarda en llegar a la pantalla un cambio hecho por Claude. "
+  },
+  {
+   "id": "abrir",
+   "nombre": "Abrir un proyecto",
+   "pasos": [
+    {
+     "de": "persona",
+     "a": "pagina",
+     "s": "Eliges una carpeta.",
+     "m": "En el cuadro Abrir proyecto, de las sugeridas o escribiendo la ruta.",
+     "lleva": "ruta"
+    },
+    {
+     "de": "pagina",
+     "a": "servidor",
+     "s": "Se pide abrir.",
+     "m": "POST /api/abrir.",
+     "lleva": "ruta"
+    },
+    {
+     "de": "servidor",
+     "a": "proyectos",
+     "s": "",
+     "m": "Si ya estaba abierto y alguien lo completó, lo deja; si es un esqueleto, lo saca de nuevo.",
+     "lleva": "ruta"
+    },
+    {
+     "de": "proyectos",
+     "a": "detector",
+     "s": "Se reconoce la tecnología.",
+     "m": "El detector recorre la carpeta (hasta 40.000 ficheros) y saca piezas y dependencias.",
+     "lleva": "carpeta"
+    },
+    {
+     "de": "detector",
+     "a": "repos",
+     "s": "",
+     "m": "Solo lee: Cargo.toml, package.json, compose, imports de Dash y Python, inventarios…",
+     "lleva": "ficheros"
+    },
+    {
+     "de": "proyectos",
+     "a": "auditor",
+     "s": "Se buscan problemas.",
+     "m": "Secretos escritos y módulos que nadie importa.",
+     "lleva": "esqueleto"
+    },
+    {
+     "de": "proyectos",
+     "a": "abiertos",
+     "s": "Se guarda.",
+     "m": "Valida y escribe el modelo en tu carpeta de datos.",
+     "lleva": "esqueleto con hallazgos"
+    },
+    {
+     "de": "eventos",
+     "a": "pagina",
+     "s": "Lo ves.",
+     "m": "La página cambia al proyecto nuevo.",
+     "lleva": "modelo"
+    }
+   ]
+  },
+  {
+   "id": "ver-codigo",
+   "nombre": "Ver el código de una cita",
+   "pasos": [
+    {
+     "de": "persona",
+     "a": "pagina",
+     "s": "Tocas una cita.",
+     "m": "En \"Dónde está en el código\" o en un paso de recorrido (Avanzado), tocas fichero:línea.",
+     "lleva": "ruta y línea"
+    },
+    {
+     "de": "pagina",
+     "a": "servidor",
+     "s": "La página la pide.",
+     "m": "GET /api/fragmento con el sistema, la ruta y la línea.",
+     "lleva": "cita",
+     "codigo": {
+      "ruta": "plantilla.html",
+      "linea": 441
+     }
+    },
+    {
+     "de": "servidor",
+     "a": "visor",
+     "s": "Comprueba que se puede enseñar.",
+     "m": "Solo si el modelo cita esa ruta y queda dentro de las carpetas del sistema (fuente, raíz de git, junto, prefijo).",
+     "lleva": "cita y modelo",
+     "codigo": {
+      "ruta": "app/nucleo/src/fragmento.rs",
+      "linea": 17
+     }
+    },
+    {
+     "de": "visor",
+     "a": "repos",
+     "s": "Lee unas líneas.",
+     "m": "Seis antes y seis después de la citada, de tu copia local; nada que no sea texto ni más de 2 MB.",
+     "lleva": "13 líneas",
+     "codigo": {
+      "ruta": "app/nucleo/src/fragmento.rs",
+      "linea": 108
+     }
+    },
+    {
+     "de": "visor",
+     "a": "pagina",
+     "s": "Las enseña, con los secretos tapados.",
+     "m": "Tapa contraseñas, tokens, claves y bloques PEM, y entera la línea que un problema marca como secreto; dice cuántos valores tapó.",
+     "lleva": "líneas tapadas",
+     "codigo": {
+      "ruta": "app/nucleo/src/fragmento.rs",
+      "linea": 60
+     }
+    }
+   ]
+  }
+ ],
+ "cambios": [],
+ "hallazgos": [
+  {
+   "tipo": "fiabilidad",
+   "gravedad": "media",
+   "frase": "Tus decisiones y las peticiones a Claude solo viven en memoria: si se cierra PactoCode, se pierden.",
+   "piezas": [
+    "memoria"
+   ],
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 113
+    }
+   ],
+   "verificado": true,
+   "origen": "lectura",
+   "arreglo": "Se guardan en estado.json, en la carpeta de datos, cada vez que cambian (Estado::guardar_estado).",
+   "estado": "arreglado"
+  },
+  {
+   "tipo": "rendimiento",
+   "gravedad": "baja",
+   "frase": "El vigilante relee la fecha de todos los modelos cada 600 ms, aunque nada cambie. Con cientos de proyectos abiertos se notará.",
+   "piezas": [
+    "vigilante"
+   ],
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 248
+    }
+   ],
+   "verificado": true,
+   "origen": "lectura",
+   "arreglo": "El vigilante usa los avisos del sistema de ficheros (notify); solo pregunta cada 600 ms si esos avisos no funcionan.",
+   "estado": "arreglado",
+   "nota": "Desde la vuelta 15 vigila con avisos del sistema (notify: inotify, FSEvents, ReadDirectoryChanges) y agrupa 40 ms; solo pregunta cada 600 ms si el sistema no deja vigilar. Un cambio de Claude llega a la pantalla en 98 ms (p50), antes 343."
+  }
+ ],
+ "mediciones": [
+  {
+   "p50_ms": 0.2,
+   "p95_ms": 0.4,
+   "max_ms": 0.5,
+   "muestras": 30,
+   "de": "ventana",
+   "a": "servidor",
+   "como": "GET / 30 veces",
+   "fuente": "prueba",
+   "cuando": "23:23:34 UTC",
+   "origen": "traza"
+  },
+  {
+   "p50_ms": 31.9,
+   "p95_ms": 42.7,
+   "max_ms": 42.9,
+   "muestras": 30,
+   "de": "pagina",
+   "a": "servidor",
+   "como": "GET /api/modelos 30 veces",
+   "fuente": "prueba",
+   "cuando": "23:23:34 UTC",
+   "origen": "traza"
+  },
+  {
+   "p50_ms": 1003.1,
+   "p95_ms": 1035.3,
+   "max_ms": 1035.3,
+   "muestras": 5,
+   "de": "servidor",
+   "a": "proyectos",
+   "como": "POST /api/abrir de tachyon, 5 veces (regenera el esqueleto)",
+   "fuente": "prueba",
+   "cuando": "23:23:34 UTC",
+   "origen": "traza"
+  },
+  {
+   "p50_ms": 597.1,
+   "p95_ms": 634.4,
+   "max_ms": 634.4,
+   "muestras": 5,
+   "de": "proyectos",
+   "a": "detector",
+   "como": "Detector y auditor sobre tachyon, 5 veces, en el mismo proceso",
+   "fuente": "prueba",
+   "cuando": "23:23:34 UTC",
+   "origen": "traza"
+  },
+  {
+   "p50_ms": 7.2,
+   "p95_ms": 8.0,
+   "max_ms": 8.0,
+   "muestras": 10,
+   "de": "claude",
+   "a": "mcp",
+   "como": "cambiar_modelo por MCP, 10 veces: validar y guardar",
+   "fuente": "prueba",
+   "cuando": "23:23:34 UTC",
+   "origen": "traza"
+  },
+  {
+   "p50_ms": 102.7,
+   "p95_ms": 109.6,
+   "max_ms": 109.6,
+   "muestras": 10,
+   "recorrido": "cambio-claude",
+   "como": "Desde la orden MCP hasta que llega el modelo nuevo por el canal en vivo, 10 veces",
+   "fuente": "prueba",
+   "cuando": "23:23:34 UTC",
+   "origen": "traza"
+  }
+ ],
+ "pantallas": [
+  {
+   "id": "mapa",
+   "nombre": "Mapa de un sistema",
+   "ruta": "/#pactocode/recorridos/m",
+   "pieza": "pagina",
+   "captura": "pactocode-mapa.png",
+   "que": "La pantalla principal: el sistema como mapa por capas, los modos de trabajo arriba y el panel del modo a la derecha.",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 1
+    }
+   ],
+   "zonas": [
+    {
+     "nombre": "Insignia En vivo con Claude",
+     "hace": "Dice si la página está conectada al servidor. Cuando Claude cambia el modelo, llega por aquí y el mapa se redibuja.",
+     "caja": [
+      10.2,
+      2.3,
+      9,
+      2.8
+     ],
+     "recorrido": "cambio-claude",
+     "piezas": [
+      "eventos"
+     ]
+    },
+    {
+     "nombre": "Selector de proyecto",
+     "hace": "Cambia de sistema entre los ejemplos y los proyectos abiertos.",
+     "caja": [
+      45.6,
+      1.4,
+      14.8,
+      4.6
+     ],
+     "piezas": [
+      "servidor",
+      "memoria"
+     ]
+    },
+    {
+     "nombre": "Abrir proyecto",
+     "hace": "Abre el cuadro para elegir una carpeta y sacar su esqueleto.",
+     "caja": [
+      60.9,
+      1.4,
+      9.5,
+      4.6
+     ],
+     "recorrido": "abrir"
+    },
+    {
+     "nombre": "Mapa para la IA",
+     "hace": "Enseña el sistema en texto compacto, con lo que ahorra frente a leer los ficheros.",
+     "caja": [
+      71,
+      1.4,
+      9.2,
+      4.6
+     ],
+     "piezas": [
+      "servidor",
+      "nucleo"
+     ]
+    },
+    {
+     "nombre": "Niveles",
+     "hace": "Simple, medio o avanzado: cuánto detalle enseñan el mapa y los textos.",
+     "caja": [
+      81.3,
+      1.3,
+      16.7,
+      4.8
+     ],
+     "piezas": [
+      "pagina"
+     ]
+    },
+    {
+     "nombre": "Modos de trabajo",
+     "hace": "Entender, Preguntar, Auditar, Medir, Diseñar, Revisar, Operar y Agentes. Las cifras son problemas abiertos, mediciones o cambios por decidir.",
+     "caja": [
+      0,
+      7.5,
+      60,
+      4.9
+     ],
+     "piezas": [
+      "pagina"
+     ]
+    },
+    {
+     "nombre": "El mapa",
+     "hace": "Piezas por capas y sus conexiones. Pulsar una pieza enseña su tarjeta; pasar por encima resalta sus conexiones.",
+     "caja": [
+      2,
+      22.1,
+      67.3,
+      73.2
+     ],
+     "piezas": [
+      "pagina"
+     ]
+    },
+    {
+     "nombre": "Panel del modo",
+     "hace": "Lo que se ve en cada modo: recorridos, problemas, tiempos, pantallas…",
+     "caja": [
+      71.3,
+      12.4,
+      28.7,
+      87.4
+     ],
+     "piezas": [
+      "pagina"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "abrir",
+   "nombre": "Abrir proyecto",
+   "ruta": "/ (cuadro Abrir proyecto)",
+   "pieza": "pagina",
+   "captura": "pactocode-abrir.png",
+   "que": "Elegir una carpeta. PactoCode saca su esqueleto y lo enseña al momento.",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 1
+    }
+   ],
+   "zonas": [
+    {
+     "nombre": "Carpeta",
+     "hace": "Escribe la ruta de cualquier carpeta.",
+     "caja": [
+      27.4,
+      26.2,
+      45.2,
+      4.6
+     ],
+     "piezas": [
+      "proyectos"
+     ]
+    },
+    {
+     "nombre": "Abrir",
+     "hace": "Saca el esqueleto, lo analiza y lo guarda en tu carpeta de datos.",
+     "caja": [
+      27.4,
+      32.1,
+      4.1,
+      4.6
+     ],
+     "recorrido": "abrir"
+    },
+    {
+     "nombre": "Sugerencias",
+     "hace": "Las carpetas de ~/Projects que parecen proyectos, las más recientes primero, con sus tecnologías.",
+     "caja": [
+      27.4,
+      41.8,
+      45.2,
+      46
+     ],
+     "piezas": [
+      "proyectos",
+      "repos"
+     ]
+    }
+   ]
+  }
+ ]
+}

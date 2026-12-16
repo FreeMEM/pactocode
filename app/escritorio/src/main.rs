@@ -1,0 +1,191 @@
+//! PactoCode: ver un sistema de software sin leer su código.
+//!
+//!     pactocode              abre la ventana (y sirve la interfaz en http://127.0.0.1:8940/)
+//!     pactocode --servidor   solo sirve la interfaz, sin ventana
+//!     pactocode --mcp        servidor MCP por stdio para Claude (y sirve la interfaz si el puerto está libre)
+//!
+//! Variables: PACTOCODE_PUERTO (8940) y PACTOCODE_DIR (la carpeta con `modelos/` y `plantilla.html`).
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod mcp;
+mod agentes;
+mod github;
+mod medir;
+mod proyectos;
+mod servidor;
+mod vivo;
+mod aparatos;
+mod terminal;
+
+use std::path::PathBuf;
+
+fn base() -> PathBuf {
+    if let Ok(d) = std::env::var("PACTOCODE_DIR") {
+        return PathBuf::from(d);
+    }
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    dev.canonicalize().unwrap_or(dev)
+}
+
+/// Donde se guardan los proyectos abiertos: PACTOCODE_DATOS o ~/.local/share/pactocode.
+fn datos() -> PathBuf {
+    if let Ok(d) = std::env::var("PACTOCODE_DATOS") {
+        return PathBuf::from(d);
+    }
+    let xdg = std::env::var("XDG_DATA_HOME").map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".local/share"));
+    xdg.join("pactocode")
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let tiene = |f: &str| args.iter().any(|a| a == f);
+    if tiene("--ayuda") || tiene("-h") || tiene("--help") {
+        println!("pactocode [--servidor | --mcp | --detectar RUTA [--json] | --medir [RUTA]]\n\nSin opciones abre la ventana. --detectar enseña el esqueleto y los problemas de una carpeta (con --json, el modelo entero); --medir cronometra un PactoCode en marcha y guarda las cifras en su modelo. Variables: PACTOCODE_PUERTO, PACTOCODE_DIR, PACTOCODE_DATOS, PACTOCODE_RAIZ.");
+        return;
+    }
+    let puerto = std::env::var("PACTOCODE_PUERTO").ok().and_then(|p| p.parse().ok()).unwrap_or(8940);
+    if let Some(i) = args.iter().position(|a| a == "--medir") {
+        let por_defecto = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Projects/tachyon");
+        let proyecto = args.get(i + 1).map(PathBuf::from).unwrap_or(por_defecto);
+        if let Err(e) = medir::medir(&base(), puerto, &proyecto, 30) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--django") {
+        let ruta = std::path::Path::new(args.get(i + 1).map(String::as_str).unwrap_or("."));
+        println!("{}", serde_json::to_string_pretty(&nucleo::django::analizar(ruta)).unwrap_or_default());
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--rutas") {
+        // Una o varias carpetas: `--rutas FRONTEND BACKEND` cruza dos repositorios.
+        let mut rs: Vec<&std::path::Path> = args[i + 1..].iter().take_while(|a| !a.starts_with("--")).map(std::path::Path::new).collect();
+        if rs.is_empty() {
+            rs.push(std::path::Path::new("."));
+        }
+        print!("{}", nucleo::rutas::informe_varios(&rs));
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--trazas") {
+        // `--trazas FICHERO [CARPETA]`: tiempos entre piezas desde trazas de OpenTelemetry o Jaeger.
+        let Some(f) = args.get(i + 1) else { eprintln!("Uso: pactocode --trazas FICHERO [CARPETA]"); std::process::exit(2) };
+        let ruta = args.get(i + 2).filter(|a| !a.starts_with("--")).map(String::as_str).unwrap_or(".");
+        let (mut m, _) = nucleo::detectar::esqueleto(std::path::Path::new(ruta), "trazas");
+        m["sistema"]["fuente"]["ruta"] = serde_json::json!(std::fs::canonicalize(ruta).map(|p| p.display().to_string()).unwrap_or(ruta.into()));
+        let texto = match std::fs::read_to_string(f) { Ok(t) => t, Err(e) => { eprintln!("No puedo leer {f}: {e}"); std::process::exit(1) } };
+        match nucleo::trazas::de_modelo(&m, &texto) {
+            Ok(inf) => {
+                let nombre = |id: &str| m["piezas"].as_array().and_then(|v| v.iter().find(|p| p["id"] == id)).and_then(|p| p["nombre"].as_str()).unwrap_or(id).to_string();
+                print!("{}", nucleo::trazas::informe(&inf, &nombre));
+            }
+            Err(e) => { eprintln!("{e}"); std::process::exit(1) }
+        }
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--registro") {
+        // `--registro FICHERO [CARPETA]`: tiempos y tráfico reales de un registro de acceso, por ruta y por pieza.
+        let Some(f) = args.get(i + 1) else { eprintln!("Uso: pactocode --registro FICHERO [CARPETA]"); std::process::exit(2) };
+        let ruta = args.get(i + 2).filter(|a| !a.starts_with("--")).map(String::as_str).unwrap_or(".");
+        let (mut m, _) = nucleo::detectar::esqueleto(std::path::Path::new(ruta), "registro");
+        m["sistema"]["fuente"]["ruta"] = serde_json::json!(std::fs::canonicalize(ruta).map(|p| p.display().to_string()).unwrap_or(ruta.into()));
+        let texto = match std::fs::read_to_string(f) { Ok(t) => t, Err(e) => { eprintln!("No puedo leer {f}: {e}"); std::process::exit(1) } };
+        match nucleo::registro::de_modelo(&m, &texto) {
+            Ok((inf, malas)) => {
+                let nombre = |id: &str| m["piezas"].as_array().and_then(|v| v.iter().find(|p| p["id"] == id)).and_then(|p| p["nombre"].as_str()).unwrap_or(id).to_string();
+                print!("{}", nucleo::registro::informe(&inf, &nombre));
+                if malas > 0 {
+                    println!("({malas} líneas no se entendieron.)");
+                }
+            }
+            Err(e) => { eprintln!("{e}"); std::process::exit(1) }
+        }
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--detectar") {
+        let ruta = args.get(i + 1).map(String::as_str).unwrap_or(".");
+        // El id, del nombre de la carpeta (como al abrir el proyecto): así la salida con --json se puede guardar tal cual.
+        let base = std::path::Path::new(ruta).canonicalize().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase())).unwrap_or_default();
+        let id: String = base.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>().trim_matches('-').to_string();
+        let (m, _) = nucleo::detectar::esqueleto(std::path::Path::new(ruta), if id.is_empty() { "proyecto" } else { &id });
+        if args.iter().any(|a| a == "--json") {
+            println!("{}", serde_json::to_string_pretty(&m).unwrap_or_default());
+            return;
+        }
+        let n = |k: &str| m[k].as_array().map_or(0, Vec::len);
+        println!("{}: {} piezas, {} conexiones. {}", m["sistema"]["nombre"].as_str().unwrap_or(""), n("piezas"), n("conexiones"),
+            m["sistema"]["que"].as_str().unwrap_or(""));
+        let e = nucleo::validar(&m);
+        if !e.is_empty() {
+            println!("  problemas del modelo: {}", e.join("; "));
+        }
+        for h in nucleo::auditar::auditar(std::path::Path::new(ruta), &m) {
+            println!("  [{} {}] {}", h["gravedad"].as_str().unwrap_or(""), h["tipo"].as_str().unwrap_or(""), h["frase"].as_str().unwrap_or(""));
+        }
+        return;
+    }
+    if tiene("--consolas-fuera") {
+        terminal::lanzar_fuera();
+        return;
+    }
+    if tiene("--consolas") {
+        terminal::demonio(datos());
+        return;
+    }
+    let e = servidor::Estado::nuevo(base(), datos(), puerto);
+    e.recargar(false);
+    for (f, es) in e.errores.lock().unwrap().iter() {
+        eprintln!("[pactocode] {f} tiene errores: {}", es.join("; "));
+    }
+    let propio = servidor::arrancar(e.clone());
+    e.remoto.store(!propio, std::sync::atomic::Ordering::Relaxed);
+    let url = format!("http://127.0.0.1:{puerto}/");
+    if propio {
+        eprintln!("[pactocode] en {url} (modelos en {})", e.carpeta().display());
+    }
+    if tiene("--mcp") {
+        if !propio {
+            eprintln!("[pactocode] el puerto {puerto} está ocupado: uso el PactoCode que ya corre allí");
+        }
+        mcp::bucle(e);
+        return;
+    }
+    if tiene("--servidor") {
+        if !propio {
+            eprintln!("[pactocode] el puerto {puerto} está ocupado. Cambia PACTOCODE_PUERTO.");
+            std::process::exit(1);
+        }
+        loop {
+            std::thread::park();
+        }
+    }
+    if !propio {
+        eprintln!("[pactocode] ya hay un PactoCode en {url}: abro una ventana sobre él");
+    }
+    tauri::Builder::default()
+        .setup(move |app| {
+            let destino = tauri::WebviewUrl::External(url.parse().expect("dirección"));
+            // 1440×920, o lo que quepa en la pantalla (un portátil de 1366×768): si no, se saldría por los bordes. Se mira
+            // antes de crearla, sin depender del gestor de ventanas; y si no cabe entera, además se pide maximizada.
+            let (mut an, mut al, mut max) = (1440.0, 920.0, false);
+            if let Ok(Some(m)) = app.primary_monitor() {
+                let t = m.size().to_logical::<f64>(m.scale_factor());
+                if t.width < an + 40.0 || t.height < al + 60.0 {
+                    an = (t.width - 40.0).clamp(900.0, an);
+                    al = (t.height - 60.0).clamp(600.0, al);
+                    max = true;
+                }
+            }
+            tauri::WebviewWindowBuilder::new(app, "principal", destino)
+                .title("PactoCode")
+                .inner_size(an, al)
+                .min_inner_size(900.0, 600.0)
+                .maximized(max)
+                .build()?;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("no se pudo abrir la ventana");
+}

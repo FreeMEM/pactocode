@@ -1,0 +1,362 @@
+//! GitHub de un sistema, solo para leer: pull requests abiertos (con las piezas que tocan), issues abiertas (con las
+//! piezas que nombran) y las últimas ejecuciones de despliegue. Usa `gh`, con la sesión que ya tenga la persona.
+//!
+//! Nada se escribe en GitHub desde aquí: fusionar, comentar, abrir issues o desplegar lo hace Claude con la
+//! aprobación de la persona, o la persona misma.
+
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+static CACHE: Mutex<Option<HashMap<String, (Instant, Value)>>> = Mutex::new(None);
+const DURA: Duration = Duration::from_secs(120);
+
+/// `git@github.com-alias:dueño/repo.git` o `https://github.com/dueño/repo` -> `dueño/repo`.
+pub fn slug(url: &str) -> Option<String> {
+    let u = url.trim().trim_end_matches(".git").trim_end_matches('/');
+    let resto = if let Some(i) = u.find("github.com") {
+        let r = &u[i + "github.com".len()..];
+        // Un alias de ssh (github.com-secundaria) va antes de ':'.
+        r.split_once(':').map(|x| x.1).unwrap_or(r).trim_start_matches('/')
+    } else {
+        return None;
+    };
+    let partes: Vec<&str> = resto.split('/').filter(|x| !x.is_empty()).collect();
+    (partes.len() >= 2).then(|| format!("{}/{}", partes[partes.len() - 2], partes[partes.len() - 1]))
+}
+
+fn remoto(dir: &Path) -> Option<String> {
+    let o = Command::new("git").arg("-C").arg(dir).args(["remote", "get-url", "origin"]).output().ok()?;
+    slug(&String::from_utf8_lossy(&o.stdout))
+}
+
+/// Los repos de una carpeta: ella misma si es un repo, si no los que cuelgan de ella (como geosian, con varios).
+/// Cada uno con su prefijo dentro de la carpeta.
+pub fn repos(ruta: &Path) -> Vec<(String, String)> {
+    if ruta.join(".git").exists() {
+        return remoto(ruta).map(|s| vec![(String::new(), s)]).unwrap_or_default();
+    }
+    // El sistema es una subcarpeta de un repo (la infraestructura en geosian-backend/docker): el prefijo "-sub/" dice
+    // qué hay que quitar a las rutas del repo.
+    if let Some(r) = ruta.ancestors().skip(1).take(4).find(|a| a.join(".git").exists()) {
+        if let (Some(s), Ok(sub)) = (remoto(r), ruta.strip_prefix(r)) {
+            return vec![(format!("-{}/", sub.to_string_lossy().replace('\\', "/")), s)];
+        }
+    }
+    let mut v = Vec::new();
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(ruta).into_iter().flatten().flatten().map(|d| d.path())
+        .filter(|p| p.join(".git").is_dir()).collect();
+    dirs.sort();
+    for d in dirs.into_iter().take(12) {
+        if let (Some(s), Some(n)) = (remoto(&d), d.file_name().and_then(|n| n.to_str())) {
+            if !v.iter().any(|(_, x): &(String, String)| *x == s) {
+                v.push((format!("{n}/"), s));
+            }
+        }
+    }
+    v
+}
+
+/// Las cuentas de gh en github.com, la activa primero.
+fn cuentas() -> Vec<String> {
+    let Ok(o) = Command::new("gh").args(["auth", "status", "--json", "hosts"]).output() else { return Vec::new() };
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap_or(Value::Null);
+    let mut l: Vec<(bool, String)> = v["hosts"]["github.com"].as_array().into_iter().flatten()
+        .filter(|a| a["state"] == "success").filter_map(|a| Some((a["active"] != true, a["login"].as_str()?.to_string()))).collect();
+    l.sort();
+    l.into_iter().map(|x| x.1).collect()
+}
+
+/// Llama a gh. Si el repo no se ve con la cuenta activa, prueba con las otras cuentas de la persona: el token se
+/// pasa a gh por el entorno y no sale de aquí.
+fn gh(args: &[&str]) -> Result<Value, String> {
+    gh_texto(args).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+}
+
+fn gh_texto(args: &[&str]) -> Result<String, String> {
+    gh_con(args, None).or_else(|e| {
+        if !(e.contains("Could not resolve") || e.contains("Not Found") || e.contains("HTTP 404")) {
+            return Err(e);
+        }
+        for c in cuentas().into_iter().skip(1) {
+            let Ok(t) = Command::new("gh").args(["auth", "token", "-u", &c]).output() else { continue };
+            let t = String::from_utf8_lossy(&t.stdout).trim().to_string();
+            if let Ok(v) = gh_con(args, Some(&t)) {
+                return Ok(v);
+            }
+        }
+        Err(e)
+    })
+}
+
+fn gh_con(args: &[&str], token: Option<&str>) -> Result<String, String> {
+    let mut c = Command::new("gh");
+    c.args(args);
+    if let Some(t) = token {
+        c.env("GH_TOKEN", t);
+    }
+    let o = c.output().map_err(|e| format!("No encuentro gh: {e}"))?;
+    if !o.status.success() {
+        return Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("gh falló").to_string());
+    }
+    Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+}
+
+/// Un pull request contado en el mapa: qué piezas toca y cuánto, dependencias nuevas o quitadas entre piezas, tablas,
+/// rutas, servicios de fuera y configuración nuevos, y migraciones. Lee el diff con `gh pr diff`; no cambia nada.
+pub fn pr(ruta: &Path, fusionado: &Value, repo: &str, numero: u64) -> Result<Value, String> {
+    let pre = repos(ruta).into_iter().find(|(_, r)| r == repo).map(|x| x.0).ok_or_else(|| format!("{repo} no es un repo de este sistema"))?;
+    let n = numero.to_string();
+    let diff = gh_texto(&["pr", "diff", &n, "-R", repo, "--color", "never"])?;
+    let mut v = nucleo::diferencia::en_el_mapa(ruta, fusionado, &diff, &pre);
+    v["repo"] = json!(repo);
+    v["numero"] = json!(numero);
+    Ok(v)
+}
+
+/// El PR contado para la IA, en pocas líneas.
+pub fn texto_pr(v: &Value, m: &Value) -> String {
+    let nom = |id: &str| m["piezas"].as_array().into_iter().flatten().find(|p| p["id"] == id).and_then(|p| p["nombre"].as_str()).unwrap_or(id).to_string();
+    let cod = |c: &Value| format!("{}:{}", c["ruta"].as_str().unwrap_or(""), c["linea"]);
+    let mut t = format!("# {}#{} en el mapa ({} ficheros)\n", v["repo"].as_str().unwrap_or(""), v["numero"], v["ficheros"]);
+    for p in v["piezas"].as_array().into_iter().flatten() {
+        t += &format!("- {}: {} ficheros, +{} −{}\n", nom(p["id"].as_str().unwrap_or("")), p["ficheros"], p["mas"], p["menos"]);
+    }
+    let sec = |t: &mut String, titulo: &str, l: &Value, f: &dyn Fn(&Value) -> String| {
+        if let Some(a) = l.as_array().filter(|a| !a.is_empty()) {
+            *t += &format!("## {titulo}\n");
+            for x in a {
+                *t += &format!("- {}\n", f(x));
+            }
+        }
+    };
+    sec(&mut t, "Dependencias nuevas entre piezas", &v["nuevas"], &|x| format!("{} → {} ({}) {}", nom(x["de"].as_str().unwrap_or("")), nom(x["a"].as_str().unwrap_or("")), x["lleva"].as_str().unwrap_or(""), cod(&x["codigo"])));
+    sec(&mut t, "Dependencias que se quitan", &v["quitadas"], &|x| format!("{} → {}", nom(x["de"].as_str().unwrap_or("")), nom(x["a"].as_str().unwrap_or(""))));
+    sec(&mut t, "Tablas nuevas", &v["datos"], &|x| format!("{} en {} {}", x["nombre"].as_str().unwrap_or(""), nom(x["pieza"].as_str().unwrap_or("")), cod(&x["codigo"])));
+    sec(&mut t, "Rutas nuevas", &v["rutas"], &|x| format!("{} en {} {}", x["ruta"].as_str().unwrap_or(""), nom(x["pieza"].as_str().unwrap_or("")), cod(&x["codigo"])));
+    sec(&mut t, "Servicios de fuera nuevos", &v["fuera"], &|x| format!("{} desde {} {}", x["host"].as_str().unwrap_or(""), nom(x["pieza"].as_str().unwrap_or("")), cod(&x["codigo"])));
+    sec(&mut t, "Configuración nueva", &v["config"], &|x| format!("{} en {} {}", x["variable"].as_str().unwrap_or(""), nom(x["pieza"].as_str().unwrap_or("")), cod(&x["codigo"])));
+    if v["migraciones"].as_u64().unwrap_or(0) > 0 {
+        t += &format!("## Base de datos\n- {} migraciones nuevas: cambia el esquema.\n", v["migraciones"]);
+    }
+    if let Some(a) = v["sin_pieza"].as_array().filter(|a| !a.is_empty()) {
+        t += &format!("## Sin pieza en el mapa\n- {}\n", a.iter().filter_map(|x| x.as_str()).take(15).collect::<Vec<_>>().join(", "));
+    }
+    t
+}
+
+fn checks(v: &Value) -> &'static str {
+    let l = v.as_array().map(Vec::as_slice).unwrap_or(&[]);
+    if l.is_empty() {
+        return "sin pruebas";
+    }
+    let r = |c: &Value| c["conclusion"].as_str().or(c["state"].as_str()).unwrap_or("").to_uppercase();
+    if l.iter().any(|c| matches!(r(c).as_str(), "FAILURE" | "ERROR" | "TIMED_OUT" | "CANCELLED" | "ACTION_REQUIRED")) {
+        "fallan"
+    } else if l.iter().any(|c| r(c).is_empty() || matches!(r(c).as_str(), "PENDING" | "IN_PROGRESS" | "QUEUED" | "EXPECTED")) {
+        "en curso"
+    } else {
+        "pasan"
+    }
+}
+
+/// Lee GitHub para un sistema. `fusionado` es su modelo completo (para unir ficheros y textos con piezas).
+pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
+    if !fresco {
+        if let Some((t, v)) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(sis)).cloned() {
+            if t.elapsed() < DURA {
+                return v;
+            }
+        }
+    }
+    let rs = repos(ruta);
+    let nombres = nucleo::operar::Nombres::nuevo(fusionado);
+    let (mut prs, mut issues, mut despliegues, mut errores) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut fusionados = Vec::new();
+    let mut lanzables = Vec::new();
+    for (pre, repo) in &rs {
+        let sub = pre.starts_with('-');
+        match gh(&["pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json",
+                   "number,title,author,headRefName,baseRefName,updatedAt,isDraft,url,reviewDecision,files,statusCheckRollup"]) {
+            Ok(l) => for p in l.as_array().into_iter().flatten() {
+                let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
+                // Sistema dentro de un repo más grande: solo los PR que tocan su carpeta.
+                if sub && fs.is_empty() {
+                    continue;
+                }
+                let piezas = nucleo::auditar::piezas_de(ruta, fusionado, &fs);
+                prs.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "autor": p["author"]["login"], "rama": p["headRefName"],
+                    "base": p["baseRefName"], "borrador": p["isDraft"], "revision": p["reviewDecision"], "checks": checks(&p["statusCheckRollup"]),
+                    "url": p["url"], "ficheros": fs.len(), "rutas": fs.iter().take(300).collect::<Vec<_>>(), "piezas": piezas, "actualizado": p["updatedAt"]}));
+            },
+            Err(e) => errores.push(format!("{repo}: {e}")),
+        }
+        if let Ok(l) = gh(&["issue", "list", "-R", repo, "--state", "open", "--limit", "50", "--json", "number,title,labels,updatedAt,url,body"]) {
+            for i in l.as_array().into_iter().flatten() {
+                let cuerpo: String = i["body"].as_str().unwrap_or("").chars().take(3000).collect();
+                let piezas = nombres.en(&format!("{} {cuerpo}", i["title"].as_str().unwrap_or("")));
+                if sub && piezas.is_empty() {
+                    continue;
+                }
+                issues.push(json!({"repo": repo, "numero": i["number"], "titulo": i["title"], "url": i["url"], "actualizado": i["updatedAt"],
+                    "etiquetas": i["labels"].as_array().into_iter().flatten().filter_map(|x| x["name"].as_str()).collect::<Vec<_>>(), "piezas": piezas}));
+            }
+        }
+        // Los despliegues de un repo más grande no son del sistema que vive en una de sus carpetas.
+        if sub {
+            continue;
+        }
+        // Los que se pueden lanzar a mano, leídos de la copia local (sin llamar a GitHub).
+        for mut f in nucleo::flujos::lanzables(&ruta.join(pre.trim_end_matches('/'))) {
+            f["repo"] = json!(repo);
+            lanzables.push(f);
+        }
+        // Los últimos fusionados, con sus ficheros y si la copia local ya los tiene (`git merge-base --is-ancestor`, solo
+        // lee): si no los tiene, lo que se analizó o se leyó es de antes, y un problema en esos ficheros puede estar arreglado.
+        let carpeta = if sub { ruta.to_path_buf() } else { ruta.join(pre.trim_end_matches('/')) };
+        // Fecha del commit local, en UTC, para comparar con mergedAt: lo fusionado antes ya estaba aunque su commit de
+        // fusión no exista en local (fusionado en otra rama, o la copia no se ha traído ese objeto).
+        let fecha_local = Command::new("git").arg("-C").arg(&carpeta).env("TZ", "UTC").args(["log", "-1", "--format=%cd", "--date=iso-strict-local"])
+            .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().chars().take(19).collect::<String>()).unwrap_or_default();
+        if let Ok(l) = gh(&["pr", "list", "-R", repo, "--state", "merged", "--limit", "15", "--json", "number,title,mergedAt,files,url,mergeCommit"]) {
+            for p in l.as_array().into_iter().flatten() {
+                let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
+                if fs.is_empty() { continue }
+                let antes = p["mergedAt"].as_str().is_some_and(|f| !fecha_local.is_empty() && f.chars().take(19).collect::<String>() <= fecha_local);
+                let en_copia = antes || p["mergeCommit"]["oid"].as_str().is_some_and(|oid| Command::new("git").arg("-C").arg(&carpeta)
+                    .args(["merge-base", "--is-ancestor", oid, "HEAD"]).output().is_ok_and(|o| o.status.success()));
+                fusionados.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "cuando": p["mergedAt"], "url": p["url"],
+                    "rutas": fs.iter().take(300).collect::<Vec<_>>(), "en_copia": en_copia, "copia": fecha_local}));
+            }
+        }
+        if let Ok(l) = gh(&["run", "list", "-R", repo, "--limit", "30", "--json", "workflowName,status,conclusion,createdAt,headBranch,url,event,displayTitle"]) {
+            let mut vistos = std::collections::HashSet::new();
+            for r in l.as_array().into_iter().flatten() {
+                let flujo = r["workflowName"].as_str().unwrap_or("");
+                let fl = flujo.to_lowercase();
+                // Despliegues: por el nombre del flujo. De cada flujo, solo la última ejecución.
+                if !nucleo::flujos::es_despliegue(&fl) || !vistos.insert(flujo.to_string()) {
+                    continue;
+                }
+                despliegues.push(json!({"repo": repo, "flujo": flujo, "estado": r["status"], "resultado": r["conclusion"], "rama": r["headBranch"],
+                    "cuando": r["createdAt"], "url": r["url"], "titulo": r["displayTitle"], "evento": r["event"]}));
+            }
+        }
+    }
+    let v = json!({"repos": rs.iter().map(|x| &x.1).collect::<Vec<_>>(), "prs": prs, "fusionados": fusionados, "issues": issues, "despliegues": despliegues, "lanzables": lanzables, "errores": errores,
+        "leido": crate::servidor::hora(), "leido_ts": crate::servidor::ts()});
+    CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(sis.to_string(), (Instant::now(), v.clone()));
+    v
+}
+
+/// Parejas de PR abiertos (no borradores) del mismo repositorio que tocan algún fichero en común, con esos ficheros.
+pub fn choques(prs: &[Value]) -> Vec<(i64, i64, Vec<String>)> {
+    let rutas = |p: &Value| p["rutas"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>();
+    let vivos: Vec<&Value> = prs.iter().filter(|p| p["borrador"] != true).collect();
+    let mut out = Vec::new();
+    for (i, a) in vivos.iter().enumerate() {
+        let ra = rutas(a);
+        for b in &vivos[i + 1..] {
+            if a["repo"] != b["repo"] { continue }
+            let comun: Vec<String> = rutas(b).into_iter().filter(|r| ra.contains(r)).collect();
+            if !comun.is_empty() { out.push((a["numero"].as_i64().unwrap_or(0), b["numero"].as_i64().unwrap_or(0), comun)); }
+        }
+    }
+    out
+}
+
+/// PR abiertos que cambian el código de un problema abierto y concreto del modelo (hasta tres sitios citados; los que
+/// agrupan decenas de ficheros coincidirían con casi todo): número del PR y frases, de más a menos grave.
+pub fn problemas_de_prs(prs: &[Value], m: &Value) -> Vec<(i64, Vec<String>)> {
+    let peso = |g: &str| match g { "alta" => 0, "media" => 1, "baja" => 2, _ => 3 };
+    let mut abiertos: Vec<&Value> = m["hallazgos"].as_array().into_iter().flatten()
+        .filter(|h| !["arreglado", "aceptado"].contains(&h["estado"].as_str().unwrap_or("")))
+        .filter(|h| h["codigo"].as_array().is_some_and(|c| !c.is_empty() && c.len() <= 3)).collect();
+    abiertos.sort_by_key(|h| peso(h["gravedad"].as_str().unwrap_or("")));
+    let mut out = Vec::new();
+    for p in prs {
+        let rutas: Vec<&str> = p["rutas"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let hs: Vec<String> = abiertos.iter().filter(|h| h["codigo"].as_array().into_iter().flatten().any(|c| c["ruta"].as_str().is_some_and(|r| rutas.contains(&r))))
+            .map(|h| format!("[{}] {}", h["gravedad"].as_str().unwrap_or("?"), h["frase"].as_str().unwrap_or(""))).collect();
+        if !hs.is_empty() { out.push((p["numero"].as_i64().unwrap_or(0), hs)); }
+    }
+    out
+}
+
+/// Lo mismo, como texto corto para la IA.
+pub fn texto(v: &Value) -> String {
+    let mut o = format!("# GitHub ({})\n", v["repos"].as_array().map(|r| r.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default());
+    let l = |k: &str| v[k].as_array().cloned().unwrap_or_default();
+    o.push_str(&format!("\n## Pull requests abiertos ({})\n", l("prs").len()));
+    for p in l("prs") {
+        o.push_str(&format!("- {}#{} {} [{} -> {}] pruebas: {}; revisión: {}; {} ficheros; piezas: {}\n", p["repo"].as_str().unwrap_or(""), p["numero"],
+            p["titulo"].as_str().unwrap_or(""), p["rama"].as_str().unwrap_or(""), p["base"].as_str().unwrap_or(""), p["checks"].as_str().unwrap_or(""),
+            p["revision"].as_str().filter(|x| !x.is_empty()).unwrap_or("pendiente"), p["ficheros"], lista(&p["piezas"])));
+    }
+    let ch = choques(&l("prs"));
+    if !ch.is_empty() {
+        o.push_str("\n## PR que comparten ficheros (el segundo en fusionarse puede chocar; propón un orden)\n");
+        for (a, b, fs) in ch {
+            o.push_str(&format!("- #{a} y #{b}: {}{}\n", fs.iter().take(5).cloned().collect::<Vec<_>>().join(", "), if fs.len() > 5 { format!(" y {} más", fs.len() - 5) } else { String::new() }));
+        }
+    }
+    o.push_str(&format!("\n## Issues abiertas ({})\n", l("issues").len()));
+    for i in l("issues") {
+        o.push_str(&format!("- {}#{} {}; piezas: {}\n", i["repo"].as_str().unwrap_or(""), i["numero"], i["titulo"].as_str().unwrap_or(""), lista(&i["piezas"])));
+    }
+    if !l("despliegues").is_empty() {
+        o.push_str("\n## Último despliegue de cada flujo\n");
+        for d in l("despliegues") {
+            o.push_str(&format!("- {} · {}: {} {} ({}, rama {})\n", d["repo"].as_str().unwrap_or(""), d["flujo"].as_str().unwrap_or(""), d["estado"].as_str().unwrap_or(""),
+                d["resultado"].as_str().unwrap_or(""), d["cuando"].as_str().unwrap_or(""), d["rama"].as_str().unwrap_or("")));
+        }
+    }
+    if !l("lanzables").is_empty() {
+        o.push_str("\n## Despliegues que se lanzan a mano (solo con aprobación de la persona)\n");
+        for d in l("lanzables") {
+            o.push_str(&format!("- {} · {} (.github/workflows/{}); entornos: {}; entradas: {}\n", d["repo"].as_str().unwrap_or(""), d["flujo"].as_str().unwrap_or(""),
+                d["fichero"].as_str().unwrap_or(""), lista(&d["entornos"]),
+                d["entradas"].as_array().map(|a| a.iter().filter_map(|x| x["nombre"].as_str()).collect::<Vec<_>>().join(", ")).filter(|x| !x.is_empty()).unwrap_or("ninguna".into())));
+        }
+    }
+    for e in l("errores") {
+        o.push_str(&format!("(aviso: {})\n", e.as_str().unwrap_or("")));
+    }
+    o
+}
+
+fn lista(v: &Value) -> String {
+    let l: Vec<&str> = v.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if l.is_empty() { "ninguna reconocida".into() } else { l.join(", ") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pr_que_tocan_problemas() {
+        let m = json!({"hallazgos": [{"frase": "secreto", "gravedad": "media", "codigo": [{"ruta": "a.py", "linea": 3}]},
+            {"frase": "muchos", "gravedad": "baja", "codigo": [{"ruta": "a.py"}, {"ruta": "b"}, {"ruta": "c"}, {"ruta": "d"}]},
+            {"frase": "ya", "gravedad": "alta", "estado": "arreglado", "codigo": [{"ruta": "a.py"}]}]});
+        let prs = vec![json!({"numero": 1, "rutas": ["a.py"]}), json!({"numero": 2, "rutas": ["z.py"]})];
+        assert_eq!(problemas_de_prs(&prs, &m), vec![(1, vec!["[media] secreto".to_string()])]);
+    }
+
+    #[test]
+    fn parejas_que_chocan() {
+        let prs = vec![json!({"repo": "r", "numero": 1, "rutas": ["a.py", "b.py"]}), json!({"repo": "r", "numero": 2, "rutas": ["b.py"]}),
+            json!({"repo": "r", "numero": 3, "rutas": ["b.py"], "borrador": true}), json!({"repo": "otro", "numero": 4, "rutas": ["a.py"]})];
+        assert_eq!(choques(&prs), vec![(1, 2, vec!["b.py".to_string()])]);
+    }
+
+    #[test]
+    fn saca_el_slug() {
+        assert_eq!(slug("git@github.com-secundaria:Mientras-Esperas-S-L/opentimetrack-core.git").as_deref(), Some("Mientras-Esperas-S-L/opentimetrack-core"));
+        assert_eq!(slug("https://github.com/FreeMEM/dashos").as_deref(), Some("FreeMEM/dashos"));
+        assert_eq!(slug("git@gitlab.com:a/b.git"), None);
+    }
+}

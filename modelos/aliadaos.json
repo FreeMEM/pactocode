@@ -1,0 +1,1281 @@
+{
+ "version": 0,
+ "sistema": {
+  "id": "aliadaos",
+  "nombre": "AliadaOS (diseño)",
+  "orden": 3,
+  "que": "El sistema operativo para personas y agentes, tal como está diseñado: nada existe aún. Cada pieza dice en qué orden se construye y con qué nivel de verificación de Pacto.",
+  "fuente": {
+   "repo": "pacto",
+   "doc": "docs/aliadaos-arquitectura.md",
+   "ruta": "/home/freemem/Projects/pacto"
+  },
+  "proyecto": "pacto"
+ },
+ "capas": [
+  {
+   "id": "quien",
+   "nombre": "Quién actúa"
+  },
+  {
+   "id": "interfaz",
+   "nombre": "Interfaz"
+  },
+  {
+   "id": "confianza",
+   "nombre": "Confianza"
+  },
+  {
+   "id": "servicios",
+   "nombre": "Servicios"
+  },
+  {
+   "id": "kernel",
+   "nombre": "Kernel"
+  },
+  {
+   "id": "cajas",
+   "nombre": "Cajas"
+  },
+  {
+   "id": "fuera",
+   "nombre": "Fuera"
+  }
+ ],
+ "piezas": [
+  {
+   "id": "persona",
+   "nombre": "Persona",
+   "tipo": "persona",
+   "capa": "quien",
+   "que": "El piloto. Toda cadena de llaves empieza aquí: decide qué puede hacer cada agente, ve lo que hizo y puede deshacerlo.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 65
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "agente",
+   "nombre": "Agente nativo",
+   "tipo": "agente",
+   "capa": "quien",
+   "que": "Grupo de procesos con identidad propia, persona responsable, llaves delegadas y presupuesto. Nunca hereda los permisos de quien lo lanza.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 54
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "subagente",
+   "nombre": "Subagente",
+   "tipo": "agente",
+   "capa": "quien",
+   "que": "Lo lanza un agente con un subconjunto de sus llaves y de su presupuesto. Los permisos nunca crecen al bajar.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 59
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "app-ia",
+   "nombre": "App de IA en una caja",
+   "tipo": "app",
+   "capa": "quien",
+   "que": "Por ejemplo Claude Desktop en la caja Linux. Solo ve AliadaOS por el puente MCP, con las llaves de su caja.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 199
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "lienzos",
+   "nombre": "Lienzos de tarea",
+   "tipo": "pantalla",
+   "capa": "interfaz",
+   "que": "Interfaz sin aplicaciones: intención, lienzos y objetos con acciones tipadas.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 73
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 7,
+    "nivel": "1",
+    "fase": "D"
+   }
+  },
+  {
+   "id": "guardian",
+   "nombre": "guardian",
+   "tipo": "pantalla",
+   "capa": "interfaz",
+   "que": "Dibuja las confirmaciones en una capa que ningún programa puede imitar ni tapar.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 67
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 7,
+    "nivel": "1",
+    "fase": "D"
+   }
+  },
+  {
+   "id": "panel",
+   "nombre": "Panel de agentes",
+   "tipo": "pantalla",
+   "capa": "interfaz",
+   "que": "En el Centro de control: agentes activos, llaves, presupuesto gastado y registro, con pausa y revocar.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 70
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 7,
+    "nivel": "1",
+    "fase": "D"
+   }
+  },
+  {
+   "id": "movil",
+   "nombre": "App móvil",
+   "tipo": "app",
+   "capa": "interfaz",
+   "que": "La constelación de dispositivos: llaves que viajan por la red, llamada y videollamada.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 98
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "delegador",
+   "nombre": "inicio y delegador",
+   "tipo": "planificador",
+   "capa": "confianza",
+   "que": "Arranca servicios y reparte llaves a los agentes en nombre de una persona. Viene de inicio de DashOS.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 45
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 4,
+    "nivel": "3",
+    "fase": "C"
+   }
+  },
+  {
+   "id": "registro",
+   "nombre": "Registro auditable",
+   "tipo": "ficheros",
+   "capa": "confianza",
+   "que": "Solo añadir, firmado por el kernel: quién, con qué llave, qué efecto y cuándo. El agente no puede leerlo ni borrarlo.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 68
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 4,
+    "nivel": "3",
+    "fase": "C"
+   }
+  },
+  {
+   "id": "presupuestos",
+   "nombre": "Presupuestos",
+   "tipo": "vigilancia",
+   "capa": "confianza",
+   "que": "CPU, memoria, red, disco y llamadas a modelos por agente. Al agotarse, el agente se congela y decide la persona.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 58
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 4,
+    "nivel": "3",
+    "fase": "C"
+   },
+   "enlace": {
+    "sistema": "dashos",
+    "pieza": "rs-dashos-kernel",
+    "como": "toma los cupos de"
+   }
+  },
+  {
+   "id": "archivos",
+   "nombre": "Almacén versionado",
+   "tipo": "almacen",
+   "capa": "servicios",
+   "que": "Diseñado desde DashFS: instantáneas, transacciones por tarea de agente, datos con tipo y procedencia.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 174
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 6,
+    "nivel": "1-2",
+    "fase": "C"
+   }
+  },
+  {
+   "id": "modelos",
+   "nombre": "Servicio modelos",
+   "tipo": "api",
+   "capa": "servicios",
+   "que": "Habla con modelos locales y remotos. Recibe y devuelve objetos tipados; no supone nada sobre el modelo.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 186
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 6,
+    "nivel": "1-2",
+    "fase": "D"
+   }
+  },
+  {
+   "id": "usuarios",
+   "nombre": "Usuarios",
+   "tipo": "modulo",
+   "capa": "servicios",
+   "que": "Cuentas y sesiones. Los agentes son cuentas propias, siempre ligadas a una persona.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 46
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 6,
+    "nivel": "1-2",
+    "fase": "C"
+   }
+  },
+  {
+   "id": "redsvc",
+   "nombre": "Red",
+   "tipo": "red",
+   "capa": "servicios",
+   "que": "Salida a la red. Mandar algo fuera es un efecto que queda en el registro y puede pedir aprobación.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 188
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 6,
+    "nivel": "1-2",
+    "fase": "C"
+   }
+  },
+  {
+   "id": "kit",
+   "nombre": "Kit y compositor",
+   "tipo": "modulo",
+   "capa": "servicios",
+   "que": "Compone las vistas de los lienzos. Viene del compositor Wayland y Material 3 de DashOS.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 48
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 7,
+    "nivel": "1",
+    "fase": "D"
+   },
+   "enlace": {
+    "sistema": "dashos",
+    "pieza": "rs-dashos-puente",
+    "como": "viene de"
+   }
+  },
+  {
+   "id": "canales",
+   "nombre": "Llaves y canales",
+   "tipo": "cola",
+   "capa": "kernel",
+   "que": "Capacidades con derechos y marca; mensajes tipados entre procesos. Probado en nivel 3: no se pueden falsificar ni ampliar.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 43
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 3,
+    "nivel": "3",
+    "fase": "B"
+   },
+   "enlace": {
+    "sistema": "dashos",
+    "pieza": "rs-dashos-kernel",
+    "como": "toma el diseño de"
+   }
+  },
+  {
+   "id": "kernel",
+   "nombre": "Micronúcleo",
+   "tipo": "nodo",
+   "capa": "kernel",
+   "que": "Solo reparte CPU, memoria, mensajes e interrupciones. Lo que depende de la arquitectura, aislado desde el principio.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 42
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 2,
+    "nivel": "2",
+    "fase": "B"
+   },
+   "enlace": {
+    "sistema": "dashos",
+    "pieza": "rs-dashos-kernel",
+    "como": "toma el diseño de"
+   }
+  },
+  {
+   "id": "controladores",
+   "nombre": "Controladores",
+   "tipo": "modulo",
+   "capa": "kernel",
+   "que": "UEFI, ACPI, NVMe, xHCI y red, con bloques inseguro acotados por prueba.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 266
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 5,
+    "nivel": "3",
+    "fase": "B"
+   }
+  },
+  {
+   "id": "hipervisor",
+   "nombre": "Hipervisor de cajas",
+   "tipo": "maquina",
+   "capa": "cajas",
+   "que": "Virtualización sin traducción entre arquitecturas: Linux primero, luego Windows.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 269
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 8,
+    "nivel": "2-3",
+    "fase": "F"
+   }
+  },
+  {
+   "id": "caja-linux",
+   "nombre": "Caja Linux",
+   "tipo": "contenedor",
+   "capa": "cajas",
+   "que": "Varias a la vez (Debian, Ubuntu, Arch…), cada una con sus llaves, presupuesto y registro.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 370
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 8,
+    "nivel": "2-3",
+    "fase": "F"
+   },
+   "enlace": {
+    "sistema": "dashos",
+    "pieza": "c-caja-linux-invitado",
+    "como": "viene de"
+   }
+  },
+  {
+   "id": "puente",
+   "nombre": "Puente MCP",
+   "tipo": "api",
+   "capa": "cajas",
+   "que": "Ofrece dentro de la caja los objetos y acciones de AliadaOS como servidor MCP, con las llaves de la caja.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 203
+    }
+   ],
+   "origen": "diseno",
+   "construir": {
+    "orden": 8,
+    "nivel": "2-3",
+    "fase": "F"
+   }
+  },
+  {
+   "id": "remoto",
+   "nombre": "Modelo remoto",
+   "tipo": "externo",
+   "capa": "fuera",
+   "que": "Un modelo de frontera de cualquier proveedor, con una llave de red limitada a su dominio.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 197
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "internet",
+   "nombre": "Internet",
+   "tipo": "externo",
+   "capa": "fuera",
+   "que": "Webs, correo, pagos. Lo que viene de fuera se etiqueta como no confiable.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 189
+    }
+   ],
+   "origen": "diseno"
+  }
+ ],
+ "conexiones": [
+  {
+   "de": "persona",
+   "a": "delegador",
+   "efecto": "manda",
+   "lleva": "encargo y llaves",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 34
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "delegador",
+   "a": "agente",
+   "efecto": "run",
+   "lleva": "llaves atenuadas (ruta, usos, tiempo, destino)",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 57
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "agente",
+   "a": "subagente",
+   "efecto": "run",
+   "lleva": "parte de sus llaves y presupuesto",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 59
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "agente",
+   "a": "canales",
+   "efecto": "queue.push",
+   "lleva": "mensajes tipados, no texto que se ejecute",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 60
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "canales",
+   "a": "registro",
+   "efecto": "fs.write",
+   "lleva": "quién, llave, efecto y cuándo",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 68
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "agente",
+   "a": "archivos",
+   "efecto": "fs.write",
+   "lleva": "cambios dentro de una transacción",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 176
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "agente",
+   "a": "modelos",
+   "efecto": "net.call",
+   "lleva": "objetos tipados, con llave de modelo",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 187
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "modelos",
+   "a": "remoto",
+   "efecto": "net.send",
+   "lleva": "datos que salen de la máquina",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 188
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "agente",
+   "a": "redsvc",
+   "efecto": "net.send",
+   "lleva": "envíos fuera: piden confirmación",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 67
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "redsvc",
+   "a": "internet",
+   "efecto": "net.send",
+   "lleva": "solo destinos permitidos por la llave",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 57
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "redsvc",
+   "a": "guardian",
+   "efecto": "ui",
+   "lleva": "pide confirmar envíos irreversibles",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 67
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "guardian",
+   "a": "persona",
+   "efecto": "ui.message",
+   "lleva": "¿lo permites?",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 67
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "presupuestos",
+   "a": "agente",
+   "efecto": "vigila",
+   "lleva": "congela al agotarse",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 58
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "panel",
+   "a": "registro",
+   "efecto": "db.read",
+   "lleva": "lo que hizo cada agente",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 70
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "persona",
+   "a": "panel",
+   "efecto": "usa",
+   "lleva": "pausar, revocar, deshacer",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 61
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "persona",
+   "a": "lienzos",
+   "efecto": "usa",
+   "lleva": "intención y objetos",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 73
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "lienzos",
+   "a": "kit",
+   "efecto": "ui",
+   "lleva": "vistas compuestas",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 48
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "app-ia",
+   "a": "puente",
+   "efecto": "net.call",
+   "lleva": "buscar objetos, llamar acciones",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 203
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "puente",
+   "a": "canales",
+   "efecto": "queue.push",
+   "lleva": "acciones con las llaves de la caja",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 203
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "hipervisor",
+   "a": "caja-linux",
+   "efecto": "run",
+   "lleva": "máquina virtual nativa",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 369
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "caja-linux",
+   "a": "app-ia",
+   "efecto": "run",
+   "lleva": "Claude Desktop y otras apps",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 202
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "canales",
+   "a": "kernel",
+   "efecto": "usa",
+   "lleva": "reparto de CPU y memoria",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 42
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "controladores",
+   "a": "kernel",
+   "efecto": "usa",
+   "lleva": "interrupciones",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 266
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "archivos",
+   "a": "controladores",
+   "efecto": "fs.write",
+   "lleva": "bloques en disco",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 266
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "movil",
+   "a": "delegador",
+   "efecto": "net.call",
+   "lleva": "llaves que viajan por la red",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 221
+    }
+   ],
+   "origen": "diseno"
+  }
+ ],
+ "datos": [
+  {
+   "id": "encargo",
+   "nombre": "Encargo",
+   "sensible": false,
+   "donde": [
+    "delegador",
+    "agente"
+   ],
+   "vida": "Hasta su fecha de caducidad.",
+   "ven": [
+    "persona",
+    "agente"
+   ],
+   "que": "Objetivo, llaves que pide, efectos permitidos y caducidad, escrito como tipo de Pacto.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 56
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "registro",
+   "nombre": "Registro de acciones",
+   "sensible": true,
+   "donde": [
+    "registro"
+   ],
+   "vida": "Para siempre: solo se añade.",
+   "ven": [
+    "persona"
+   ],
+   "que": "Cada mensaje de un agente por un canal, firmado por el kernel.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 68
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "memoria-agente",
+   "nombre": "Memoria del agente",
+   "sensible": true,
+   "donde": [
+    "archivos"
+   ],
+   "vida": "Hasta que la persona la borre.",
+   "ven": [
+    "persona",
+    "agente"
+   ],
+   "que": "Lo que un agente recuerda entre sesiones, en un volumen propio cifrado.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 179
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "volumen",
+   "nombre": "Datos privados de la persona",
+   "sensible": true,
+   "donde": [
+    "archivos"
+   ],
+   "vida": "Mientras la persona quiera.",
+   "ven": [
+    "persona"
+   ],
+   "que": "Volúmenes cifrados por usuario: un agente solo ve lo que una llave le abre.",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 180
+    }
+   ],
+   "origen": "diseno",
+   "sale_fuera": "Solo si un agente lo manda a un modelo remoto, y queda en el registro."
+  }
+ ],
+ "promesas": [
+  {
+   "id": "no-crecen",
+   "frase": "Los permisos nunca crecen al bajar por el árbol de agentes.",
+   "cumple": [
+    "delegador",
+    "canales"
+   ],
+   "pruebas": [],
+   "estado": "sin prueba",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 59
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "no-falsificar",
+   "frase": "Una llave no se puede falsificar ni ampliar (prueba formal, nivel 3).",
+   "cumple": [
+    "canales"
+   ],
+   "pruebas": [],
+   "estado": "sin prueba",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 264
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "registro-intocable",
+   "frase": "Un agente no puede leer ni borrar el registro.",
+   "cumple": [
+    "registro"
+   ],
+   "pruebas": [],
+   "estado": "sin prueba",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 68
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "deshacer",
+   "frase": "Todo cambio de un agente en archivos y ajustes se puede deshacer.",
+   "cumple": [
+    "archivos"
+   ],
+   "pruebas": [],
+   "estado": "sin prueba",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 69
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "texto-no-orden",
+   "frase": "Un texto que viene de fuera no se convierte en una orden con efectos sin pasar por la persona.",
+   "cumple": [
+    "modelos",
+    "canales"
+   ],
+   "pruebas": [],
+   "estado": "sin prueba",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 189
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "id": "sin-invisibles",
+   "frase": "Un agente que actúa sobre una ventana lo hace con un indicador visible.",
+   "cumple": [
+    "lienzos",
+    "kit"
+   ],
+   "pruebas": [],
+   "estado": "sin prueba",
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 71
+    }
+   ],
+   "origen": "diseno"
+  }
+ ],
+ "roles": [],
+ "recorridos": [
+  {
+   "id": "fotos",
+   "nombre": "Un agente ordena las fotos",
+   "origen": "diseno",
+   "pasos": [
+    {
+     "de": "persona",
+     "a": "delegador",
+     "tipo": "peticion",
+     "s": "Pides ordenar las fotos de 2026.",
+     "m": "La persona escribe el encargo: leer Fotos:, escribir solo en Fotos/Ordenadas:.",
+     "lleva": "encargo",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 56
+     }
+    },
+    {
+     "de": "delegador",
+     "a": "agente",
+     "tipo": "senal",
+     "s": "El delegador lanza el agente con llaves limitadas.",
+     "m": "El agente recibe solo esas dos llaves, atenuadas por ruta; nada más.",
+     "lleva": "Llave[Lectura] Fotos:, Llave[Escritura] Fotos/Ordenadas:",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 57
+     }
+    },
+    {
+     "de": "agente",
+     "a": "archivos",
+     "tipo": "datos",
+     "s": "Mueve las fotos dentro de una transacción.",
+     "m": "Cada cambio va a una transacción con nombre que se confirma o se descarta entera.",
+     "lleva": "transacción 'ordenar fotos'",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 176
+     }
+    },
+    {
+     "de": "agente",
+     "a": "canales",
+     "tipo": "evento",
+     "s": "Cada acción pasa por un canal.",
+     "m": "Los mensajes son tipados: otro agente no puede inyectarle órdenes.",
+     "lleva": "",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 60
+     }
+    },
+    {
+     "de": "canales",
+     "a": "registro",
+     "tipo": "datos",
+     "s": "Queda apuntado.",
+     "m": "El kernel firma cada mensaje en el registro de solo añadir.",
+     "lleva": "quién, llave, efecto, cuándo",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 68
+     }
+    },
+    {
+     "de": "persona",
+     "a": "panel",
+     "tipo": "peticion",
+     "s": "Si no te gusta, lo deshaces.",
+     "m": "'Deshacer lo que hizo este agente desde las 10:00' es una orden del sistema.",
+     "lleva": "",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 69
+     }
+    }
+   ]
+  },
+  {
+   "id": "enviar",
+   "nombre": "Un agente quiere mandar algo fuera",
+   "origen": "diseno",
+   "pasos": [
+    {
+     "de": "agente",
+     "a": "redsvc",
+     "tipo": "peticion",
+     "s": "El agente quiere mandar un correo.",
+     "m": "Enviar fuera es irreversible: la acción se clasifica como de riesgo.",
+     "lleva": "correo",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 67
+     }
+    },
+    {
+     "de": "redsvc",
+     "a": "guardian",
+     "tipo": "senal",
+     "s": "Se para y pide permiso.",
+     "m": "guardian dibuja la confirmación en una capa que nadie puede imitar.",
+     "lleva": "",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 67
+     }
+    },
+    {
+     "de": "guardian",
+     "a": "persona",
+     "tipo": "peticion",
+     "s": "Tú decides.",
+     "m": "La persona ve qué sale, a dónde y con qué llave.",
+     "lleva": "",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 67
+     }
+    },
+    {
+     "de": "redsvc",
+     "a": "internet",
+     "tipo": "externo",
+     "s": "Si lo apruebas, sale.",
+     "m": "Solo a destinos que permita la llave de red.",
+     "lleva": "correo",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 57
+     }
+    }
+   ]
+  },
+  {
+   "id": "caja",
+   "nombre": "Claude Desktop en una caja usa AliadaOS",
+   "origen": "diseno",
+   "pasos": [
+    {
+     "de": "hipervisor",
+     "a": "caja-linux",
+     "tipo": "senal",
+     "s": "La caja Linux arranca.",
+     "m": "Máquina virtual nativa, sin traducir instrucciones.",
+     "lleva": "",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 369
+     }
+    },
+    {
+     "de": "caja-linux",
+     "a": "app-ia",
+     "tipo": "senal",
+     "s": "Claude Desktop corre dentro.",
+     "m": "Con las llaves de la caja: carpetas compartidas y red permitida.",
+     "lleva": "",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 202
+     }
+    },
+    {
+     "de": "app-ia",
+     "a": "puente",
+     "tipo": "peticion",
+     "s": "Pide un objeto por MCP.",
+     "m": "El puente ofrece objetos y acciones de AliadaOS como servidor MCP.",
+     "lleva": "buscar objetos",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 203
+     }
+    },
+    {
+     "de": "puente",
+     "a": "canales",
+     "tipo": "peticion",
+     "s": "La acción va por un canal.",
+     "m": "Con las llaves de la caja; nunca más de lo que tiene la caja.",
+     "lleva": "",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 203
+     }
+    },
+    {
+     "de": "canales",
+     "a": "registro",
+     "tipo": "datos",
+     "s": "Y queda en el registro.",
+     "m": "Igual que un agente nativo: mismo piloto, mismo registro.",
+     "lleva": "",
+     "codigo": {
+      "ruta": "docs/aliadaos-arquitectura.md",
+      "linea": 204
+     }
+    }
+   ]
+  }
+ ],
+ "cambios": [],
+ "hallazgos": [
+  {
+   "tipo": "documentacion",
+   "gravedad": "baja",
+   "frase": "El documento aún llama PactoOS al sistema; el nombre elegido es AliadaOS.",
+   "piezas": [],
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 1
+    }
+   ],
+   "verificado": true,
+   "estado": "abierto",
+   "origen": "lectura"
+  },
+  {
+   "tipo": "otro",
+   "gravedad": "media",
+   "frase": "Pregunta abierta: ¿los agentes pueden instalar paquetes, o solo usarlos?",
+   "piezas": [
+    "agente",
+    "delegador"
+   ],
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 362
+    }
+   ],
+   "verificado": true,
+   "estado": "abierto",
+   "origen": "lectura"
+  },
+  {
+   "tipo": "otro",
+   "gravedad": "media",
+   "frase": "Pregunta abierta: ¿qué modelo local cabe en una Pi 5 con 8 GB sin ahogar el escritorio?",
+   "piezas": [
+    "modelos"
+   ],
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 363
+    }
+   ],
+   "verificado": true,
+   "estado": "abierto",
+   "origen": "lectura"
+  },
+  {
+   "tipo": "otro",
+   "gravedad": "baja",
+   "frase": "Pregunta abierta: ¿qué se considera 'sistema maduro' para abrir las cajas de BSD y macOS?",
+   "piezas": [
+    "hipervisor"
+   ],
+   "codigo": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 364
+    }
+   ],
+   "verificado": true,
+   "estado": "abierto",
+   "origen": "lectura"
+  }
+ ]
+}
