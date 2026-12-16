@@ -12,11 +12,23 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<script>try { const t = localStorage.getItem('pactocode.tema'); if (t) document.documentElement.dataset.tema = t; } catch {}</script>
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f5f6fa,#0b0e17);--card:light-dark(#ffffff,#131929);--zona:light-dark(#eceff7,#182033);--ink:light-dark(#0e1220,#e7eaf3);--mute:light-dark(#555d72,#9aa3ba);--line:light-dark(#d3d8e6,#2a3350);--arista:light-dark(#99a2bb,#4b5678);
 --cli:light-dark(#1d4ed8,#7aa2ff);--srv:light-dark(#7c3aed,#b794ff);--dat:light-dark(#047857,#4fd1a5);--ext:light-dark(#c2410c,#ff9b5e);
---on:light-dark(#1240e0,#8fb0ff);--sens:light-dark(#dc2626,#ff6b6b);--nuevo:light-dark(#15803d,#4ade80);--cambia:light-dark(#b45309,#fbbf24);--claude:light-dark(#d97706,#fbbf24)}
+--on:light-dark(#1240e0,#8fb0ff);--sens:light-dark(#dc2626,#ff6b6b);--nuevo:light-dark(#15803d,#4ade80);--cambia:light-dark(#b45309,#fbbf24);--claude:light-dark(#d97706,#fbbf24);
+--sobre-on:#fff}
+/* Temas (selector de la barra de arriba; cada PactoCode guarda el suyo): para distinguir varios abiertos a la vez.
+   Los dos oscuros comparten negros y grises y cambian el acento. Los colores con significado (tipos de pieza,
+   sensible, nuevo, cambia) no cambian: el mapa se lee igual en todos. */
+:root[data-tema=claro]{color-scheme:light}
+:root[data-tema=verde],:root[data-tema=amarillo]{color-scheme:dark;--bg:#0a0a0a;--card:#151515;--zona:#1f1f1f;--ink:#f5f5f5;--mute:#a3a3a3;--line:#303030;--arista:#5a5a5a;--sobre-on:#0a0a0a}
+:root[data-tema=verde]{--on:#4ade80}
+:root[data-tema=amarillo]{--on:#facc15;--claude:#fde047}
+#inicio span>a[href]{color:var(--on);text-decoration:underline}
+:root[data-tema=verde] .top,:root[data-tema=amarillo] .top{border-bottom:3px solid var(--on)}
+.tema select{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--zona);padding:0 10px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -33,7 +45,7 @@ code{font:12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--zona);
 .vivo.off{border-color:var(--sens);background:color-mix(in srgb,var(--sens) 14%,var(--card))}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--zona)}
 .seg button{border:0;background:none;padding:0 14px;min-height:44px;font-weight:500;color:var(--mute)}
-.seg button[aria-pressed=true]{background:var(--on);color:#fff}
+.seg button[aria-pressed=true]{background:var(--on);color:var(--sobre-on)}
 .panel .seg{align-self:flex-start;flex-wrap:wrap}
 .panel>*{flex-shrink:0}
 .panel .seg button{min-height:38px;padding:0 12px}
@@ -59,7 +71,7 @@ code{font:12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--zona);
 .zona span{position:absolute;top:-10px;left:-10px;min-width:20px;height:20px;border-radius:10px;background:var(--claude);color:#000;font:700 12px/20px Inter,sans-serif;text-align:center}
 .captura.sel .zona:not([aria-pressed=true]){opacity:.3}
 .zona[aria-pressed=true]{border-color:var(--on);background:color-mix(in srgb,var(--on) 18%,transparent)}
-.zona[aria-pressed=true] span{background:var(--on);color:#fff}
+.zona[aria-pressed=true] span{background:var(--on);color:var(--sobre-on)}
 #franja{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:2px solid var(--claude);box-shadow:0 -6px 20px #0002}
 .franja-fila{display:flex;align-items:center;gap:12px;padding:6px max(14px,2vw);min-height:48px}
 .franja-fila .quien{font:600 13px "Space Grotesk",Inter,sans-serif;color:var(--claude);text-transform:uppercase;letter-spacing:.06em}
@@ -274,7 +286,7 @@ dialog::backdrop{background:#0008}
 .b{border:1px solid var(--line);background:var(--zona);border-radius:10px;min-height:44px;padding:6px 12px;text-align:left;font-weight:500}
 .b[aria-pressed=true]{border-color:var(--on);background:color-mix(in srgb,var(--on) 14%,var(--card))}
 .b.sens{border-color:color-mix(in srgb,var(--sens) 60%,var(--line))}
-.b.prim{background:var(--on);color:#fff;border-color:var(--on)}
+.b.prim{background:var(--on);color:var(--sobre-on);border-color:var(--on)}
 .b:disabled,.b.prim:disabled{background:var(--zona);color:var(--mute);border-color:var(--line);cursor:not-allowed}
 .tarjeta{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card);display:flex;flex-direction:column;gap:8px}
 .tarjeta.sel{border-color:var(--ink);border-width:2px}
@@ -304,7 +316,7 @@ dialog::backdrop{background:#0008}
 .pasos li{counter-increment:p;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:8px;border-radius:10px;cursor:pointer;border:1px solid transparent}
 .pasos li::before{content:counter(p);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--zona);font-weight:600;font-size:13px}
 .pasos li.on{border-color:var(--on);background:color-mix(in srgb,var(--on) 10%,var(--card))}
-.pasos li.on::before{background:var(--on);color:#fff}
+.pasos li.on::before{background:var(--on);color:var(--sobre-on)}
 .pasos li.hecho::before{background:color-mix(in srgb,var(--on) 30%,var(--zona))}
 .pasos li.nuevo{border-left:4px solid var(--nuevo)}
 .pasos b{font-weight:600}
@@ -382,6 +394,9 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
+  <label class="tema"><select id="tema" aria-label="Tema" title="Tema de este PactoCode (se guarda solo en él)">
+    <option value="">Tema del sistema</option><option value="claro">Claro</option><option value="verde">Oscuro verde</option><option value="amarillo">Oscuro amarillo</option>
+  </select></label>
 </header>
 <nav class="lentes" id="lentes" role="tablist" aria-label="Modo de trabajo">
 </nav>
@@ -2705,11 +2720,21 @@ function pegarAparte(term, el, id, enviar) {
     enviar('\x16');
   }, true);
 }
+// Las consolas son siempre oscuras; en los temas oscuros, con su negro y su acento.
+const TEMA_CONSOLA = {verde: {background: '#0a0a0a', cursor: '#4ade80', selectionBackground: '#4ade8055'}, amarillo: {background: '#0a0a0a', cursor: '#facc15', selectionBackground: '#facc1555'}};
+const temaConsola = () => ({background: '#0d1117', foreground: '#e6edf3', cursor: '#f0b429', ...(TEMA_CONSOLA[document.documentElement.dataset.tema] || {})});
+function ponerTema(t) {
+  if (t) document.documentElement.dataset.tema = t; else delete document.documentElement.dataset.tema;
+  try { t ? localStorage.setItem('pactocode.tema', t) : localStorage.removeItem('pactocode.tema'); } catch {}
+  Object.values(TERMS).forEach(x => { x.term.options.theme = temaConsola(); });
+}
+$('#tema').value = document.documentElement.dataset.tema || '';
+$('#tema').addEventListener('change', e => ponerTema(e.target.value));
 function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
   const el = document.createElement('div'); el.dataset.term = t.id; $('#cons-area').appendChild(el);
   const term = new Terminal({fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", "Symbols Nerd Font Mono", "JetBrains Mono", ui-monospace, monospace', fontSize: 13, cursorBlink: true, scrollback: 5000,
-    theme: {background: '#0d1117', foreground: '#e6edf3', cursor: '#f0b429'}});
+    theme: temaConsola()});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
   const tam = () => { try { fit.fit(); } catch {} if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); };

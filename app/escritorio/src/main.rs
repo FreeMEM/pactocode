@@ -5,6 +5,10 @@
 //!     pactocode --mcp        servidor MCP por stdio para Claude (y sirve la interfaz si el puerto está libre)
 //!
 //! Variables: PACTOCODE_PUERTO (8940) y PACTOCODE_DIR (la carpeta con `modelos/` y `plantilla.html`).
+//!
+//! Corre de dos maneras: desde su código (la carpeta `pactocode/` del repositorio, la que encuentra al compilarse) o
+//! instalado como paquete, con sus ficheros en `<prefijo>/share/pactocode` (`/usr/share/pactocode`; en la AppImage,
+//! dentro de ella) y el prototipo de Pacto en `prototipo/`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -25,7 +29,16 @@ fn base() -> PathBuf {
         return PathBuf::from(d);
     }
     let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    dev.canonicalize().unwrap_or(dev)
+    if dev.join("plantilla.html").is_file() {
+        return dev.canonicalize().unwrap_or(dev);
+    }
+    instalado()
+}
+
+/// Instalado: `share/pactocode` junto al `bin/` del ejecutable (`/usr/bin` → `/usr/share`; en la AppImage, `$APPDIR/usr`).
+fn instalado() -> PathBuf {
+    std::env::current_exe().ok().and_then(|e| e.canonicalize().ok()).and_then(|e| Some(e.parent()?.parent()?.join("share/pactocode")))
+        .filter(|d| d.is_dir()).unwrap_or_else(|| PathBuf::from("/usr/share/pactocode"))
 }
 
 /// Donde se guardan los proyectos abiertos: PACTOCODE_DATOS o ~/.local/share/pactocode.
@@ -39,10 +52,18 @@ fn datos() -> PathBuf {
 }
 
 fn main() {
+    // El prototipo de Pacto que viene con el paquete, para los .pacto que no están dentro del repositorio de Pacto.
+    // Aquí, antes de que haya hilos.
+    if std::env::var_os("PACTOCODE_PROTOTIPO").is_none() {
+        let p = base().join("prototipo");
+        if p.join("pacto/__main__.py").is_file() {
+            std::env::set_var("PACTOCODE_PROTOTIPO", p);
+        }
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let tiene = |f: &str| args.iter().any(|a| a == f);
     if tiene("--ayuda") || tiene("-h") || tiene("--help") {
-        println!("pactocode [--servidor | --mcp | --detectar RUTA [--json] | --medir [RUTA]]\n\nSin opciones abre la ventana. --detectar enseña el esqueleto y los problemas de una carpeta (con --json, el modelo entero); --medir cronometra un PactoCode en marcha y guarda las cifras en su modelo. Variables: PACTOCODE_PUERTO, PACTOCODE_DIR, PACTOCODE_DATOS, PACTOCODE_RAIZ.");
+        println!("pactocode [--servidor | --mcp | --detectar RUTA [--json] | --medir [RUTA]]\n\nSin opciones abre la ventana. --detectar enseña el esqueleto y los problemas de una carpeta (con --json, el modelo entero); --medir cronometra un PactoCode en marcha y guarda las cifras en su modelo. Variables: PACTOCODE_PUERTO, PACTOCODE_DIR, PACTOCODE_DATOS, PACTOCODE_RAIZ, PACTOCODE_PROTOTIPO.");
         return;
     }
     let puerto = std::env::var("PACTOCODE_PUERTO").ok().and_then(|p| p.parse().ok()).unwrap_or(8940);

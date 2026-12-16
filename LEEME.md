@@ -4,6 +4,25 @@ Una interfaz para entender un sistema de software sin leer su código: mapa por 
 
 Lee modelos de sistema en JSON (formato en [FORMATO.md](FORMATO.md)). Un programa en [Pacto](https://github.com/FreeMEM/pacto) da su mapa exacto; de otros lenguajes se saca analizando el código (hay un extractor de Django), observando trazas y registros, o lo escribe una persona o un agente.
 
+## Instalar
+
+Cada versión está en [Releases](https://github.com/FreeMEM/pactocode/releases), con tres paquetes para Linux x86-64:
+
+- **Arch, CachyOS, Manjaro:** `sudo pacman -U pactocode-X.Y.Z-1-x86_64.pkg.tar.zst`
+- **Debian, Ubuntu (22.04 o posterior):** `sudo apt install ./pactocode_X.Y.Z_amd64.deb`
+- **Otras distribuciones:** la AppImage: `chmod +x PactoCode_X.Y.Z_amd64.AppImage` y ejecútala.
+
+`pactocode` abre la ventana. Con pacman o apt viene además un servicio de usuario que deja el servidor en marcha sin ventana, en http://127.0.0.1:8940/:
+
+```
+systemctl --user enable --now pactocode
+systemctl --user edit pactocode    # otro puerto: [Service] Environment=PACTOCODE_PUERTO=8950
+```
+
+Necesita `python3` (para los programas en Pacto; el prototipo del lenguaje va dentro del paquete) y, para las consolas, [Claude Code](https://claude.com/claude-code). Cada PactoCode puede llevar su tema (claro, oscuro verde u oscuro amarillo, en la barra de arriba), para distinguir varios abiertos a la vez.
+
+Para publicar una versión: sube la versión en `app/Cargo.toml` y `app/escritorio/tauri.conf.json`, haz commit y sube una etiqueta `vX.Y.Z`. GitHub Actions compila los paquetes en Ubuntu 22.04 y Arch y crea la release (`.github/workflows/release.yml`).
+
 ## Compilar y usar
 
 La aplicación es Rust + Tauri, en `app/` (crates `nucleo` y `escritorio`):

@@ -22,11 +22,26 @@ pub fn raiz_prototipo(fichero: &Path) -> Option<PathBuf> {
     }
 }
 
+/// Dónde se lanza el prototipo para un fichero: en la raíz del repositorio de Pacto que lo contiene, o, si no está
+/// en ninguno, con el prototipo que trae PactoCode instalado (`PACTOCODE_PROTOTIPO`) y en la carpeta del fichero,
+/// que es a la que llegan entonces sus llaves de disco. Devuelve (carpeta de trabajo, PYTHONPATH).
+fn donde(f: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
+    if let Some(r) = raiz_prototipo(f) {
+        return Some((r, None));
+    }
+    let p = PathBuf::from(std::env::var_os("PACTOCODE_PROTOTIPO")?);
+    p.join("pacto/__main__.py").is_file().then(|| (f.parent().unwrap_or(Path::new("/")).to_path_buf(), Some(p)))
+}
+
 /// Lanza el prototipo. `entrada` es lo que el programa leerá por teclado (`read_line`); sin ella, leer da `None`.
-fn prototipo(raiz: &Path, args: &[&str], entrada: &str) -> Result<Value, String> {
+fn prototipo((raiz, ruta_py): &(PathBuf, Option<PathBuf>), args: &[&str], entrada: &str) -> Result<Value, String> {
     use std::io::Write;
     use std::process::Stdio;
-    let mut h = Command::new("python3").arg("-m").arg("pacto").args(args).current_dir(raiz)
+    let mut c = Command::new("python3");
+    if let Some(p) = ruta_py {
+        c.env("PYTHONPATH", p);
+    }
+    let mut h = c.arg("-m").arg("pacto").args(args).current_dir(raiz)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         .map_err(|e| format!("No puedo lanzar python3: {e}"))?;
     if let Some(mut i) = h.stdin.take() {
@@ -196,7 +211,7 @@ pub fn traducir(id: &str, ruta: &str, pm: &Value, chk: &Value) -> Value {
 /// El sistema de un fichero `.pacto`.
 pub fn modelo(fichero: &Path, id: &str) -> Result<Value, String> {
     let f = fichero.canonicalize().map_err(|e| format!("{}: {e}", fichero.display()))?;
-    let raiz = raiz_prototipo(&f).ok_or("No encuentro el prototipo de Pacto (una carpeta pacto/ con __main__.py) por encima del fichero.")?;
+    let raiz = donde(&f).ok_or("No encuentro el prototipo de Pacto (una carpeta pacto/ con __main__.py) por encima del fichero.")?;
     let s = f.to_string_lossy().to_string();
     let pm = prototipo(&raiz, &["modelo", &s], "")?;
     let chk = prototipo(&raiz, &["check", &s, "--json"], "").unwrap_or(json!({"ok": true, "diagnosticos": []}));
@@ -277,7 +292,7 @@ pub fn ejecutar(fichero: &Path, negadas: &[String], entrada: &str, cuando: &str)
         return Err("Lo que se escribe por teclado no puede pasar de 64 KB.".into());
     }
     let f = fichero.canonicalize().map_err(|e| format!("{}: {e}", fichero.display()))?;
-    let raiz = raiz_prototipo(&f).ok_or("No encuentro el prototipo de Pacto por encima del fichero.")?;
+    let raiz = donde(&f).ok_or("No encuentro el prototipo de Pacto por encima del fichero.")?;
     let s = f.to_string_lossy().to_string();
     let mut args = vec!["traza".to_string(), s];
     for n in negadas {

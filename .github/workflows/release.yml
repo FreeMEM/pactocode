@@ -1,0 +1,121 @@
+# Paquetes de PactoCode: .deb, .AppImage y el de pacman (.pkg.tar.zst).
+# Al subir una etiqueta vX.Y.Z (la versión de app/escritorio/tauri.conf.json) se publica la release con todos.
+# A mano (Actions → Release → Run workflow) solo compila y deja los paquetes como artefactos, sin publicar.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    # Ubuntu 22.04: los paquetes enlazan con su glibc (2.35) y funcionan en sistemas de 2022 en adelante.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: FreeMEM/pacto
+          path: pacto-lenguaje
+
+      - name: La etiqueta es la versión del programa
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v=$(python3 -c 'import json; print(json.load(open("app/escritorio/tauri.conf.json"))["version"])')
+          c=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1)
+          [ "v$v" = "$GITHUB_REF_NAME" ] && [ "$v" = "$c" ] || { echo "La etiqueta $GITHUB_REF_NAME no coincide con tauri.conf.json ($v) y Cargo.toml ($c)"; exit 1; }
+
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf file
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: Pruebas
+        working-directory: app
+        run: cargo test
+
+      - name: Prototipo de Pacto dentro del paquete
+        run: app/escritorio/empaquetar/preparar.sh "$GITHUB_WORKSPACE/pacto-lenguaje"
+
+      - name: Paquetes
+        working-directory: app/escritorio
+        run: npx --yes @tauri-apps/cli@^2.13 build
+
+      - name: El .deb se llama pactocode
+        run: app/escritorio/empaquetar/renombrar-deb.sh app/target/release/bundle/deb/*.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            app/target/release/bundle/deb/*.deb
+            app/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacman-fuente
+          path: |
+            app/target/release/bundle/pacman/PKGBUILD
+            app/target/release/bundle/pacman/*.tar.gz
+          if-no-files-found: error
+
+  arch:
+    # El PKGBUILD que genera Tauri, construido con makepkg en Arch: da el .pkg.tar.zst que instala pacman.
+    needs: linux
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacman-fuente
+          path: pacman
+      - name: makepkg
+        run: |
+          pacman -Syu --noconfirm --needed base-devel
+          useradd -m constructor
+          chown -R constructor pacman
+          # -d: sin instalar las dependencias; los binarios ya vienen compilados.
+          su constructor -c 'cd pacman && makepkg -f -d'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: pacman/*.pkg.tar.zst
+          if-no-files-found: error
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, arch]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: paquetes
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd paquetes
+          find . -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.pkg.tar.zst' \) -exec mv {} . \;
+          sha256sum *.deb *.AppImage *.pkg.tar.zst > SHA256SUMS
+          cat > notas.md <<NOTAS
+          ## Instalar
+
+          - **Arch, CachyOS, Manjaro:** \`sudo pacman -U pactocode-*.pkg.tar.zst\`
+          - **Debian, Ubuntu:** \`sudo apt install ./pactocode_*.deb\`
+          - **Otras:** \`chmod +x PactoCode_*.AppImage\` y ejecútala.
+
+          Con pacman o apt, el servidor sin ventana se deja en marcha como servicio de usuario:
+          \`systemctl --user enable --now pactocode\` (http://127.0.0.1:8940/).
+          NOTAS
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "PactoCode ${GITHUB_REF_NAME#v}" \
+            --notes-file notas.md --generate-notes *.deb *.AppImage *.pkg.tar.zst SHA256SUMS
