@@ -401,6 +401,29 @@ async fn terminal_ws(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extrac
     ws.on_upgrade(move |s| crate::terminal::conectar(datos, id, s))
 }
 
+/// Una imagen pegada en una consola (Ctrl+V con una captura). Claude Code la buscaría en el portapapeles de esta
+/// máquina, que no es el de la persona si mira PactoCode desde otro ordenador por un túnel: la página la manda aquí,
+/// se guarda en la carpeta de datos y su ruta se escribe en la consola, como al arrastrar un fichero.
+async fn terminal_imagen(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extract::Query<HashMap<String, String>>, cuerpo: Bytes) -> Response {
+    if !propia(&e, &h) || !h.contains_key(header::ORIGIN) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let ext = match h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("") {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        _ => return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response(),
+    };
+    let Some(id) = q.get("id").and_then(|i| i.parse::<u64>().ok()) else { return StatusCode::NOT_FOUND.into_response() };
+    let r = tokio::task::spawn_blocking(move || crate::terminal::pegar_imagen(&e, id, ext, &cuerpo)).await
+        .unwrap_or_else(|_| Err("Falló al guardar la imagen.".into()));
+    match r {
+        Ok(ruta) => sin_cache(Json(json!({"ruta": ruta}))),
+        Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+    }
+}
+
 fn sin_cache(r: impl IntoResponse) -> Response {
     ([(header::CACHE_CONTROL, "no-store")], r).into_response()
 }
@@ -855,6 +878,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminal/ws", get(terminal_ws))
         .route("/api/terminal/abrir", post(recibir))
         .route("/api/terminal/cerrar", post(recibir))
+        .route("/api/terminal/imagen", post(terminal_imagen).layer(axum::extract::DefaultBodyLimit::max(30 << 20)))
         .route("/xterm.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/xterm.js")) }))
         .route("/xterm-fit.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/addon-fit.js")) }))
         .route("/xterm.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../vendor/xterm.css")) }))

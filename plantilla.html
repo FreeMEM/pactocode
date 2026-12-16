@@ -2635,22 +2635,75 @@ function cargarXterm() {
   const js = src => new Promise((ok, mal) => { const x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.appendChild(x); });
   return xtermListo = js('/xterm.js').then(() => js('/xterm-fit.js'));
 }
-/* Tildes y demás letras compuestas (tecla muerta, métodos de entrada). xterm.js saca la letra compuesta recortando
-   su área de texto oculta por posiciones que apunta al empezar; si la consola escribe mucho mientras tanto (Claude
-   Code trabajando), esas posiciones se desfasan y llegan trozos de lo escrito antes ("informaci  C  ón"). Aquí la
-   composición no llega a xterm: se manda tal cual la letra que da el navegador al acabar. */
+/* Tildes y demás letras compuestas (tecla muerta, métodos de entrada). xterm.js, ante una tecla 229 (la que da
+   WebKit, el motor de la ventana, con las teclas muertas y con ibus), compara su área de texto oculta antes y después
+   y manda la diferencia; como esa área acumula lo escrito, salían vocales repetidas, espacios y trozos de lo de antes.
+   Aquí xterm solo ve las teclas normales (que él mismo cancela, así que no dejan texto): las muertas, las 229 y la
+   composición se apartan, y la letra que da el navegador (al acabar la composición o como texto insertado) se manda
+   una sola vez, vaciando el área después. */
 function componerAparte(term, el, enviar) {
   const ta = term.textarea; if (!ta) return;
-  let componiendo = false;
-  // Sin la tecla muerta ni las teclas de dentro de la composición, xterm no se queda esperando una letra que no verá.
-  term.attachCustomKeyEventHandler(e => !(componiendo || e.isComposing || e.key === 'Dead'));
+  let componiendo = false, acabada = null;
+  // Ctrl+V tampoco: así el navegador pega (ver pegarAparte) en vez de mandar ^V al programa.
+  const ctrlV = e => e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'v' || e.key === 'V');
+  const aparte = e => componiendo || e.isComposing || e.key === 'Dead' || e.key === 'Process' || e.keyCode === 229 || ctrlV(e);
+  // Lo que xterm manda en keypress (el espacio, por ejemplo) no lo cancela: el texto insertado que sigue ya va enviado.
+  let porXterm = false;
+  term.attachCustomKeyEventHandler(e => {
+    const suya = !aparte(e);
+    if (e.type === 'keydown') porXterm = false;
+    else if (e.type === 'keypress' && suya) porXterm = true;
+    return suya;
+  });
+  const vaciar = () => setTimeout(() => { if (!componiendo) ta.value = ''; }, 0);
   for (const tipo of ['compositionstart', 'compositionupdate', 'compositionend']) el.addEventListener(tipo, e => {
     if (e.target !== ta) return;
     e.stopPropagation();
     if (tipo === 'compositionstart') componiendo = true;
-    else if (tipo === 'compositionend') { componiendo = false; enviar(e.data); setTimeout(() => { if (!componiendo) ta.value = ''; }, 0); }
+    else if (tipo === 'compositionend') {
+      componiendo = false; enviar(e.data);
+      // Algunos navegadores repiten la letra como texto insertado justo después: esa no se manda otra vez.
+      acabada = e.data; setTimeout(() => { acabada = null; }, 50);
+      vaciar();
+    }
+  }, true);
+  el.addEventListener('input', e => {
+    if (e.target !== ta) return;
+    e.stopPropagation();
+    if (componiendo || e.isComposing) return;
+    if (e.inputType === 'insertText' && e.data && e.data !== acabada && !porXterm) enviar(e.data);
+    acabada = null; porXterm = false;
+    vaciar();
   }, true);
   ta.addEventListener('blur', () => { componiendo = false; });
+}
+/* Pegar una imagen (una captura con Ctrl+V). Claude Code la busca en el portapapeles de la máquina donde corre, que
+   no es el de la persona si mira PactoCode desde otro ordenador por un túnel. Aquí la imagen se toma del portapapeles
+   del navegador, se sube y el servidor escribe su ruta en la consola, como al arrastrar un fichero. El texto sigue
+   yendo por xterm. Si el navegador no ve nada que pegar, el programa recibe ^V y mira su portapapeles, como antes. */
+function pegarAparte(term, el, id, enviar) {
+  const subir = async blob => {
+    try {
+      const r = await fetch(`/api/terminal/imagen?id=${id}`, {method: 'POST', headers: {'Content-Type': blob.type}, body: blob});
+      if (!r.ok) toast((await r.json().catch(() => ({}))).error || `No se pudo pegar la imagen (${r.status}).`);
+    } catch { toast('No se pudo pegar la imagen.'); }
+    term.focus();
+  };
+  el.addEventListener('paste', async ev => {
+    if (ev.target !== term.textarea) return;
+    const dt = ev.clipboardData;
+    const img = [...(dt?.items || [])].find(i => i.kind === 'file' && /^image\/(png|jpeg|gif|webp)$/.test(i.type));
+    if (img) { ev.preventDefault(); ev.stopPropagation(); const f = img.getAsFile(); if (f) subir(f); return; }
+    if (dt && dt.getData('text/plain')) return; // texto: lo pega xterm
+    ev.preventDefault(); ev.stopPropagation();
+    try {
+      for (const it of await navigator.clipboard.read()) {
+        const tipo = it.types.find(x => /^image\/(png|jpeg|gif|webp)$/.test(x));
+        if (tipo) return subir(await it.getType(tipo));
+      }
+    } catch {}
+    enviar('\x16');
+  }, true);
 }
 function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
@@ -2666,6 +2719,7 @@ function enchufar(t) {
   const enviar = d => { if (d && ws.readyState === 1) ws.send(JSON.stringify({in: d})); };
   term.onData(enviar);
   componerAparte(term, el, enviar);
+  pegarAparte(term, el, t.id, enviar);
   return TERMS[t.id] = {term, fit, ws, el, tam};
 }
 function soltar(id) { const x = TERMS[id]; if (!x) return; delete TERMS[id]; try { x.ws.close(); } catch {} x.term.dispose(); x.el.remove(); }

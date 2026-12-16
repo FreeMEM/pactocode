@@ -21,6 +21,19 @@ use std::time::{Duration, Instant};
 
 const MEMORIA: usize = 400_000;
 
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    fn reconoce_utf8() {
+        for l in ["es_ES.UTF-8", "C.utf8", "en_US.UTF-8@euro"] {
+            assert!(super::utf8(l), "{l}");
+        }
+        for l in ["", "C", "POSIX", "es_ES", "es_ES.ISO-8859-1"] {
+            assert!(!super::utf8(l), "{l}");
+        }
+    }
+}
+
 fn casa() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }
@@ -301,6 +314,12 @@ pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
     let cu = cuenta(e, sis)["cuenta"].as_str().unwrap_or("desarrollo").to_string();
     let mut env = json!({"TERM": "xterm-256color", "COLORTERM": "truecolor", "PACTOCODE_PUERTO": e.puerto.to_string()});
     let mut quitar = vec![];
+    // Lo que entra de la página es UTF-8: sin un idioma UTF-8 (un servicio o una sesión ssh que no lo pasan), la
+    // shell y Claude Code no saben leer las tildes. El idioma de los mensajes (LANG) se respeta.
+    if !utf8(&locale_efectivo()) {
+        env["LC_CTYPE"] = json!("C.UTF-8");
+        quitar.push("LC_ALL");
+    }
     if cu == "desarrollo" {
         quitar.push("CLAUDE_CONFIG_DIR");
     } else {
@@ -313,6 +332,47 @@ pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
     }
     refrescar(e);
     Ok(r)
+}
+
+/// El idioma de los caracteres que vería un programa: LC_ALL, si no LC_CTYPE, si no LANG.
+fn locale_efectivo() -> String {
+    ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).unwrap_or_default()
+}
+
+fn utf8(l: &str) -> bool {
+    let l = l.to_ascii_lowercase().replace('-', "");
+    l.ends_with(".utf8") || l.contains(".utf8@")
+}
+
+/// Guarda una imagen pegada en la consola `id` y escribe su ruta como un pegado (entre corchetes), que es como Claude
+/// Code reconoce una imagen arrastrada. Las de más de una semana se borran.
+pub fn pegar_imagen(e: &Estado, id: u64, ext: &str, datos: &[u8]) -> Result<String, String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    if datos.is_empty() {
+        return Err("La imagen está vacía.".into());
+    }
+    if !existe(e, id) {
+        return Err("Esa consola no existe.".into());
+    }
+    let dir = e.datos.join("pegadas");
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|x| x.to_string())?;
+    if let Ok(l) = std::fs::read_dir(&dir) {
+        for f in l.flatten() {
+            if f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > Duration::from_secs(7 * 86400)) {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+    }
+    let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let ruta = dir.join(format!("pegada-{}-{:03}.{ext}", ahora.as_secs(), ahora.subsec_millis()));
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&ruta).map_err(|x| x.to_string())?;
+    f.write_all(datos).map_err(|x| x.to_string())?;
+    let ruta = ruta.to_string_lossy().into_owned();
+    let r = hablar(&e.datos, &json!({"op": "escribir", "id": id, "texto": format!("\x1b[200~{ruta}\x1b[201~")}))?;
+    match r["error"].as_str() {
+        Some(err) => Err(err.to_string()),
+        None => Ok(ruta),
+    }
 }
 
 pub fn cerrar(e: &Estado, id: u64) -> Result<Value, String> {
