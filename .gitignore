@@ -1,0 +1,22 @@
+# Rust / Tauri
+/app/target/
+/app/escritorio/gen/
+
+# Generado por construir.py
+/pactocode.html
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Configuración local de Claude Code
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+
+# Editores y sistema
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+/UX.md

@@ -1,0 +1,912 @@
+//! Sirve la interfaz en http://127.0.0.1:<puerto>/ y la mantiene al día: vigila `modelos/` y avisa a cada página
+//! abierta por eventos (SSE). Lo que el usuario mira y decide vuelve aquí, y el MCP lo lee.
+//!
+//! Solo escucha en 127.0.0.1 y rechaza peticiones con otro Host u Origin.
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::sync::broadcast;
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::StreamExt;
+
+const PLANTILLA: &str = include_str!("../../../plantilla.html");
+
+pub struct Estado {
+    pub base: PathBuf,
+    pub datos: PathBuf,
+    pub puerto: u16,
+    pub peticiones: Mutex<Vec<Value>>,
+    siguiente: std::sync::atomic::AtomicU64,
+    pub modelos: Mutex<Map<String, Value>>,
+    pub errores: Mutex<nucleo::Errores>,
+    pub seleccion: Mutex<Value>,
+    pub decisiones: Mutex<Map<String, Value>>,
+    /// Por sistema, lo que la persona vio la última vez (piezas, problemas y cambios): da "Desde tu última visita".
+    pub visto: Mutex<Map<String, Value>>,
+    pub remoto: AtomicBool,
+    pub aparatos: crate::aparatos::Aparatos,
+    pub terminales: crate::terminal::Terminales,
+    /// Las sesiones de Claude conectadas por MCP: proceso de Claude -> (último latido, carpeta).
+    pub latidos: Mutex<HashMap<u32, (u64, String)>>,
+    tx: broadcast::Sender<(String, String)>,
+}
+
+/// Segundos desde 1970: la página lo enseña en la hora local de quien mira, con el día ("ayer 00:09").
+pub fn ts() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+pub fn hora() -> String {
+    let s = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) % 86_400;
+    format!("{:02}:{:02}:{:02} UTC", s / 3600, s / 60 % 60, s % 60)
+}
+
+impl Estado {
+    pub fn nuevo(base: PathBuf, datos: PathBuf, puerto: u16) -> Arc<Self> {
+        let _ = std::fs::create_dir_all(datos.join("modelos"));
+        // Las decisiones y las peticiones sobreviven a cerrar PactoCode: viven en estado.json, en la carpeta de datos.
+        let guardado: Value = std::fs::read_to_string(datos.join("estado.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+        let peticiones: Vec<Value> = guardado["peticiones"].as_array().cloned().unwrap_or_default();
+        let decisiones: Map<String, Value> = guardado["decisiones"].as_object().cloned().unwrap_or_default();
+        let visto: Map<String, Value> = guardado["visto"].as_object().cloned().unwrap_or_default();
+        let siguiente = peticiones.iter().filter_map(|p| p["id"].as_u64()).max().unwrap_or(0) + 1;
+        Arc::new(Estado {
+            base,
+            datos,
+            puerto,
+            peticiones: Mutex::new(peticiones),
+            siguiente: std::sync::atomic::AtomicU64::new(siguiente),
+            modelos: Mutex::default(),
+            errores: Mutex::default(),
+            seleccion: Mutex::new(Value::Null),
+            decisiones: Mutex::new(decisiones),
+            aparatos: Default::default(),
+            terminales: Default::default(),
+            latidos: Default::default(),
+            visto: Mutex::new(visto),
+            remoto: AtomicBool::new(false),
+            tx: broadcast::channel(256).0,
+        })
+    }
+
+    /// Donde se guardan los proyectos que abre la persona.
+    pub fn carpeta(&self) -> PathBuf {
+        self.datos.join("modelos")
+    }
+
+    /// Todas las carpetas con modelos: los ejemplos de PactoCode y los proyectos abiertos.
+    pub fn carpetas(&self) -> Vec<PathBuf> {
+        vec![self.base.join("modelos"), self.carpeta()]
+    }
+
+    pub fn ficheros(&self) -> Vec<PathBuf> {
+        self.carpetas().iter().flat_map(|c| nucleo::ficheros(c)).collect()
+    }
+
+    pub fn pedir(&self, mut p: Value) -> u64 {
+        let n = self.siguiente.fetch_add(1, Ordering::Relaxed);
+        p["id"] = json!(n);
+        p["estado"] = json!("pendiente");
+        // La carpeta del proyecto: el canal se la lleva a la sesión de Claude que trabaja ahí, no a todas.
+        if let Some(c) = p["sis"].as_str().and_then(|s| self.modelos.lock().unwrap().get(s)?["sistema"]["fuente"]["ruta"].as_str().map(String::from)) {
+            p["carpeta"] = json!(c);
+        }
+        p["hora"] = json!(hora());
+        p["ts"] = json!(ts());
+        self.peticiones.lock().unwrap().push(p.clone());
+        self.guardar_estado();
+        self.emitir("peticiones", &json!(*self.peticiones.lock().unwrap()));
+        n
+    }
+
+    /// Marca una petición como hecha, con la respuesta de Claude, y se la enseña a la persona.
+    pub fn resolver(&self, id: u64, respuesta: &str) -> Result<(), String> {
+        let sis = {
+            let mut ps = self.peticiones.lock().unwrap();
+            let p = ps.iter_mut().find(|p| p["id"] == id).ok_or(format!("No hay ninguna petición {id}."))?;
+            p["estado"] = json!("hecha");
+            p["respuesta"] = json!(respuesta);
+            p["resuelta"] = json!(hora());
+            p["ts_resuelta"] = json!(ts());
+            p["sis"].clone()
+        };
+        self.guardar_estado();
+        self.emitir("peticiones", &json!(*self.peticiones.lock().unwrap()));
+        self.emitir("foco", &json!({"texto": respuesta, "sis": sis}));
+        Ok(())
+    }
+
+    pub fn guardar_estado(&self) {
+        let v = json!({"peticiones": *self.peticiones.lock().unwrap(), "decisiones": *self.decisiones.lock().unwrap(), "visto": *self.visto.lock().unwrap()});
+        let tmp = self.datos.join("estado.json.tmp");
+        if std::fs::write(&tmp, serde_json::to_string_pretty(&v).unwrap()).is_ok() {
+            let _ = std::fs::rename(&tmp, self.datos.join("estado.json"));
+        }
+    }
+
+    pub fn remoto(&self) -> bool {
+        self.remoto.load(Ordering::Relaxed)
+    }
+
+    pub fn emitir(&self, evento: &str, datos: &Value) {
+        let _ = self.tx.send((evento.to_string(), datos.to_string()));
+    }
+
+    pub fn clientes(&self) -> usize {
+        self.tx.receiver_count()
+    }
+
+    pub fn estado(&self) -> Value {
+        json!({
+            "seleccion": *self.seleccion.lock().unwrap(),
+            "decisiones": *self.decisiones.lock().unwrap(),
+            "visto": *self.visto.lock().unwrap(),
+            "errores": *self.errores.lock().unwrap(),
+            "peticiones": *self.peticiones.lock().unwrap(),
+            "clientes": self.clientes(),
+            "conectadas": self.conectadas(),
+        })
+    }
+
+    /// Las sesiones de Claude que tienen el MCP de PactoCode y han dado señales en los últimos 30 s.
+    pub fn conectadas(&self) -> Value {
+        let ahora = ts();
+        let mut l = self.latidos.lock().unwrap();
+        l.retain(|pid, (t, _)| ahora.saturating_sub(*t) < 30 && std::path::Path::new(&format!("/proc/{pid}")).exists());
+        let mut v: Vec<Value> = l.keys().filter_map(|pid| crate::agentes::sesion_de(*pid)).collect();
+        v.sort_by_key(|x| x["pid"].as_u64());
+        json!(v)
+    }
+
+    /// Una sesión de Claude ha recogido estas peticiones (las leyó con que_mira_el_usuario o le llegaron por el canal).
+    pub fn recogida(&self, ids: &[u64], pid: u32) {
+        let por = crate::agentes::sesion_de(pid).and_then(|s| s["nombre"].as_str().map(String::from)).unwrap_or_else(|| "una sesión de Claude".into());
+        let mut cambia = false;
+        {
+            let mut ps = self.peticiones.lock().unwrap();
+            for p in ps.iter_mut().filter(|p| p["estado"] == "pendiente" && p["id"].as_u64().is_some_and(|i| ids.contains(&i))) {
+                if p["recogida"]["pid"].as_u64() != Some(pid as u64) {
+                    p["recogida"] = json!({"por": por, "pid": pid, "ts": ts()});
+                    cambia = true;
+                }
+            }
+        }
+        if cambia {
+            self.guardar_estado();
+            self.emitir("peticiones", &json!(*self.peticiones.lock().unwrap()));
+        }
+    }
+
+    fn plantilla(&self) -> String {
+        std::fs::read_to_string(self.base.join("plantilla.html")).unwrap_or_else(|_| PLANTILLA.to_string())
+    }
+
+    /// Vuelve a leer los modelos. Si un fichero tiene errores, se sigue enseñando su última versión buena.
+    pub fn recargar(&self, avisar: bool) {
+        let (mut nuevos, errores) = nucleo::cargar_varias(&self.carpetas());
+        let fuentes: HashSet<String> = self
+            .ficheros()
+            .iter()
+            .filter_map(|f| nucleo::leer(f).ok())
+            .filter_map(|v| v["sistema"]["id"].as_str().map(String::from))
+            .collect();
+        let viejos = {
+            let mut m = self.modelos.lock().unwrap();
+            let viejos = m.clone();
+            // El sistema de agentes no viene de un fichero: lo pone su propio hilo.
+            if let Some(a) = viejos.get("agentes") {
+                nuevos.insert("agentes".into(), a.clone());
+            }
+            for (i, v) in &viejos {
+                if !nuevos.contains_key(i) && fuentes.contains(i) {
+                    nuevos.insert(i.clone(), v.clone());
+                }
+            }
+            *m = nuevos.clone();
+            viejos
+        };
+        *self.errores.lock().unwrap() = errores.clone();
+        if !avisar {
+            return;
+        }
+        for (i, m) in &nuevos {
+            if viejos.get(i) != Some(m) {
+                self.emitir("modelo", m);
+            }
+        }
+        for i in viejos.keys().filter(|i| !nuevos.contains_key(*i)) {
+            self.emitir("borrado", &json!({"id": i}));
+        }
+        if !errores.is_empty() {
+            let e = serde_json::to_value(&errores).unwrap();
+            eprintln!("[pactocode] errores: {e}");
+            self.emitir("errores", &e);
+        }
+    }
+}
+
+fn firma(e: &Estado) -> (Vec<(String, SystemTime)>, Option<SystemTime>) {
+    let mut v: Vec<(String, SystemTime)> = e
+        .carpetas()
+        .iter()
+        .filter_map(|c| std::fs::read_dir(c).ok())
+        .flat_map(|it| {
+            it.filter_map(Result::ok)
+                .filter(|d| d.path().extension().is_some_and(|x| x == "json"))
+                .filter_map(|d| Some((d.path().to_string_lossy().into_owned(), d.metadata().ok()?.modified().ok()?)))
+        })
+        .collect();
+    v.sort();
+    let p = std::fs::metadata(e.base.join("plantilla.html")).and_then(|m| m.modified()).ok();
+    (v, p)
+}
+
+/// Cada segundo, mira si ha cambiado algún programa Pacto abierto y, si es así, rehace su mapa: así se ve crecer el
+/// programa mientras Claude (o la persona) lo escribe.
+fn vigilar_pacto(e: Arc<Estado>) {
+    std::thread::spawn(move || {
+        let mut vistos: HashMap<String, std::time::SystemTime> = HashMap::new();
+        loop {
+            let pactos: Vec<(String, String)> = e.modelos.lock().unwrap().iter().filter(|(_, m)| m["sistema"]["pacto"] == true)
+                .filter_map(|(i, m)| Some((i.clone(), m["sistema"]["fuente"]["ruta"].as_str()?.to_string()))).collect();
+            for (id, ruta) in pactos {
+                let Ok(t) = std::fs::metadata(&ruta).and_then(|m| m.modified()) else { continue };
+                if vistos.insert(id.clone(), t).is_some_and(|antes| antes != t) {
+                    if let Err(err) = crate::proyectos::abrir_pacto(&e, std::path::Path::new(&ruta)) {
+                        eprintln!("[pactocode] no pude rehacer {id}: {err}");
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
+/// Cada 5 segundos, las sesiones de Claude de esta máquina como un sistema más (solo en memoria).
+fn vigilar_agentes(e: Arc<Estado>) {
+    let mut antes = Value::Null;
+    std::thread::spawn(move || loop {
+        let c = e.conectadas();
+        if c != antes {
+            e.emitir("conectadas", &c);
+            antes = c;
+        }
+        let m = crate::agentes::modelo();
+        let cambia = e.modelos.lock().unwrap().get("agentes") != Some(&m);
+        if cambia {
+            e.modelos.lock().unwrap().insert("agentes".into(), m.clone());
+            e.emitir("modelo", &m);
+        }
+        std::thread::sleep(Duration::from_secs(5));
+    });
+}
+
+/// Avisa en cuanto cambia un modelo o la plantilla: el sistema operativo lo cuenta (inotify en Linux, FSEvents en
+/// macOS, ReadDirectoryChanges en Windows), sin preguntar cada poco. Los cambios que llegan juntos (un guardado escribe
+/// a un temporal y lo renombra) se agrupan durante 40 ms. Si el sistema no deja vigilar, se pregunta cada 600 ms.
+fn vigilar(e: Arc<Estado>) {
+    use notify::{RecursiveMode, Watcher};
+    let (tx, rx) = std::sync::mpsc::channel::<notify::Result<notify::Event>>();
+    let mut w = match notify::recommended_watcher(tx) {
+        Ok(w) => w,
+        Err(err) => {
+            eprintln!("[pactocode] no puedo vigilar ficheros ({err}); pregunto cada 600 ms");
+            return sondear(e);
+        }
+    };
+    let mut ok = true;
+    for c in e.carpetas().iter().chain(std::iter::once(&e.base)) {
+        if c.is_dir() && w.watch(c, RecursiveMode::NonRecursive).is_err() {
+            ok = false;
+        }
+    }
+    if !ok {
+        return sondear(e);
+    }
+    std::thread::spawn(move || {
+        let _w = w; // vive mientras vive el hilo
+        let mut antes = firma(&e);
+        while let Ok(primero) = rx.recv() {
+            let mut evs = vec![primero];
+            while let Ok(x) = rx.recv_timeout(Duration::from_millis(40)) {
+                evs.push(x);
+            }
+            let toca = evs.iter().flatten().flat_map(|ev| ev.paths.iter())
+                .any(|p| p.extension().is_some_and(|x| x == "json") || p.file_name().is_some_and(|n| n == "plantilla.html"));
+            if !toca {
+                continue;
+            }
+            let ahora = firma(&e);
+            if ahora.0 != antes.0 {
+                e.recargar(true);
+            }
+            if ahora.1 != antes.1 {
+                e.emitir("recarga", &json!({}));
+            }
+            antes = ahora;
+        }
+    });
+}
+
+fn sondear(e: Arc<Estado>) {
+    std::thread::spawn(move || {
+        let mut antes = firma(&e);
+        loop {
+            std::thread::sleep(Duration::from_millis(600));
+            let ahora = firma(&e);
+            if ahora.0 != antes.0 {
+                e.recargar(true);
+            }
+            if ahora.1 != antes.1 {
+                e.emitir("recarga", &json!({}));
+            }
+            antes = ahora;
+        }
+    });
+}
+
+fn propia(e: &Estado, h: &HeaderMap) -> bool {
+    let propios = [format!("127.0.0.1:{}", e.puerto), format!("localhost:{}", e.puerto)];
+    let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    if !propios.iter().any(|p| p == host) {
+        return false;
+    }
+    match h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        None => true,
+        Some(o) => propios.iter().any(|p| o.split("://").nth(1) == Some(p.as_str())),
+    }
+}
+
+async fn cuenta_get(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extract::Query<HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let sis = q.get("sis").cloned().unwrap_or_default();
+    let e2 = e.clone();
+    sin_cache(Json(tokio::task::spawn_blocking(move || crate::terminal::cuenta(&e2, &sis)).await.unwrap_or_default()))
+}
+
+async fn terminales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    sin_cache(Json(e.terminales.lista()))
+}
+
+/// El WebSocket de una consola. Más estricto que el resto: el Origin es obligatorio y ha de ser PactoCode, porque
+/// los navegadores no aplican la política de mismo origen a los WebSocket.
+async fn terminal_ws(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extract::Query<HashMap<String, String>>,
+                     ws: axum::extract::ws::WebSocketUpgrade) -> Response {
+    if !propia(&e, &h) || !h.contains_key(header::ORIGIN) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(id) = q.get("id").and_then(|i| i.parse::<u64>().ok()) else { return StatusCode::NOT_FOUND.into_response() };
+    let e2 = e.clone();
+    if !tokio::task::spawn_blocking(move || crate::terminal::existe(&e2, id)).await.unwrap_or(false) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let datos = e.datos.clone();
+    ws.on_upgrade(move |s| crate::terminal::conectar(datos, id, s))
+}
+
+fn sin_cache(r: impl IntoResponse) -> Response {
+    ([(header::CACHE_CONTROL, "no-store")], r).into_response()
+}
+
+async fn raiz(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    sin_cache(Html(nucleo::pagina(&e.plantilla(), None)))
+}
+
+/// Para instalar la página en el móvil (PWA): nombre, colores e iconos. Arranca en Inicio.
+async fn manifiesto() -> Response {
+    let m = json!({"name": "PactoCode", "short_name": "PactoCode", "start_url": "/#inicio", "scope": "/", "display": "standalone",
+        "background_color": "#f4f6fc", "theme_color": "#1d4ed8", "lang": "es",
+        "icons": [{"src": "/icono-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]});
+    ([(header::CONTENT_TYPE, "application/manifest+json")], m.to_string()).into_response()
+}
+async fn icono192() -> Response { ([(header::CONTENT_TYPE, "image/png")], &include_bytes!("../icons/movil-192.png")[..]).into_response() }
+async fn icono512() -> Response { ([(header::CONTENT_TYPE, "image/png")], &include_bytes!("../icons/movil-512.png")[..]).into_response() }
+
+async fn modelos(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let m = Value::Object(e.modelos.lock().unwrap().clone());
+    sin_cache(Json(m))
+}
+
+async fn estado(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut v = e.estado();
+    // Por qué puerta mira: la página del móvil no enseña lo que solo se hace desde el ordenador.
+    v["puerta"] = json!(if h.contains_key("x-pactocode-aparato") { "aparato" } else { "ordenador" });
+    if !h.contains_key("x-pactocode-aparato") {
+        v["aparatos"] = crate::aparatos::publica(&crate::aparatos::lista(&e));
+        v["puerta_aparatos"] = json!(std::env::var("PACTOCODE_REMOTO").ok());
+    }
+    sin_cache(Json(v))
+}
+
+async fn sugerencias(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let e2 = e.clone();
+    match tokio::task::spawn_blocking(move || crate::proyectos::sugerencias(&e2)).await {
+        Ok(v) => sin_cache(Json(v)),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Una captura de pantalla de un sistema: vive en la carpeta "capturas" junto a su modelo.
+async fn captura(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (Some(sis), Some(f)) = (q.get("sis"), q.get("f")) else { return StatusCode::BAD_REQUEST.into_response() };
+    if f.is_empty() || f.starts_with('.') || !f.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(ruta) = crate::proyectos::carpeta_de(&e, sis).map(|d| d.join("capturas").join(f)) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let tipo = match f.rsplit('.').next() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    match tokio::fs::read(&ruta).await {
+        Ok(b) => ([(axum::http::header::CONTENT_TYPE, tipo), (axum::http::header::CACHE_CONTROL, "no-cache")], b).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// ¿Sigue valiendo el mapa de un sistema? Qué citas ya no existen y qué ficheros citados cambiaron desde su commit.
+async fn frescura(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(m) = q.get("sis").and_then(|s| e.modelos.lock().unwrap().get(s).cloned()) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let sis = q.get("sis").cloned().unwrap_or_default();
+    let e2 = e.clone();
+    match tokio::task::spawn_blocking(move || {
+        let hecho = crate::mcp::fuente(&e2, &sis).ok().and_then(|f| std::fs::metadata(f).and_then(|x| x.modified()).ok());
+        nucleo::frescura::frescura(&m, hecho)
+    }).await {
+        Ok(Some(mut f)) => {
+            f["aviso"] = json!(nucleo::frescura::aviso(&f));
+            sin_cache(Json(f))
+        }
+        Ok(None) => sin_cache(Json(json!(null))),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn mapa_ia(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(m) = q.get("sis").and_then(|s| e.modelos.lock().unwrap().get(s).cloned()) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let pedido: Option<u64> = q.get("nivel").and_then(|n| n.parse().ok());
+    let r = tokio::task::spawn_blocking(move || {
+        // Sin nivel, el mismo que recibe Claude con la herramienta mapa.
+        let nivel = pedido.unwrap_or_else(|| nucleo::mapa::nivel_util(&m)).clamp(1, 3);
+        let texto = nucleo::mapa::mapa(&m, nivel, None);
+        let (ficheros, tokens_ficheros) = nucleo::mapa::tokens_de_ficheros(&m).unwrap_or((0, 0));
+        json!({"tokens": texto.len() / 4, "texto": texto, "ficheros": ficheros, "tokens_ficheros": tokens_ficheros, "nivel": nivel})
+    }).await;
+    match r {
+        Ok(v) => sin_cache(Json(v)),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn github_pr(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let sis = q.get("sis").cloned().unwrap_or_default();
+    let (Some(repo), Some(n)) = (q.get("repo").cloned(), q.get("n").and_then(|n| n.parse::<u64>().ok())) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let Some(m) = e.modelos.lock().unwrap().get(&sis).cloned() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(ruta) = m["sistema"]["fuente"]["ruta"].as_str().map(String::from) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::task::spawn_blocking(move || crate::github::pr(std::path::Path::new(&ruta), &m, &repo, n)).await {
+        Ok(Ok(v)) => sin_cache(Json(v)),
+        Ok(Err(err)) => sin_cache(Json(json!({"error": err}))),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Unas líneas de código alrededor de una cita del modelo (solo lo citado, dentro del sistema, con secretos tapados).
+async fn fragmento(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (sis, ruta) = (q.get("sis").cloned().unwrap_or_default(), q.get("ruta").cloned().unwrap_or_default());
+    let linea = q.get("linea").and_then(|l| l.parse::<usize>().ok()).unwrap_or(1);
+    let Some(m) = e.modelos.lock().unwrap().get(&sis).cloned() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::task::spawn_blocking(move || nucleo::fragmento::fragmento(&m, &ruta, linea)).await {
+        Ok(Ok(v)) => sin_cache(Json(v)),
+        Ok(Err(err)) => sin_cache(Json(json!({"error": err}))),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn inventario(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let sis = q.get("sis").cloned().unwrap_or_default();
+    let Some(m) = e.modelos.lock().unwrap().get(&sis).cloned() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(ruta) = m["sistema"]["fuente"]["ruta"].as_str().map(std::path::PathBuf::from).filter(|r| r.is_dir()) else {
+        return sin_cache(Json(json!({"maquinas": [], "fuentes": {}})));
+    };
+    match tokio::task::spawn_blocking(move || nucleo::operar::inventario(&ruta, &m)).await {
+        Ok(v) => sin_cache(Json(v)),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn github(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let sis = q.get("sis").cloned().unwrap_or_default();
+    let Some(m) = e.modelos.lock().unwrap().get(&sis).cloned() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(ruta) = m["sistema"]["fuente"]["ruta"].as_str().map(String::from) else {
+        return sin_cache(Json(json!({"repos": []})));
+    };
+    let fresco = q.contains_key("fresco");
+    match tokio::task::spawn_blocking(move || crate::github::leer(&sis, std::path::Path::new(&ruta), &m, fresco)).await {
+        Ok(v) => sin_cache(Json(v)),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn eventos(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let flujo = BroadcastStream::new(e.tx.subscribe())
+        .filter_map(|r| r.ok().map(|(ev, d)| Ok::<_, Infallible>(Event::default().event(ev).data(d))));
+    sin_cache(Sse::new(flujo).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
+}
+
+async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderMap, cuerpo: Bytes) -> Response {
+    let json_ok = h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|t| t.starts_with("application/json"));
+    if !propia(&e, &h) || !json_ok {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(mut v) = serde_json::from_slice::<Value>(if cuerpo.is_empty() { b"{}" } else { &cuerpo }) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    // Lo que manda un aparato vinculado (el móvil) lleva su nombre: se ve quién aprobó qué.
+    let aparato = h.get("x-pactocode-aparato").and_then(|x| x.to_str().ok()).and_then(|id| crate::aparatos::nombre(&e, id));
+    if let (Some(a), Some(o)) = (&aparato, v.as_object_mut()) {
+        o.insert("aparato".into(), json!(a));
+    }
+    let por_aparato = h.contains_key("x-pactocode-aparato");
+    match ruta.path() {
+        "/api/vincular" => {
+            let https = h.get("x-pactocode-https").is_some();
+            return crate::aparatos::respuesta_vincular(&e, &v, https);
+        }
+        "/api/aparatos/codigo" | "/api/aparatos/quitar" if por_aparato => return StatusCode::FORBIDDEN.into_response(),
+        "/api/aparatos/codigo" => {
+            let Ok(dir) = std::env::var("PACTOCODE_REMOTO") else {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error": "La puerta del móvil está cerrada. Arranca PactoCode con PACTOCODE_REMOTO=127.0.0.1:8941 (o la dirección de tu red privada)."}))).into_response();
+            };
+            let (codigo, caduca) = crate::aparatos::codigo_nuevo(&e);
+            let base = v["url"].as_str().filter(|u| u.starts_with("http://") || u.starts_with("https://")).map(|u| u.trim_end_matches('/').to_string())
+                .or_else(|| std::env::var("PACTOCODE_REMOTO_URL").ok()).unwrap_or_else(|| format!("http://{dir}"));
+            let url = format!("{base}/#vincular={codigo}");
+            let qr = crate::aparatos::qr_svg(&url).unwrap_or_default();
+            return sin_cache(Json(json!({"url": url, "base": base, "caduca": caduca, "qr": qr})));
+        }
+        "/api/aparatos/quitar" => {
+            let ok = crate::aparatos::quitar(&e, v["id"].as_str().unwrap_or(""));
+            return sin_cache(Json(json!({"ok": ok})));
+        }
+        "/api/seleccion" => {
+            v["hora"] = json!(hora());
+            *e.seleccion.lock().unwrap() = v;
+        }
+        "/api/visto" => {
+            // La página manda, por sistema, la huella de lo que la persona acaba de ver. Se guarda para que la ventana y
+            // el navegador compartan las novedades, y para que Claude sepa qué no ha visto aún (herramienta novedades).
+            let Some(nuevo) = v["visto"].as_object() else { return StatusCode::BAD_REQUEST.into_response() };
+            {
+                let mut vs = e.visto.lock().unwrap();
+                for (k, x) in nuevo {
+                    if x["piezas"].is_array() {
+                        vs.insert(k.clone(), x.clone());
+                    }
+                }
+            }
+            e.guardar_estado();
+            e.emitir("visto", &json!(*e.visto.lock().unwrap()));
+        }
+        "/api/decision" => {
+            let clave = format!("{}/{}", v["sis"].as_str().unwrap_or(""), v["cambio"].as_str().unwrap_or(""));
+            v["hora"] = json!(hora());
+            v["ts"] = json!(ts());
+            e.decisiones.lock().unwrap().insert(clave, v);
+            e.guardar_estado();
+        }
+        "/api/disenar" => {
+            // Lo que la persona dibuja a mano: piezas y conexiones nuevas, siempre como diseño (aún no existen). Solo
+            // se puede quitar lo que sea diseño: lo que ya está en el código no se borra desde aquí.
+            let (sis, tipo, op) = (v["sis"].as_str().unwrap_or(""), v["tipo"].as_str().unwrap_or(""), v["op"].as_str().unwrap_or(""));
+            if !matches!(tipo, "pieza" | "conexion") || !matches!(op, "poner" | "quitar" | "mover") || (op == "mover" && tipo != "pieza") {
+                return StatusCode::BAD_REQUEST.into_response();
+            }
+            let mut valor = v["valor"].clone();
+            let r = crate::mcp::fuente(&e, sis).and_then(|f| {
+                if op == "mover" {
+                    // Cambiar de capa una pieza diseñada; solo la capa, y solo si existe.
+                    let m = nucleo::leer(&f)?;
+                    let x = m["piezas"].as_array().and_then(|l| l.iter().find(|x| x["id"] == valor["id"])).ok_or("No está en el modelo.")?;
+                    if x["origen"] != "diseno" {
+                        return Err("Solo se puede mover lo que es diseño.".to_string());
+                    }
+                    if !m["capas"].as_array().is_some_and(|c| c.iter().any(|c| c["id"] == valor["capa"])) {
+                        return Err("Esa capa no existe.".to_string());
+                    }
+                    return crate::mcp::cambiar_modelo(&e, &json!({"sistema": sis, "operaciones": [{"tipo": "pieza", "op": "ajustar", "valor": {"id": valor["id"], "capa": valor["capa"]}}]}));
+                }
+                if op == "quitar" {
+                    let m = nucleo::leer(&f)?;
+                    let lista = if tipo == "pieza" { "piezas" } else { "conexiones" };
+                    let es = |x: &Value| if tipo == "pieza" { x["id"] == valor["id"] } else { x["de"] == valor["de"] && x["a"] == valor["a"] && x["efecto"] == valor["efecto"] };
+                    let x = m[lista].as_array().and_then(|l| l.iter().find(|x| es(x))).ok_or("No está en el modelo.")?;
+                    if x["origen"] != "diseno" {
+                        return Err("Solo se puede quitar lo que es diseño.".to_string());
+                    }
+                } else {
+                    valor["origen"] = json!("diseno");
+                    valor["autor"] = json!("persona");
+                }
+                crate::mcp::cambiar_modelo(&e, &json!({"sistema": sis, "operaciones": [{"tipo": tipo, "op": op, "valor": valor}]}))
+            });
+            return match r {
+                Ok(t) => sin_cache(Json(json!({"ok": true, "texto": t}))),
+                Err(err) => sin_cache(Json(json!({"error": err}))),
+            };
+        }
+        "/api/hallazgo" => {
+            let (sis, frase, est) = (v["sis"].as_str().unwrap_or(""), v["frase"].as_str().unwrap_or(""), v["estado"].as_str().unwrap_or(""));
+            if !matches!(est, "arreglado" | "aceptado" | "abierto") {
+                return StatusCode::BAD_REQUEST.into_response();
+            }
+            let r = crate::mcp::fuente(&e, sis).and_then(|f| {
+                let mut m = nucleo::leer(&f)?;
+                let h = m["hallazgos"].as_array_mut().and_then(|l| l.iter_mut().find(|h| h["frase"] == frase)).ok_or("No encuentro ese problema.")?;
+                h["estado"] = json!(est);
+                if let Some(nota) = v["nota"].as_str().filter(|n| !n.is_empty()) {
+                    h["nota"] = json!(nota);
+                }
+                crate::mcp::guardar(&e, &f, &m)
+            });
+            return match r {
+                Ok(()) => sin_cache(Json(json!({"ok": true}))),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
+        "/api/latido" => {
+            if let Some(pid) = v["pid"].as_u64() {
+                e.latidos.lock().unwrap().insert(pid as u32, (ts(), v["cwd"].as_str().unwrap_or("").to_string()));
+            }
+            return sin_cache(Json(json!({"ok": true})));
+        }
+        "/api/recogida" => {
+            let ids: Vec<u64> = v["ids"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+            if let Some(pid) = v["pid"].as_u64() {
+                e.recogida(&ids, pid as u32);
+            }
+            return sin_cache(Json(json!({"ok": true})));
+        }
+        "/api/resolver" => {
+            let r = e.resolver(v["id"].as_u64().unwrap_or(0), v["respuesta"].as_str().unwrap_or("Hecho."));
+            return match r {
+                Ok(()) => sin_cache(Json(json!({"ok": true}))),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
+        "/api/foco" => e.emitir("foco", &v),
+        "/api/recargar" => e.recargar(true),
+        "/api/peticion" => {
+            let n = e.pedir(v);
+            return sin_cache(Json(json!({"id": n})));
+        }
+        "/api/analizar" => {
+            let sis = v["sis"].as_str().unwrap_or("").to_string();
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || crate::proyectos::analizar(&e2, &sis)).await;
+            return match r {
+                Ok(Ok(t)) => sin_cache(Json(json!({"texto": t}))),
+                Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
+        "/api/registro" => {
+            let sis = v["sis"].as_str().unwrap_or("").to_string();
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || crate::mcp::importar_registro(&e2, &json!({"sistema": sis}))).await;
+            return match r {
+                Ok(Ok(t)) => sin_cache(Json(json!({"texto": t}))),
+                Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
+        "/api/cuenta" | "/api/cuentas/reglas" => {
+            if h.contains_key("x-pactocode-aparato") {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let r = if ruta.path() == "/api/cuenta" {
+                crate::terminal::elegir_cuenta(&e, v["sis"].as_str().unwrap_or(""), v["cuenta"].as_str().unwrap_or(""))
+            } else {
+                crate::terminal::cambiar_reglas(&e, &v["reglas"], &v["correos"])
+            };
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
+        "/api/terminal/abrir" | "/api/terminal/cerrar" => {
+            if h.contains_key("x-pactocode-aparato") {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let (e2, abrir) = (e.clone(), ruta.path() == "/api/terminal/abrir");
+            let r = tokio::task::spawn_blocking(move || if abrir {
+                crate::terminal::abrir(&e2, v["sis"].as_str().unwrap_or(""), v["que"].as_str().unwrap_or("claude"))
+            } else {
+                crate::terminal::cerrar(&e2, v["id"].as_u64().unwrap_or(0))
+            }).await.unwrap_or_else(|_| Err("Falló al abrir la consola.".into()));
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
+        "/api/vivo" => {
+            let sis = v["sis"].as_str().unwrap_or("").to_string();
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || crate::vivo::actualizar(&e2, &sis)).await;
+            return match r {
+                Ok(Ok(t)) => sin_cache(Json(json!({"texto": t}))),
+                Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
+        "/api/pacto/ejecutar" => {
+            let sis = v["sis"].as_str().unwrap_or("").to_string();
+            let negadas: Vec<String> = v["negar"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+            let entrada = v["entrada"].as_str().unwrap_or("").to_string();
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || crate::proyectos::ejecutar_pacto(&e2, &sis, &negadas, &entrada)).await;
+            return match r {
+                Ok(Ok(t)) => sin_cache(Json(json!({"texto": t}))),
+                Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
+        "/api/abrir" => {
+            let ruta = v["ruta"].as_str().unwrap_or("").to_string();
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || crate::proyectos::abrir(&e2, &ruta)).await;
+            return match r {
+                Ok(Ok(id)) => sin_cache(Json(json!({"id": id}))),
+                Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Arranca el servidor si el puerto está libre. Devuelve false si ya lo ocupa otro (por ejemplo, otro PactoCode).
+pub fn arrancar(e: Arc<Estado>) -> bool {
+    let Ok(escucha) = std::net::TcpListener::bind(("127.0.0.1", e.puerto)) else { return false };
+    escucha.set_nonblocking(true).expect("no se pudo preparar el puerto");
+    let app = Router::new()
+        .route("/", get(raiz))
+        .route("/index.html", get(raiz))
+        .route("/manifest.webmanifest", get(manifiesto))
+        .route("/icono-192.png", get(icono192))
+        .route("/icono-512.png", get(icono512))
+        .route("/api/modelos", get(modelos))
+        .route("/api/estado", get(estado))
+        .route("/api/terminales", get(terminales))
+        .route("/api/cuenta", get(cuenta_get).post(recibir))
+        .route("/api/cuentas/reglas", post(recibir))
+        .route("/api/terminal/ws", get(terminal_ws))
+        .route("/api/terminal/abrir", post(recibir))
+        .route("/api/terminal/cerrar", post(recibir))
+        .route("/xterm.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/xterm.js")) }))
+        .route("/xterm-fit.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/addon-fit.js")) }))
+        .route("/xterm.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../vendor/xterm.css")) }))
+        .route("/api/eventos", get(eventos))
+        .route("/api/seleccion", post(recibir))
+        .route("/api/decision", post(recibir))
+        .route("/api/visto", post(recibir))
+        .route("/api/foco", post(recibir))
+        .route("/api/recargar", post(recibir))
+        .route("/api/peticion", post(recibir))
+        .route("/api/latido", post(recibir))
+        .route("/api/recogida", post(recibir))
+        .route("/api/resolver", post(recibir))
+        .route("/api/hallazgo", post(recibir))
+        .route("/api/disenar", post(recibir))
+        .route("/api/abrir", post(recibir))
+        .route("/api/pacto/ejecutar", post(recibir))
+        .route("/api/analizar", post(recibir))
+        .route("/api/vivo", post(recibir))
+        .route("/api/registro", post(recibir))
+        .route("/api/vincular", post(recibir))
+        .route("/api/aparatos/codigo", post(recibir))
+        .route("/api/aparatos/quitar", post(recibir))
+        .route("/api/sugerencias", get(sugerencias))
+        .route("/api/mapa", get(mapa_ia))
+        .route("/api/frescura", get(frescura))
+        .route("/api/github", get(github))
+        .route("/api/inventario", get(inventario))
+        .route("/api/fragmento", get(fragmento))
+        .route("/api/github/pr", get(github_pr))
+        .route("/api/captura", get(captura))
+        .with_state(e.clone());
+    // La segunda puerta, para el móvil: solo si se pide (PACTOCODE_REMOTO) y solo para aparatos vinculados.
+    let puerta = std::env::var("PACTOCODE_REMOTO").ok().and_then(|d| match std::net::TcpListener::bind(d.as_str()) {
+        Ok(l) => { let _ = l.set_nonblocking(true); eprintln!("[pactocode] puerta del móvil en {d} (solo aparatos vinculados)"); Some(l) }
+        Err(err) => { eprintln!("[pactocode] no puedo abrir la puerta del móvil en {d}: {err}"); None }
+    });
+    let app_aparatos = app.clone().layer(axum::middleware::from_fn_with_state(e.clone(), crate::aparatos::filtro));
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("sin motor de tareas");
+        rt.block_on(async move {
+            if let Some(l) = puerta {
+                let l = tokio::net::TcpListener::from_std(l).expect("puerta del móvil");
+                tokio::spawn(async move { let _ = axum::serve(l, app_aparatos).await; });
+            }
+            let escucha = tokio::net::TcpListener::from_std(escucha).expect("puerto");
+            axum::serve(escucha, app).await.expect("el servidor se paró");
+        });
+    });
+    vigilar_agentes(e.clone());
+    crate::terminal::vigilar(e.clone());
+    vigilar_pacto(e.clone());
+    vigilar(e);
+    true
+}

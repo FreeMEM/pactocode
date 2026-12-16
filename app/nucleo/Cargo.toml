@@ -1,0 +1,16 @@
+[package]
+name = "pactocode-nucleo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Carga, fusiona y valida los modelos de sistema de PactoCode"
+
+[lib]
+name = "nucleo"
+
+[dependencies]
+serde_json.workspace = true
+serde = "1"
+toml = "0.8"
+yaml-rust2 = "0.10"
+regex = "1"
