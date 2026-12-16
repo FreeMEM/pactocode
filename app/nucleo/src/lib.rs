@@ -443,7 +443,7 @@ mod pruebas {
     #[test]
     fn igual_que_python() {
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let salida = Command::new("python3")
+        let salida = crate::orden("python3")
             .current_dir(&base)
             .args(["-c", "import json,nucleo; m,e=nucleo.cargar_todos(); print(json.dumps([m,e],ensure_ascii=False))"])
             .output();
@@ -455,5 +455,62 @@ mod pruebas {
         let (m, e) = cargar_todos(&carpeta());
         assert_eq!(py[0], Value::Object(m));
         assert_eq!(py[1], serde_json::to_value(e).unwrap());
+    }
+}
+
+/// Un programa para lanzar con el entorno de la persona. Dentro de una AppImage, su lanzador apunta PATH,
+/// LD_LIBRARY_PATH, PYTHONHOME, PYTHONPATH… a lo que lleva dentro: python3, git, ssh, la shell o claude cargarían
+/// sus librerías y se romperían. Aquí se les quita (fuera de una AppImage no cambia nada).
+pub fn orden<S: AsRef<std::ffi::OsStr>>(programa: S) -> std::process::Command {
+    let mut c = std::process::Command::new(programa);
+    for (k, v) in cambios_appimage() {
+        match v {
+            Some(v) => c.env(k, v),
+            None => c.env_remove(k),
+        };
+    }
+    c
+}
+
+/// Lo mismo, para el propio proceso: en los modos sin ventana (el servidor, el MCP, las consolas), que no necesitan
+/// las librerías de la AppImage después de arrancar. Hay que llamarla antes de que haya hilos.
+pub fn limpiar_entorno() {
+    for (k, v) in cambios_appimage() {
+        match v {
+            Some(v) => std::env::set_var(k, v),
+            None => std::env::remove_var(k),
+        }
+    }
+}
+
+/// Qué cambiar: las variables que mencionan la carpeta de la AppImage (APPDIR) pierden esas entradas, o
+/// desaparecen si no les queda ninguna.
+fn cambios_appimage() -> Vec<(String, Option<String>)> {
+    let Some(dir) = std::env::var("APPDIR").ok().map(|d| d.trim_end_matches('/').to_string()).filter(|d| d.len() > 1) else {
+        return vec![];
+    };
+    std::env::vars().filter(|(k, val)| k == "APPDIR" || val.contains(&dir)).map(|(k, val)| {
+        let quedan: Vec<&str> = val.split(':').filter(|p| !p.is_empty() && !p.starts_with(&dir)).collect();
+        let v = (k != "APPDIR" && !quedan.is_empty()).then(|| quedan.join(":"));
+        (k, v)
+    }).collect()
+}
+
+#[cfg(test)]
+mod pruebas_appimage {
+    /// Dentro de una AppImage, lo que lanza PactoCode no ve sus rutas; fuera, nada cambia. Una sola prueba que toca
+    /// el entorno, para no pisarse con otras en paralelo.
+    #[test]
+    fn el_entorno_de_los_hijos_queda_limpio() {
+        std::env::set_var("APPDIR", "/tmp/.mount_PruebaX");
+        std::env::set_var("PRUEBA_RUTA", "/tmp/.mount_PruebaX/usr/bin/:/usr/bin:/bin");
+        std::env::set_var("PRUEBA_SOLA", "/tmp/.mount_PruebaX/usr/");
+        let c: std::collections::HashMap<_, _> = super::cambios_appimage().into_iter().collect();
+        std::env::remove_var("APPDIR");
+        std::env::remove_var("PRUEBA_RUTA");
+        std::env::remove_var("PRUEBA_SOLA");
+        assert_eq!(c["PRUEBA_RUTA"].as_deref(), Some("/usr/bin:/bin"));
+        assert_eq!(c["PRUEBA_SOLA"], None);
+        assert_eq!(c["APPDIR"], None);
     }
 }

@@ -52,6 +52,11 @@ fn datos() -> PathBuf {
 }
 
 fn main() {
+    // En una AppImage, los modos sin ventana dejan el entorno como el de la persona (ver nucleo::orden); la ventana
+    // necesita las librerías de dentro para WebKit.
+    if std::env::args().skip(1).any(|a| a.starts_with("--")) {
+        nucleo::limpiar_entorno();
+    }
     // El prototipo de Pacto que viene con el paquete, para los .pacto que no están dentro del repositorio de Pacto.
     // Aquí, antes de que haya hilos.
     if std::env::var_os("PACTOCODE_PROTOTIPO").is_none() {

@@ -96,7 +96,7 @@ fn asegurar(e: &Estado) -> Result<(), String> {
     }
     // Un intermediario lo arranca en su propia sesión y termina: así no es hijo del servidor y no muere con él.
     let exe = ejecutable().map_err(|x| x.to_string())?;
-    std::process::Command::new(exe)
+    nucleo::orden(exe)
         .arg("--consolas-fuera")
         .env("PACTOCODE_DATOS", &e.datos)
         .stdin(std::process::Stdio::null())
@@ -205,7 +205,7 @@ fn guardar_ajustes(e: &Estado, v: &Value) -> Result<(), String> {
 
 /// El dueño en GitHub del repositorio de una carpeta (solo lee `git remote`).
 fn dueno_github(carpeta: &str) -> Option<String> {
-    let o = std::process::Command::new("git").args(["-C", carpeta, "remote", "get-url", "origin"]).output().ok()?;
+    let o = nucleo::orden("git").args(["-C", carpeta, "remote", "get-url", "origin"]).output().ok()?;
     let u = String::from_utf8_lossy(&o.stdout).trim().to_string();
     let resto = u.split_once("github.com").map(|(_, r)| r)?;
     // github.com/DUENO/repo, github.com:DUENO/repo o un alias de ssh como github.com-secundaria:DUENO/repo
@@ -517,7 +517,7 @@ extern "C" {
 pub fn lanzar_fuera() {
     use std::os::unix::process::CommandExt;
     let Ok(exe) = ejecutable() else { return };
-    let mut c = std::process::Command::new(exe);
+    let mut c = nucleo::orden(exe);
     c.arg("--consolas").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     unsafe {
         c.pre_exec(|| {

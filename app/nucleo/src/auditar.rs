@@ -10,7 +10,6 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::OnceLock;
 
 const MAX_BYTES: u64 = 512 * 1024;
@@ -108,7 +107,7 @@ impl Git {
     fn sigue(&mut self, f: &Path) -> bool {
         let Some(r) = Self::raiz_de(f) else { return true };
         let lista = self.repos.entry(r.clone()).or_insert_with(|| {
-            let out = Command::new("git").arg("-C").arg(&r).args(["ls-files", "-z"]).output().ok()?;
+            let out = crate::orden("git").arg("-C").arg(&r).args(["ls-files", "-z"]).output().ok()?;
             out.status.success().then(|| out.stdout.split(|b| *b == 0).filter(|x| !x.is_empty()).map(|x| String::from_utf8_lossy(x).into_owned()).collect())
         });
         match lista {

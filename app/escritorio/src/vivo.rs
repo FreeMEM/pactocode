@@ -8,7 +8,7 @@ use crate::mcp::{fuente, guardar};
 use crate::servidor::Estado;
 use serde_json::Value;
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 const GUION: &str = r#"
 import json, subprocess
@@ -136,7 +136,7 @@ pub fn traer_registro(conf: &Value, carpeta: &std::path::Path) -> Result<std::pa
         args.extend(["pct".into(), "exec".into(), ct.to_string(), "--".into()]);
     }
     args.extend(["cat".into(), fichero.into()]);
-    let sal = Command::new("timeout").args(&args).output().map_err(|e| format!("No puedo lanzar ssh: {e}"))?;
+    let sal = nucleo::orden("timeout").args(&args).output().map_err(|e| format!("No puedo lanzar ssh: {e}"))?;
     if !sal.status.success() {
         let err = String::from_utf8_lossy(&sal.stderr);
         return Err(format!("No he podido leer {fichero} en {destino}: {}", err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("sin detalle")));
@@ -160,7 +160,7 @@ fn atrasadas(m: &Value, datos: &Value) -> Option<String> {
         return None;
     }
     let git = |args: &[&str]| -> Option<String> {
-        let o = std::process::Command::new("git").arg("-C").arg(ruta).args(args).output().ok()?;
+        let o = nucleo::orden("git").arg("-C").arg(ruta).args(args).output().ok()?;
         o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
     };
     let rama = ["origin/HEAD", "origin/main", "origin/master"].into_iter().find(|r| git(&["rev-parse", "--verify", "-q", r]).is_some())?;
@@ -190,7 +190,7 @@ fn ejecutar(destino: &str, guion: &str) -> Result<Value, String> {
     if !destino_valido(destino) {
         return Err(format!("sistema.vivo.ssh no es un destino válido (\"{destino}\"): tiene que ser usuario@máquina."));
     }
-    let mut hijo = Command::new("timeout")
+    let mut hijo = nucleo::orden("timeout")
         .args(["120", "ssh", "-o", "ConnectTimeout=15", "-o", "BatchMode=yes", "--", destino, "python3", "-"])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
         .spawn().map_err(|e| format!("No puedo lanzar ssh: {e}"))?;

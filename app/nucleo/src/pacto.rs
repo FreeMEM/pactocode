@@ -7,7 +7,6 @@
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// La carpeta que contiene el paquete `pacto/` del prototipo, subiendo desde el fichero.
 pub fn raiz_prototipo(fichero: &Path) -> Option<PathBuf> {
@@ -37,7 +36,7 @@ fn donde(f: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
 fn prototipo((raiz, ruta_py): &(PathBuf, Option<PathBuf>), args: &[&str], entrada: &str) -> Result<Value, String> {
     use std::io::Write;
     use std::process::Stdio;
-    let mut c = Command::new("python3");
+    let mut c = crate::orden("python3");
     if let Some(p) = ruta_py {
         c.env("PYTHONPATH", p);
     }
