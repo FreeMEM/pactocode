@@ -4,10 +4,9 @@
 
 use serde_json::{json, Value};
 use std::path::Path;
-use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let o = Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+    let o = crate::orden("git").arg("-C").arg(dir).args(args).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 

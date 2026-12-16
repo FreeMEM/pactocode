@@ -285,7 +285,7 @@ mod pruebas {
         let a = analizar(&b);
         // Lo mismo que la versión de referencia en Python, si hay python3.
         let guion = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extraer_django.py");
-        if let Ok(o) = std::process::Command::new("python3").arg("-I").arg(&guion).arg(&b).output() {
+        if let Ok(o) = crate::orden("python3").arg("-I").arg(&guion).arg(&b).output() {
             if o.status.success() {
                 let py: Value = serde_json::from_slice(&o.stdout).unwrap();
                 // Python recorre el árbol por niveles: el orden cambia, lo que sale no.

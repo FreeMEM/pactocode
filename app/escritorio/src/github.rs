@@ -7,7 +7,6 @@
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -29,7 +28,7 @@ pub fn slug(url: &str) -> Option<String> {
 }
 
 fn remoto(dir: &Path) -> Option<String> {
-    let o = Command::new("git").arg("-C").arg(dir).args(["remote", "get-url", "origin"]).output().ok()?;
+    let o = nucleo::orden("git").arg("-C").arg(dir).args(["remote", "get-url", "origin"]).output().ok()?;
     slug(&String::from_utf8_lossy(&o.stdout))
 }
 
@@ -62,7 +61,7 @@ pub fn repos(ruta: &Path) -> Vec<(String, String)> {
 
 /// Las cuentas de gh en github.com, la activa primero.
 fn cuentas() -> Vec<String> {
-    let Ok(o) = Command::new("gh").args(["auth", "status", "--json", "hosts"]).output() else { return Vec::new() };
+    let Ok(o) = nucleo::orden("gh").args(["auth", "status", "--json", "hosts"]).output() else { return Vec::new() };
     let v: Value = serde_json::from_slice(&o.stdout).unwrap_or(Value::Null);
     let mut l: Vec<(bool, String)> = v["hosts"]["github.com"].as_array().into_iter().flatten()
         .filter(|a| a["state"] == "success").filter_map(|a| Some((a["active"] != true, a["login"].as_str()?.to_string()))).collect();
@@ -82,7 +81,7 @@ fn gh_texto(args: &[&str]) -> Result<String, String> {
             return Err(e);
         }
         for c in cuentas().into_iter().skip(1) {
-            let Ok(t) = Command::new("gh").args(["auth", "token", "-u", &c]).output() else { continue };
+            let Ok(t) = nucleo::orden("gh").args(["auth", "token", "-u", &c]).output() else { continue };
             let t = String::from_utf8_lossy(&t.stdout).trim().to_string();
             if let Ok(v) = gh_con(args, Some(&t)) {
                 return Ok(v);
@@ -93,7 +92,7 @@ fn gh_texto(args: &[&str]) -> Result<String, String> {
 }
 
 fn gh_con(args: &[&str], token: Option<&str>) -> Result<String, String> {
-    let mut c = Command::new("gh");
+    let mut c = nucleo::orden("gh");
     c.args(args);
     if let Some(t) = token {
         c.env("GH_TOKEN", t);
@@ -219,14 +218,14 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
         let carpeta = if sub { ruta.to_path_buf() } else { ruta.join(pre.trim_end_matches('/')) };
         // Fecha del commit local, en UTC, para comparar con mergedAt: lo fusionado antes ya estaba aunque su commit de
         // fusión no exista en local (fusionado en otra rama, o la copia no se ha traído ese objeto).
-        let fecha_local = Command::new("git").arg("-C").arg(&carpeta).env("TZ", "UTC").args(["log", "-1", "--format=%cd", "--date=iso-strict-local"])
+        let fecha_local = nucleo::orden("git").arg("-C").arg(&carpeta).env("TZ", "UTC").args(["log", "-1", "--format=%cd", "--date=iso-strict-local"])
             .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().chars().take(19).collect::<String>()).unwrap_or_default();
         if let Ok(l) = gh(&["pr", "list", "-R", repo, "--state", "merged", "--limit", "15", "--json", "number,title,mergedAt,files,url,mergeCommit"]) {
             for p in l.as_array().into_iter().flatten() {
                 let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
                 if fs.is_empty() { continue }
                 let antes = p["mergedAt"].as_str().is_some_and(|f| !fecha_local.is_empty() && f.chars().take(19).collect::<String>() <= fecha_local);
-                let en_copia = antes || p["mergeCommit"]["oid"].as_str().is_some_and(|oid| Command::new("git").arg("-C").arg(&carpeta)
+                let en_copia = antes || p["mergeCommit"]["oid"].as_str().is_some_and(|oid| nucleo::orden("git").arg("-C").arg(&carpeta)
                     .args(["merge-base", "--is-ancestor", oid, "HEAD"]).output().is_ok_and(|o| o.status.success()));
                 fusionados.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "cuando": p["mergedAt"], "url": p["url"],
                     "rutas": fs.iter().take(300).collect::<Vec<_>>(), "en_copia": en_copia, "copia": fecha_local}));

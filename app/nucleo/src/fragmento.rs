@@ -6,7 +6,6 @@
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::OnceLock;
 
 const ALREDEDOR: usize = 6;
@@ -26,7 +25,7 @@ fn raices(m: &Value) -> Vec<PathBuf> {
     let f = &m["sistema"]["fuente"];
     let mut r: Vec<PathBuf> = f["ruta"].as_str().map(PathBuf::from).into_iter().collect();
     if let Some(base) = r.first().cloned() {
-        if let Some(top) = Command::new("git").arg("-C").arg(&base).args(["rev-parse", "--show-toplevel"]).output().ok()
+        if let Some(top) = crate::orden("git").arg("-C").arg(&base).args(["rev-parse", "--show-toplevel"]).output().ok()
             .filter(|o| o.status.success()).and_then(|o| String::from_utf8(o.stdout).ok()).map(|s| PathBuf::from(s.trim()))
         {
             r.push(top);

@@ -8,10 +8,9 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let o = Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+    let o = crate::orden("git").arg("-C").arg(dir).args(args).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
@@ -266,7 +265,7 @@ mod pruebas {
         let d = std::env::temp_dir().join(format!("pc-junto-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         let g = |dir: &Path, args: &[&str]| {
-            let ok = Command::new("git").arg("-C").arg(dir).args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+            let ok = crate::orden("git").arg("-C").arg(dir).args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
                 .args(args).output().map(|o| o.status.success()).unwrap_or(false);
             assert!(ok, "git {args:?}");
         };
