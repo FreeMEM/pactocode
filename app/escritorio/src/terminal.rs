@@ -38,6 +38,26 @@ fn casa() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }
 
+/// El ejecutable para relanzarse: en una AppImage, la AppImage (el ejecutable de dentro desaparece al cerrarla).
+pub fn ejecutable() -> std::io::Result<PathBuf> {
+    match std::env::var_os("APPIMAGE") {
+        Some(a) => Ok(PathBuf::from(a)),
+        None => std::env::current_exe(),
+    }
+}
+
+/// Dónde está `claude`. Un servicio de systemd no lleva el PATH de la persona: se busca en el PATH y en los sitios
+/// donde lo dejan sus instaladores (el suyo, npm, nvm).
+fn buscar_claude() -> Option<PathBuf> {
+    let mut sitios: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    let c = casa();
+    sitios.extend([c.join(".local/bin"), c.join(".claude/local"), c.join(".npm-global/bin"), c.join(".bun/bin"), PathBuf::from("/usr/local/bin")]);
+    let mut nvm: Vec<PathBuf> = std::fs::read_dir(c.join(".nvm/versions/node")).into_iter().flatten().flatten().map(|d| d.path().join("bin")).collect();
+    nvm.sort();
+    sitios.extend(nvm.into_iter().rev());
+    sitios.into_iter().map(|d| d.join("claude")).find(|f| f.is_file())
+}
+
 pub fn socket(datos: &Path) -> PathBuf {
     datos.join("consolas.sock")
 }
@@ -75,7 +95,7 @@ fn asegurar(e: &Estado) -> Result<(), String> {
         return Ok(());
     }
     // Un intermediario lo arranca en su propia sesión y termina: así no es hijo del servidor y no muere con él.
-    let exe = std::env::current_exe().map_err(|x| x.to_string())?;
+    let exe = ejecutable().map_err(|x| x.to_string())?;
     std::process::Command::new(exe)
         .arg("--consolas-fuera")
         .env("PACTOCODE_DATOS", &e.datos)
@@ -136,7 +156,7 @@ fn repartir(e: &Estado, consolas: &Value) {
     if pend.is_empty() {
         return;
     }
-    let pacto = e.base.parent().map(Path::to_path_buf);
+    let pacto = Some(e.carpeta_propia());
     let mut usadas = std::collections::HashSet::new();
     for p in pend {
         let Some(id) = p["id"].as_u64() else { continue };
@@ -204,7 +224,7 @@ pub fn cuenta(e: &Estado, sis: &str) -> Value {
     let todas = crate::agentes::cuentas();
     let propia = std::env::var("CLAUDE_CONFIG_DIR").ok().and_then(|d| Path::new(d.trim_end_matches('/')).file_name()?.to_str()?.strip_prefix(".claude-").map(String::from))
         .unwrap_or_else(|| "desarrollo".into());
-    let carpeta = if sis.is_empty() { e.base.parent().map(|p| p.to_string_lossy().into_owned()) }
+    let carpeta = if sis.is_empty() { Some(e.carpeta_propia().to_string_lossy().into_owned()) }
         else { e.modelos.lock().unwrap().get(sis).and_then(|m| m["sistema"]["fuente"]["ruta"].as_str().map(String::from)) };
     let aj = ajustes(e);
     let correos: Vec<(String, Option<String>)> = todas.iter()
@@ -280,7 +300,7 @@ pub fn cambiar_reglas(e: &Estado, reglas: &Value, correos: &Value) -> Result<Val
 /// Abre una consola. `que`: "claude" (Claude Code conectado a PactoCode) o "shell". `sis`: el proyecto, para la carpeta.
 pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
     let (cwd, nombre) = if sis.is_empty() {
-        (e.base.parent().unwrap_or(&e.base).to_path_buf(), "PactoCode".to_string())
+        (e.carpeta_propia(), "PactoCode".to_string())
     } else {
         let m = e.modelos.lock().unwrap().get(sis).cloned().ok_or(format!("No conozco el sistema {sis}."))?;
         let ruta = m["sistema"]["fuente"]["ruta"].as_str().ok_or("Este sistema no dice dónde está su código.")?.to_string();
@@ -296,12 +316,13 @@ pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
             // Conectada a PactoCode. En la carpeta de Pacto ya lo está por su .mcp.json; fuera, con un fichero aparte.
             if !std::fs::read_to_string(cwd.join(".mcp.json")).unwrap_or_default().contains("pactocode") {
                 let f = e.datos.join("mcp-pactocode.json");
-                let exe = std::env::current_exe().map_err(|x| x.to_string())?;
+                let exe = ejecutable().map_err(|x| x.to_string())?;
                 let conf = json!({"mcpServers": {"pactocode": {"command": exe, "args": ["--mcp"]}}});
                 std::fs::write(&f, serde_json::to_vec_pretty(&conf).unwrap()).map_err(|x| x.to_string())?;
                 a.extend(["--mcp-config".into(), f.to_string_lossy().into_owned()]);
             }
-            ("claude".into(), a)
+            let claude = buscar_claude().ok_or("No encuentro claude (Claude Code). Instálalo o ponlo en el PATH.")?;
+            (claude.to_string_lossy().into_owned(), a)
         }
         "shell" => (std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into()), vec!["-l".into()]),
         _ => return Err("Solo hay consolas de \"claude\" o de \"shell\".".into()),
@@ -313,6 +334,14 @@ pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
     // para la shell: un `claude` lanzado desde ella usa esa cuenta.
     let cu = cuenta(e, sis)["cuenta"].as_str().unwrap_or("desarrollo").to_string();
     let mut env = json!({"TERM": "xterm-256color", "COLORTERM": "truecolor", "PACTOCODE_PUERTO": e.puerto.to_string()});
+    // La carpeta de claude, delante en el PATH: si es de npm o nvm, necesita el node de al lado.
+    if que == "claude" {
+        if let Some(d) = Path::new(&programa).parent() {
+            let resto = std::env::var_os("PATH").unwrap_or_default();
+            let todo = std::env::join_paths(std::iter::once(d.to_path_buf()).chain(std::env::split_paths(&resto))).unwrap_or(resto);
+            env["PATH"] = json!(todo.to_string_lossy());
+        }
+    }
     let mut quitar = vec![];
     // Lo que entra de la página es UTF-8: sin un idioma UTF-8 (un servicio o una sesión ssh que no lo pasan), la
     // shell y Claude Code no saben leer las tildes. El idioma de los mensajes (LANG) se respeta.
@@ -487,7 +516,7 @@ extern "C" {
 /// `pactocode --consolas-fuera`: arranca `--consolas` en una sesión nueva y se va enseguida.
 pub fn lanzar_fuera() {
     use std::os::unix::process::CommandExt;
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(exe) = ejecutable() else { return };
     let mut c = std::process::Command::new(exe);
     c.arg("--consolas").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     unsafe {

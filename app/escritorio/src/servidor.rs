@@ -82,6 +82,15 @@ impl Estado {
     }
 
     /// Donde se guardan los proyectos que abre la persona.
+    /// La carpeta de las consolas y peticiones de PactoCode mismo: la del repositorio de Pacto si corre desde su
+    /// código; instalado, la carpeta personal.
+    pub fn carpeta_propia(&self) -> PathBuf {
+        match self.base.parent() {
+            Some(p) if self.base.join("app/Cargo.toml").is_file() => p.to_path_buf(),
+            _ => std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| self.base.clone()),
+        }
+    }
+
     pub fn carpeta(&self) -> PathBuf {
         self.datos.join("modelos")
     }

@@ -20,3 +20,6 @@ __pycache__/
 *~
 .DS_Store
 /UX.md
+
+# Lo genera app/escritorio/empaquetar/preparar.sh
+/app/escritorio/empaquetar/prototipo/

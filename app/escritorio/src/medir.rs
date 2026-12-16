@@ -45,7 +45,7 @@ fn escuchar(puerto: u16) -> Result<Arc<Mutex<Vec<Instant>>>, String> {
 
 fn cambio_por_mcp(puerto: u16, veces: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
     let llegadas = escuchar(puerto)?;
-    let mut p = Command::new(std::env::current_exe().map_err(|e| e.to_string())?).arg("--mcp")
+    let mut p = Command::new(crate::terminal::ejecutable().map_err(|e| e.to_string())?).arg("--mcp")
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     let mut entrada = p.stdin.take().unwrap();
     let mut salida = BufReader::new(p.stdout.take().unwrap());

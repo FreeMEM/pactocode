@@ -719,7 +719,7 @@ fn avisar(e: Arc<Estado>, listo: Arc<std::sync::atomic::AtomicBool>) {
 /// carpeta (Agentes, la infraestructura), a las que trabajan en la carpeta de PactoCode. Así dos sesiones no hacen lo mismo.
 fn me_toca(e: &Estado, p: &Value) -> bool {
     let Ok(aqui) = std::env::current_dir() else { return false };
-    crate::terminal::toca(p["carpeta"].as_str(), &aqui, e.base.parent())
+    crate::terminal::toca(p["carpeta"].as_str(), &aqui, Some(&e.carpeta_propia()))
 }
 
 /// Cada 10 s, "sigo aquí": la pantalla sabe qué sesiones de Claude tienen PactoCode y si están trabajando.

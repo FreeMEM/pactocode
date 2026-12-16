@@ -429,14 +429,15 @@ mod pruebas {
     fn los_modelos_de_ejemplo_son_validos() {
         let (modelos, errores) = cargar_todos(&carpeta());
         assert!(errores.is_empty(), "{errores:?}");
-        assert_eq!(modelos.keys().collect::<Vec<_>>(), ["pactocode", "fichajes", "visor3d", "aliadaos"]);
+        assert_eq!(modelos.keys().collect::<Vec<_>>(), ["pactocode", "aliadaos"]);
     }
 
     #[test]
     fn detecta_una_conexion_rota() {
-        let mut m = cargar_todos(&carpeta()).0["fichajes"].clone();
-        m["conexiones"].as_array_mut().unwrap().push(json!({"de": "api", "a": "fantasma", "efecto": "net.send"}));
-        assert_eq!(validar(&m), ["conexión api → fantasma: 'fantasma' no es una pieza"]);
+        let mut m = cargar_todos(&carpeta()).0["pactocode"].clone();
+        let de = m["piezas"][0]["id"].as_str().unwrap().to_string();
+        m["conexiones"].as_array_mut().unwrap().push(json!({"de": de, "a": "fantasma", "efecto": "net.send"}));
+        assert_eq!(validar(&m), [format!("conexión {de} → fantasma: 'fantasma' no es una pieza")]);
     }
 
     #[test]

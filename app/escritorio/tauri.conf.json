@@ -3,7 +3,68 @@
   "productName": "PactoCode",
   "version": "0.1.0",
   "identifier": "dev.pacto.pactocode",
-  "build": { "frontendDist": "ui" },
-  "app": { "windows": [], "security": { "csp": null } },
-  "bundle": { "active": false, "icon": ["icons/icon.png"] }
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb",
+      "appimage",
+      "pacman"
+    ],
+    "icon": [
+      "icons/icon.png"
+    ],
+    "category": "DeveloperTool",
+    "publisher": "FreeMEM",
+    "copyright": "© 2026 FreeMEM",
+    "license": "MIT OR Apache-2.0",
+    "homepage": "https://github.com/FreeMEM/pactocode",
+    "shortDescription": "Ver un sistema de software sin leer su código",
+    "longDescription": "PactoCode enseña un sistema de software como un mapa de piezas, datos y recorridos, con cada hecho citado en su fichero:línea, y se conecta a Claude Code como servidor MCP.",
+    "linux": {
+      "deb": {
+        "depends": [
+          "python3"
+        ],
+        "recommends": [
+          "git",
+          "openssh-client"
+        ],
+        "section": "devel",
+        "files": {
+          "/usr/share/pactocode/prototipo": "empaquetar/prototipo",
+          "/usr/lib/systemd/user/pactocode.service": "empaquetar/pactocode.service"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/pactocode/prototipo": "empaquetar/prototipo"
+        }
+      },
+      "pacman": {
+        "pkgname": "pactocode",
+        "maintainer": "FreeMEM <devel at freemem dot space>",
+        "depends": [
+          "python"
+        ],
+        "optdepends": [
+          "git: estado de los repositorios",
+          "openssh: estado de servidores por ssh",
+          "claude-code: consolas de Claude Code"
+        ],
+        "files": {
+          "/usr/share/pactocode/prototipo": "empaquetar/prototipo",
+          "/usr/lib/systemd/user/pactocode.service": "empaquetar/pactocode.service"
+        }
+      }
+    }
+  }
 }

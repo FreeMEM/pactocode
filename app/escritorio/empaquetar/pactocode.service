@@ -1,0 +1,17 @@
+[Unit]
+Description=PactoCode (servidor en http://127.0.0.1:8940/)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/pactocode --servidor
+Restart=on-failure
+RestartSec=3s
+# Reiniciar el servidor no cierra las consolas (van en un proceso aparte).
+KillMode=process
+# Otro puerto: systemctl --user edit pactocode y añade
+#   [Service]
+#   Environment=PACTOCODE_PUERTO=8950
+
+[Install]
+WantedBy=default.target
