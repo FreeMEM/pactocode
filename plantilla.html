@@ -229,7 +229,7 @@ body.con-franja{padding-bottom:56px}
 .ini-i{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
 .ini-e{justify-self:start;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--zona);color:var(--ink);border:1px solid var(--line)}
 .ini-e.e-grave,.ini-e.e-alerta,.ini-e.e-caída{background:var(--sens);color:#fff;border-color:transparent}
-.ini-e.e-decidir,.ini-e.e-media{background:var(--cambia);color:#111;border-color:transparent}
+.ini-e.e-decidir,.ini-e.e-media,.ini-e.e-olvidado{background:var(--cambia);color:#111;border-color:transparent}
 .ini-s .pzs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .ini-e.e-nuevo{background:var(--nuevo);color:#fff;border-color:transparent}
 .pz.reciente .caja{stroke:var(--nuevo);stroke-width:2.5;stroke-dasharray:6 3}
@@ -2029,6 +2029,8 @@ function pintarInicio() {
   setTimeout(leerGHTodos, 0);
   // Mientras se escribe el proyecto de un sistema, no se repinta (se perdería lo escrito); al salir del campo, sí.
   if (document.activeElement?.closest?.('#org-proys, #ajustes-cuentas')) { S.inicioPend = true; return; }
+  // Trabajo sin cerrar (cambios sin commit, commits sin subir, ramas solo locales, git stash): solo lee git, cada 30 s.
+  if (S.vivo && S.puerta !== 'aparato' && (!S.pendT || Date.now() - S.pendT > 30000)) { S.pendT = Date.now(); fetch('/api/pendiente').then(r => r.ok ? r.json() : null).then(v => { if (!v) return; const antes = JSON.stringify(S.pend); S.pend = v; if (S.inicio && JSON.stringify(v) !== antes) pintarInicio(); }).catch(() => {}); }
   if (S.vivo && (!S.usoT || Date.now() - S.usoT > 30000)) { S.usoT = Date.now(); fetch('/api/uso').then(r => r.json()).then(v => { S.uso = v; if (S.inicio) pintarInicio(); }).catch(() => {}); }
   const sis = Object.values(MOD).filter(m => m.sistema.id !== 'agentes');
   const P = Object.fromEntries(sis.map(m => [m.sistema.id, pendientesDe(m)]));
@@ -2077,6 +2079,18 @@ function pintarInicio() {
     if (!viejas[k] || r < viejas[k].r) viejas[k] = {r, m, n: faltan.length, todos: faltan.length === f.length && f.length >= 15}; }
   const vs = Object.values(viejas).sort((a, b) => b.n - a.n);
   if (vs.length) items.push([3, '', `${vs.length === 1 ? 'Tu copia local va' : 'Tus copias locales van'} por detrás de GitHub (lo analizado es de antes; haz git pull y vuelve a analizar): ${vs.map(v => `<a href="#${esc(v.m.sistema.id)}/recorridos/m">${esc(v.m.sistema.nombre)}</a> ${v.todos ? `${v.n}+ PR` : pl(v.n, 'PR', 'PR')}`).join(', ')}.`, 'copia vieja']);
+  // Trabajo sin cerrar: lo que está en esta máquina y no en GitHub. Una fila por repositorio; lo de más de un día, marcado.
+  const hace = sg => sg < 3600 ? `hace ${Math.max(1, Math.round(sg / 60))} min` : sg < 48 * 3600 ? `hace ${Math.round(sg / 3600)} h` : `hace ${Math.round(sg / 86400)} días`;
+  for (const p of S.pend || []) {
+    const partes = [];
+    for (const c of p.carpetas) partes.push(`${pl(c.ficheros, 'fichero', 'ficheros')} sin commit${c.principal ? '' : ` en la tarea <code>${esc(c.rama)}</code>`} (el más viejo, ${hace(c.edad)})`);
+    const subir = p.ramas.filter(r => !r.sin_remota), solas = p.ramas.filter(r => r.sin_remota);
+    for (const r of subir) partes.push(`<code>${esc(r.rama)}</code>: ${pl(r.commits, 'commit', 'commits')} sin subir (${hace(r.edad)})`);
+    if (solas.length) partes.push(`${solas.length === 1 ? 'una rama' : `${solas.length} ramas`} que no ${solas.length === 1 ? 'está' : 'están'} en GitHub: ${solas.slice(0, 4).map(r => `<code>${esc(r.rama)}</code> (${pl(r.commits, 'commit', 'commits')})`).join(', ')}${solas.length > 4 ? ` y ${solas.length - 4} más` : ''}`);
+    if (p.stashes) partes.push(pl(p.stashes, 'git stash olvidado', 'git stash olvidados'));
+    if (!p.con_remoto) partes.push('sin remoto: nada de esto está fuera de esta máquina');
+    items.push([p.olvidado ? 3 : 4, `${ir(p.sistema, 'recorridos')}Ver</button>`, `<b>${esc(p.nombre)}</b> <span class="calc">${esc(p.raiz)}</span>: ${partes.join('; ')}.`, p.olvidado ? 'olvidado' : 'sin cerrar']);
+  }
   const esq = sis.filter(m => P[m.sistema.id].esqueleto);
   if (esq.length) items.push([4, '', `${esq.length === 1 ? 'Es un esqueleto' : 'Son esqueletos'}, Claude aún no ${esq.length === 1 ? 'lo ha' : 'los ha'} estudiado: ${esq.map(m => `<a href="#${esc(m.sistema.id)}/recorridos/m">${esc(m.sistema.nombre)}</a>`).join(', ')}.`, 'esqueleto']);
   const resp = (S.peticiones || []).filter(x => x.estado === 'hecha').slice(-4).reverse();
