@@ -234,6 +234,10 @@ body.con-franja{padding-bottom:56px}
 .ini-e.e-nuevo{background:var(--nuevo);color:#fff;border-color:transparent}
 .pz.reciente .caja{stroke:var(--nuevo);stroke-width:2.5;stroke-dasharray:6 3}
 body.en-inicio .cuerpo,body.en-inicio #lentes,body.en-inicio #niveles{display:none}
+/* Agentes es una página de PactoCode, como Inicio: sin pestañas de modo ni niveles. */
+body.en-agentes #lentes,body.en-agentes #niveles{display:none}
+#btn-agentes .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;font-size:12px;line-height:20px;background:var(--zona);color:var(--ink)}
+#btn-agentes .n.alta{background:var(--sens);color:#fff}
 .ini-sis{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 .ini-proy h4{margin:14px 0 6px;font-size:15px}
 #org-proys{margin-top:18px}
@@ -1450,15 +1454,18 @@ function pintarCabecera() {
   if (S.inicio) $('#btn-inicio').setAttribute('aria-current', 'page'); else $('#btn-inicio').removeAttribute('aria-current');
   $('#btn-agentes').hidden = !MOD.agentes;
   if (enAgentes) $('#btn-agentes').setAttribute('aria-current', 'page'); else $('#btn-agentes').removeAttribute('aria-current');
+  const na = MODOS.find(x => x.id === 'agentes').cuenta();
+  $('#btn-agentes').innerHTML = 'Agentes' + (na.n || na.alta ? `<span class="n ${na.alta ? 'alta' : ''}" title="${pl(na.n, 'sesión trabajando', 'sesiones trabajando')}${na.alta ? '; una cuenta en rojo' : ''}">${na.n}</span>` : '');
   $('#sistemas').innerHTML = (S.inicio || enAgentes ? '<option value="" selected disabled hidden>Elige un proyecto…</option>' : '')
     + proyectos(Object.values(MOD).filter(x => x.sistema.id !== 'agentes')).sort((a, b) => (b.sis.length > 1) - (a.sis.length > 1) || a.nombre.localeCompare(b.nombre)).map(g => g.sis.length > 1 ? `<optgroup label="${esc(g.nombre)}">${g.sis.map(opcion).join('')}</optgroup>` : opcion(g.sis[0])).join('');
   $('#btn-abrir').hidden = $('#btn-mapa').hidden = !S.vivo;
   document.querySelectorAll('#niveles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.nivel === S.nivel));
   const actual = modoDe(S.lente).id;
-  $('#lentes').innerHTML = MODOS.map(x => {
+  $('#lentes').innerHTML = MODOS.filter(x => x.id !== 'agentes').map(x => {
     const n = x.cuenta ? x.cuenta(m) : null;
     return `<button role="tab" data-modo="${x.id}" aria-selected="${x.id === actual}" class="${x.pronto ? 'pronto' : ''}" title="${esc(x.d)}">${esc(x.t)}${n && n.n ? `<span class="n ${n.alta ? 'alta' : ''}">${n.n}</span>` : ''}</button>`;
   }).join('');
+  if (enAgentes) { $('#que').innerHTML = `<b>${esc(m.sistema.nombre)}.</b> ${esc(m.sistema.que || '')}`; $('#leyenda').innerHTML = ''; return; }
   const cuenta = {};
   [...m.piezas, ...m.conexiones, ...m.datos].forEach(x => { cuenta[x.origen || 'sin dato'] = (cuenta[x.origen || 'sin dato'] || 0) + 1; });
   const total = Object.values(cuenta).reduce((a, b) => a + b, 0);
@@ -1471,6 +1478,9 @@ const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const tk = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n || 0);
 function pintar() {
   if (!M()) { S.sis = Object.keys(MOD)[0]; if (!M()) return; }
+  // Agentes solo tiene su vista; un proyecto no tiene la de agentes (p. ej. al llegar por un enlace viejo).
+  if (!S.inicio && S.sis === 'agentes') S.lente = 'agentes'; else if (S.lente === 'agentes') S.lente = 'recorridos';
+  document.body.classList.toggle('en-agentes', !S.inicio && S.sis === 'agentes');
   document.body.classList.toggle('en-inicio', !!S.inicio); document.body.classList.toggle('disenando', !S.inicio && S.lente === 'disenar' && !!S.vivo); $('#inicio').hidden = !S.inicio;
   if (S._consPag !== consPagina()) { S._consPag = consPagina();
     if (S.consVer == null || (S.cons || []).some(t => (t.sis || '') === consPagina())) S.consVer = consPagina();
@@ -3046,7 +3056,8 @@ $('#claude-act').addEventListener('click', e => { if (e.target.closest('[data-ac
 
 /* ---------- consolas: Claude Code o la shell, en pestañas, cada proyecto con las suyas ---------- */
 const TERMS = {}; S.cons = []; S.consAct = {};
-const consPagina = () => S.inicio ? '' : (S.sis || '');
+// Agentes no es un proyecto: desde allí, las consolas son las de PactoCode, como en Inicio.
+const consPagina = () => S.inicio || S.sis === 'agentes' ? '' : (S.sis || '');
 // El proyecto cuyas consolas se ven: el elegido en la columna de la izquierda (o, al principio, el de la página).
 const consSis = () => S.consVer ?? consPagina();
 /* El color de cada proyecto, siempre el mismo (sale de su id); PactoCode, el del tema. */
