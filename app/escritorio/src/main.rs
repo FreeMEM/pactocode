@@ -21,6 +21,7 @@ mod servidor;
 mod vivo;
 mod aparatos;
 mod terminal;
+mod tareas;
 
 use std::path::PathBuf;
 
