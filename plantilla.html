@@ -32,7 +32,7 @@
 .tirador{touch-action:none;border-radius:4px;transition:background .12s}
 .tirador:hover,.tirador.arrastra,.tirador:focus-visible{background:color-mix(in srgb,var(--on) 50%,transparent)}
 .tirador:focus-visible{outline-offset:0}
-.tirador.v{cursor:col-resize;position:sticky;top:0;height:calc(100vh - 120px - var(--franja, 0px));margin-right:-1px}
+.tirador.v{cursor:col-resize;position:sticky;top:var(--alto-top,72px);height:calc(100vh - var(--alto-top,72px) - 48px - var(--franja, 0px));margin-right:-1px}
 .tirador.h{cursor:row-resize;height:12px;margin:0 0 4px;position:relative}
 /* El asa se ve siempre: una raya fina a lo largo y una pastilla en el centro. */
 .tirador::before,.tirador::after{content:"";position:absolute;pointer-events:none;border-radius:3px}
@@ -60,6 +60,39 @@ body.arrastrando-y,body.arrastrando-y *{cursor:row-resize!important;user-select:
 #btn-pets.con-cola .n::after{content:"";display:inline-block;width:8px;height:8px;margin-left:4px;vertical-align:0;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:girar .9s linear infinite}
 @media (prefers-reduced-motion:reduce){.giro,#btn-pets.con-cola .n::after{animation-duration:3s}#lista-pets li.en-cola::before{animation:none}}
 .b.pedido,.b.pedido:disabled{opacity:1;cursor:default;color:var(--ink);background:color-mix(in srgb,var(--on) 16%,var(--card));border:1px dashed var(--on)}
+/* Inicio, fuera del selector de proyectos. */
+#btn-inicio{text-decoration:none}
+#btn-inicio[aria-current=page]{background:color-mix(in srgb,var(--on) 18%,var(--card));border-color:var(--on);color:var(--ink);font-weight:600}
+/* Cada proyecto, con su color: en las pestañas de las consolas y en las peticiones. Lleva a su mapa. */
+.sis-chip{display:inline-flex;align-items:center;gap:6px;padding:1px 9px 1px 7px;border-radius:999px;font-size:12.5px;font-weight:600;line-height:20px;
+  color:var(--ink);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);text-decoration:none;white-space:nowrap}
+.sis-chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+a.sis-chip:hover{background:color-mix(in srgb,var(--c) 30%,transparent)}
+a.sis-chip:hover::after{content:"→";font-weight:400}
+.cons-tab{border-top:3px solid var(--c,var(--line))}
+.cons-tab[aria-selected=true]{box-shadow:inset 0 2px 0 var(--c,var(--claude))}
+/* Consolas en dos niveles: los proyectos a la izquierda, siempre todos; arriba, las pestañas del elegido. */
+.cons-cuerpo{display:grid;grid-template-columns:var(--ancho-cproys,210px) 9px minmax(0,1fr);gap:0}
+.tirador.vc{cursor:col-resize;position:relative}
+.tirador.vc::after{left:50%;top:50%;width:5px;height:48px;transform:translate(-50%,-50%);background:var(--mute);opacity:.75}
+.cons-der{min-width:0}
+#cons-proys{display:flex;flex-direction:column;gap:4px;max-height:calc(var(--alto-cons,46vh) + 40px);overflow-y:auto;padding-right:2px}
+.cp{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 8px;width:100%;text-align:left;font:inherit;font-size:13.5px;color:var(--ink);cursor:pointer;
+  padding:7px 8px 7px 10px;border-radius:8px;border:1px solid var(--line);border-left:4px solid var(--c);background:var(--zona)}
+.cp:hover{background:color-mix(in srgb,var(--c) 14%,var(--zona))}
+.cp[aria-current=true]{background:color-mix(in srgb,var(--c) 24%,var(--card));border-color:var(--c);font-weight:600}
+.cp .pt{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.cp .nom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp .cuantas{font-size:12px;font-weight:600;min-width:20px;text-align:center;padding:0 6px;border-radius:9px;background:color-mix(in srgb,var(--c) 30%,transparent)}
+.cp .bajo{grid-column:2 / 4;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;font-size:11.5px;font-weight:400;color:var(--mute)}
+.cp .bajo>*{white-space:nowrap}
+.cp .bajo .trab{color:var(--claude)}
+.cp .bajo .esp{color:var(--on)}
+.cp .aqui{font-size:11px;color:var(--mute);font-weight:400}
+@media(max-width:800px){.cons-cuerpo{grid-template-columns:minmax(0,1fr)}.tirador.vc{display:none}#cons-proys{flex-direction:row;overflow-x:auto;max-height:none}.cp{width:auto;min-width:160px}}
+.ini-cons{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center}
+.ini-cons .est-c{font-size:12.5px;color:var(--mute)}
+.ini-cons .est-c.trab{color:var(--claude)}
 .tema select{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--zona);padding:0 10px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -69,7 +102,9 @@ button,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--claude);outline-offset:2px}
 code{font:12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--zona);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px max(14px,2vw);background:var(--card);border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px max(14px,2vw);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30}
+/* La barra de arriba siempre a la vista: lo que se pega debajo empieza donde acaba ella (--alto-top, medido). */
+html{scroll-padding-top:var(--alto-top,72px)}
 .marca{display:flex;align-items:center;gap:10px;margin-right:auto}
 .marca h1{font-size:22px;letter-spacing:-.01em}
 .marca h1 span{color:var(--on)}
@@ -105,7 +140,14 @@ code{font:12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--zona);
 .zona[aria-pressed=true]{border-color:var(--on);background:color-mix(in srgb,var(--on) 18%,transparent)}
 .zona[aria-pressed=true] span{background:var(--on);color:var(--sobre-on)}
 #franja{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:2px solid var(--claude);box-shadow:0 -6px 20px #0002}
-.franja-fila{display:flex;align-items:center;gap:12px;padding:6px max(14px,2vw);min-height:48px}
+/* Con un proyecto abierto en pantalla ancha, la franja (Claude, consolas, peticiones) se queda debajo del mapa y el
+   panel de la derecha llega hasta abajo. En Inicio no hay panel: la franja va de lado a lado. */
+@media(min-width:1051px){
+  body:not(.en-inicio) #franja{right:calc(var(--ancho-panel,430px) + 7px);border-right:1px solid var(--line)}
+  body:not(.en-inicio) .panel{max-height:calc(100vh - var(--alto-top,72px) - 48px)}
+  body:not(.en-inicio) .tirador.v{height:calc(100vh - var(--alto-top,72px) - 48px)}
+}
+.franja-fila{display:flex;align-items:center;gap:12px;padding:6px 12px;min-height:48px}
 .franja-fila .quien{font:600 13px "Space Grotesk",Inter,sans-serif;color:var(--claude);text-transform:uppercase;letter-spacing:.06em}
 #claude-act{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;padding:3px 10px;border-radius:99px;background:var(--zona);color:var(--mute)}
 #claude-act .punto{width:9px;height:9px;border-radius:50%;background:var(--mute)}
@@ -123,9 +165,9 @@ code{font:12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--zona);
 #btn-pets .n:empty,#btn-cons .n:empty{display:none}
 #n-pets.latido{animation:latir .4s ease-in-out 3}
 #btn-cons .n{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--line);color:var(--ink);font-size:12px;line-height:20px}
-#pets{display:flex;flex-direction:column;gap:8px;padding:0 max(14px,2vw) 12px;max-height:40vh;overflow:auto}
+#pets{display:flex;flex-direction:column;gap:8px;padding:0 12px 12px;max-height:40vh;overflow:auto}
 #pets[hidden]{display:none}
-#cons{padding:0 max(14px,2vw) 10px}
+#cons{padding:0 8px 8px}
 #cons[hidden]{display:none}
 .cons-tabs{display:flex;gap:2px;align-items:flex-end;flex-wrap:wrap;border-bottom:2px solid #0d1117}
 .cons-tabs .donde{align-self:center;margin-right:8px}
@@ -188,6 +230,10 @@ body.con-franja{padding-bottom:56px}
 body.en-inicio .cuerpo,body.en-inicio #lentes,body.en-inicio #niveles{display:none}
 .ini-sis{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 .ini-proy h4{margin:14px 0 6px;font-size:15px}
+#org-proys{margin-top:18px}
+.org-proys{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:6px 18px}
+.org-proys label{display:grid;grid-template-columns:minmax(0,1fr) 180px;align-items:center;gap:8px;font-size:14px}
+.org-proys input{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);padding:0 10px;font:inherit;font-size:13.5px}
 .ini-s{display:flex;flex-direction:column;gap:4px}
 .marca h1 a{color:inherit;text-decoration:none}
 @media(max-width:800px){.ini-cols{grid-template-columns:1fr}}
@@ -268,7 +314,9 @@ button.chip:hover{border-color:var(--on)}
 .proy{display:flex;align-items:center;gap:8px}
 .proy select{min-width:220px;font-weight:600}
 .ini-mas summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--on);font-weight:600}
-.proy .b{white-space:nowrap}
+.proy .b{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
+.proy select{min-height:44px}
+#btn-inicio{font-weight:600;padding:0 16px}
 /* Pantalla estrecha: el proyecto ocupa su fila, los dos botones la siguiente y los niveles a todo lo ancho. */
 @media(max-width:600px){.top{gap:8px}.proy{flex-wrap:wrap;width:100%}.proy select{flex:1 1 100%;min-width:0}.proy .b{flex:1}#niveles{width:100%}#niveles button{flex:1}.lentes button{padding:0 10px}}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:0;width:min(720px,94vw);max-height:86vh}
@@ -309,7 +357,7 @@ dialog::backdrop{background:#0008}
 .leyenda{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute)}
 .leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .leyenda s{display:inline-block;width:26px;border-top:2px solid var(--arista);margin-right:6px;vertical-align:3px;text-decoration:none}
-.panel{border-left:1px solid var(--line);background:var(--card);padding:16px 18px 40px;display:flex;flex-direction:column;gap:16px;overflow:auto;max-height:calc(100vh - 120px - var(--franja, 0px));position:sticky;top:0}
+.panel{border-left:1px solid var(--line);background:var(--card);padding:16px 18px 40px;display:flex;flex-direction:column;gap:16px;overflow:auto;max-height:calc(100vh - var(--alto-top,72px) - 48px - var(--franja, 0px));position:sticky;top:var(--alto-top,72px)}
 @media(max-width:1050px){.panel{border-left:0;border-top:1px solid var(--line);max-height:none;position:static}}
 .panel h2{font-size:20px}
 .panel h3{font-size:15px;margin-bottom:6px}
@@ -422,7 +470,7 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -468,8 +516,14 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
   <div id="cons" hidden>
     <div class="tirador h" id="tirador-cons" role="separator" aria-orientation="horizontal" aria-controls="cons-area" aria-label="Alto de las consolas (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el alto; doble clic: como estaba" tabindex="0"></div>
     <p id="cons-aviso" role="status"></p>
-    <div class="cons-tabs" id="cons-tabs" role="tablist" aria-label="Consolas"></div>
-    <div id="cons-area"><div id="cons-vacio"></div></div>
+    <div class="cons-cuerpo">
+      <nav id="cons-proys" aria-label="Proyectos con consolas"></nav>
+      <div class="tirador vc" id="tirador-cproys" role="separator" aria-orientation="vertical" aria-controls="cons-proys" aria-label="Ancho de la columna de proyectos (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el ancho; doble clic: como estaba" tabindex="0"></div>
+      <div class="cons-der">
+        <div class="cons-tabs" id="cons-tabs" role="tablist" aria-label="Consolas"></div>
+        <div id="cons-area"><div id="cons-vacio"></div></div>
+      </div>
+    </div>
   </div>
   <div id="pets" hidden>
     <form id="form-pet" class="fila" style="gap:8px"><input id="txt-pet" placeholder="Pídele algo a Claude sobre este sistema…" autocomplete="off"><button class="b prim">Pedir</button></form>
@@ -1296,8 +1350,9 @@ function pintarCabecera() {
   const m = M();
   const opcion = x => `<option value="${esc(x.sistema.id)}" ${x.sistema.id === S.sis && !S.inicio ? 'selected' : ''}>${esc(x.sistema.nombre)}${x.sistema.esqueleto ? ' (esqueleto)' : ''}</option>`;
   const otros = Object.values(MOD).filter(x => x.sistema.id === 'agentes');
-  $('#sistemas').innerHTML = (S.inicio ? '<option value="" selected>Inicio</option>' : '<option value="">Inicio</option>')
-    + proyectos(Object.values(MOD).filter(x => x.sistema.id !== 'agentes')).map(g => g.sis.length > 1 ? `<optgroup label="${esc(g.nombre)}">${g.sis.map(opcion).join('')}</optgroup>` : opcion(g.sis[0])).join('') + otros.map(opcion).join('');
+  if (S.inicio) $('#btn-inicio').setAttribute('aria-current', 'page'); else $('#btn-inicio').removeAttribute('aria-current');
+  $('#sistemas').innerHTML = (S.inicio ? '<option value="" selected disabled hidden>Elige un proyecto…</option>' : '')
+    + proyectos(Object.values(MOD).filter(x => x.sistema.id !== 'agentes')).sort((a, b) => (b.sis.length > 1) - (a.sis.length > 1) || a.nombre.localeCompare(b.nombre)).map(g => g.sis.length > 1 ? `<optgroup label="${esc(g.nombre)}">${g.sis.map(opcion).join('')}</optgroup>` : opcion(g.sis[0])).join('') + otros.map(opcion).join('');
   $('#btn-abrir').hidden = $('#btn-mapa').hidden = !S.vivo;
   document.querySelectorAll('#niveles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.nivel === S.nivel));
   const actual = modoDe(S.lente).id;
@@ -1318,7 +1373,9 @@ const tk = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',')
 function pintar() {
   if (!M()) { S.sis = Object.keys(MOD)[0]; if (!M()) return; }
   document.body.classList.toggle('en-inicio', !!S.inicio); document.body.classList.toggle('disenando', !S.inicio && S.lente === 'disenar' && !!S.vivo); $('#inicio').hidden = !S.inicio;
-  if (S._consSis !== consSis()) { S._consSis = consSis(); pintarCons(); }
+  if (S._consPag !== consPagina()) { S._consPag = consPagina();
+    if (S.consVer == null || (S.cons || []).some(t => (t.sis || '') === consPagina())) S.consVer = consPagina();
+    pintarCons(); }
   pintarActividad();
   if (S.inicio) { iniciarVisto(); pintarCabecera(); pintarInicio(); guardarHash(); return; }
   if (!M().cambios.some(c => c.id === S.cambio.id)) S.cambio.id = M().cambios[0]?.id || null;
@@ -1577,7 +1634,7 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'regla-quitar') { S.reglasEd.splice(+id, 1); pintarPanel(); return; }
   else if (a === 'reglas-guardar') { fetch('/api/cuentas/reglas', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reglas: S.reglasEd, correos: S.correosEd})}).then(r => r.json()).then(v => {
       if (v.error) return toast(v.error); S.reglasEd = null; S.correosEd = null; S.cuentaDe = {}; toast(`Guardado: ${pl(v.length, 'regla', 'reglas')} y los correos de las cuentas.`); pintarPanel(); pintarCons(); }); return; }
-  else if (a === 'sesion-consola') { const t = consDeSesion(b.dataset.id); if (t) { S.consAct[consSis()] = t.id; $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); pintarCons(); } return; }
+  else if (a === 'sesion-consola') { const t = consDeSesion(b.dataset.id); if (t) verConsola(t.id); return; }
   else if (a === 'estado') { pedir('estado', `Mira el estado de ${M().sistema.nombre} sin cambiar nada (solo lectura: alertas que están saltando, contenedores parados, copias atrasadas). Ponlo en el modelo con cambiar_modelo: pieza.estado = {salud: ok|aviso|caida|parada, detalle, cuando, fuente: "claude"} y alerta.estado = disparada|ok con desde. No reinicies ni arregles nada sin mi aprobación.`); return; }
   else if (a === 'ver-alertas') { S.lente = 'alertas'; S.ultima.operar = 'alertas'; S.areaAl = id || null; S.alerta = null; pintar(); return; }
   else if (a === 'alerta-claude') { const x = M().alertas.find(y => y.id === id); pedir('alerta', `Revisa la alerta "${x.nombre}" de ${M().sistema.nombre} (${(x.codigo || []).map(c => c.ruta + ':' + c.linea).join(', ')}): ¿está saltando ahora?, ¿a qué piezas vigila de verdad? Une sus piezas en el modelo. Solo lectura.`); return; }
@@ -1675,15 +1732,28 @@ const abiertos = m => m.hallazgos.filter(h => !['arreglado', 'aceptado'].include
 function carpetaProyecto(m) {
   const r = m.sistema.fuente?.ruta || ''; const k = r.match(/\/Projects\/([^/]+)/); return k ? k[1] : null;
 }
+// Lo que la persona elige a mano (`sistema.proyecto`, en Inicio → Organizar proyectos) manda; si no, la carpeta de
+// ~/Projects. Los enlaces entre sistemas ("usa", "se inspira en") no agrupan: solo dan grupo a quien no tiene ni lo uno
+// ni lo otro. Dentro de cada proyecto, los programas .pacto sueltos van al final.
+const claveProy = m => (m.sistema.proyecto || carpetaProyecto(m) || '').trim();
 function proyectos(lista) {
-  const padre = {}, raiz = x => padre[x] === x ? x : (padre[x] = raiz(padre[x])), une = (a, b) => { padre[raiz(a)] = raiz(b); };
-  lista.forEach(m => padre[m.sistema.id] = m.sistema.id);
-  const porNombre = {};
-  for (const m of lista) { const k = m.sistema.proyecto || carpetaProyecto(m); if (!k) continue; if (porNombre[k]) une(m.sistema.id, porNombre[k]); else porNombre[k] = m.sistema.id; }
-  for (const m of lista) for (const p of m.piezas) if (p.enlace?.sistema && padre[p.enlace.sistema]) une(m.sistema.id, p.enlace.sistema);
-  const g = {}; lista.forEach(m => (g[raiz(m.sistema.id)] = g[raiz(m.sistema.id)] || []).push(m));
-  return Object.values(g).map(ms => { const votos = {}; ms.forEach(m => { const k = m.sistema.proyecto || carpetaProyecto(m); if (k) votos[k] = (votos[k] || 0) + (m.sistema.proyecto ? 10 : 1); });
-    const k = Object.entries(votos).sort((a, b) => b[1] - a[1])[0]?.[0]; return {nombre: k || ms[0].sistema.nombre, sis: ms}; });
+  const g = {}, nombre = {}, k = c => c.toLowerCase();
+  const meter = (c, m, explicito) => { (g[k(c)] = g[k(c)] || []).push(m); if (explicito || !nombre[k(c)]) nombre[k(c)] = c; };
+  const sueltos = [];
+  for (const m of lista) { const c = claveProy(m); if (c) meter(c, m, !!m.sistema.proyecto); else sueltos.push(m); }
+  for (const m of sueltos) { const a = m.piezas.map(p => p.enlace?.sistema).map(id => lista.find(x => x.sistema.id === id)).find(x => x && claveProy(x));
+    if (a) meter(claveProy(a), m, false); else (g['#' + m.sistema.id] = [m], nombre['#' + m.sistema.id] = m.sistema.nombre); }
+  const prog = m => /\.pacto$/.test(m.sistema.fuente?.ruta || '') ? 1 : 0;
+  return Object.entries(g).map(([c, ms]) => ({nombre: nombre[c], sis: ms.sort((a, b) => prog(a) - prog(b))}));
+}
+// Inicio → Organizar proyectos: un campo por sistema. Vacío: según su carpeta; su propio nombre: suelto.
+function organizarProyectos(sis) {
+  const nombres = [...new Set(proyectos(sis).filter(g => g.sis.length > 1 || g.sis[0].sistema.proyecto).map(g => g.nombre))].sort((a, b) => a.localeCompare(b));
+  return `<details class="ini-mas" id="org-proys"${S.orgAbierto ? ' open' : ''}><summary>Organizar proyectos</summary>
+    <p class="ayuda" style="margin:0 0 8px">Escribe o elige el proyecto de cada sistema. Vacío: según su carpeta de <code>~/Projects</code>. Para dejarlo suelto, pon su propio nombre. Se guarda en su modelo.</p>
+    <datalist id="dl-proys">${nombres.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <div class="org-proys">${sis.slice().sort((a, b) => a.sistema.nombre.localeCompare(b.sistema.nombre)).map(m => `<label><span>${esc(m.sistema.nombre)}</span>
+      <input list="dl-proys" data-org-sis="${esc(m.sistema.id)}" value="${esc(m.sistema.proyecto || '')}" placeholder="${esc(carpetaProyecto(m) ? 'carpeta: ' + carpetaProyecto(m) : 'sin carpeta')}" autocomplete="off" maxlength="60"></label>`).join('')}</div></details>`;
 }
 /* ---------- Inicio: lo que espera a la persona en todos los sistemas ---------- */
 function pendientesDe(m) {
@@ -1767,8 +1837,21 @@ function tarjetaNovedades(sis) {
     <p class="ayuda" style="margin:6px 0 0">En el mapa, las piezas nuevas llevan el borde a trazos hasta que pulses "Ya lo he visto".</p></div>`;
 }
 
+/* Las consolas de todos los proyectos, en Inicio: cada una con su proyecto (que lleva a él), si trabaja o espera, y qué
+   petición tiene; "Ver" la abre abajo. */
+function consolasInicio() {
+  if (!S.vivo || S.puerta === 'aparato') return '';
+  const vivas = (S.cons || []).filter(t => t.viva).sort((a, b) => (a.sis || '').localeCompare(b.sis || '') || a.id - b.id);
+  if (!vivas.length) return `<p class="calc" style="margin:0 0 8px">Ninguna consola abierta. Ábrelas desde cada proyecto (Consolas, abajo).</p>`;
+  const est = t => { if (t.orden !== 'claude') return ['shell', '']; const e = (S.conectadas || []).find(x => x.pid === t.pid)?.estado; return e === 'trabajando' ? ['trabajando', 'trab'] : [e || 'abierta', '']; };
+  const pet = t => (S.peticiones || []).find(p => p.estado === 'pendiente' && p.recogida?.pid === t.pid);
+  return `<h3 style="margin-top:0;font-size:15px">Consolas abiertas <span class="calc">${vivas.length}</span></h3><div class="ini-cons" style="margin-bottom:12px">${vivas.map(t => { const [e, k] = est(t), p = pet(t);
+    return `${chipSis(t.sis)}<span><b>${esc(t.titulo)}</b> <span class="est-c ${k}">${k ? '<span class="giro"></span>' : ''}${esc(e)}</span>${p ? `<br><span class="calc">Petición ${p.id}: ${esc((p.texto || '').slice(0, 70))}${(p.texto || '').length > 70 ? '…' : ''}</span>` : ''}</span><button class="b" data-ver-cons="${t.id}">Ver</button>`; }).join('')}</div>`;
+}
 function pintarInicio() {
   setTimeout(leerGHTodos, 0);
+  // Mientras se escribe el proyecto de un sistema, no se repinta (se perdería lo escrito); al salir del campo, sí.
+  if (document.activeElement?.closest?.('#org-proys')) { S.inicioPend = true; return; }
   const sis = Object.values(MOD).filter(m => m.sistema.id !== 'agentes');
   const P = Object.fromEntries(sis.map(m => [m.sistema.id, pendientesDe(m)]));
   const peso = id => { const p = P[id]; return p.alta.length * 100 + p.dec.length * 30 + p.al.length * 50 + p.caidas.length * 50 + p.media.length * 5 + p.prs * 3; };
@@ -1827,6 +1910,7 @@ function pintarInicio() {
       // Las 12 primeras a la vista; el resto, sin esconderlo: desplegable con su número.
       return `<ul class="lista">${o.slice(0, 12).map(fila).join('')}</ul>${o.length > 12 ? `<details class="ini-mas"><summary>Ver ${o.length - 12 === 1 ? 'la otra' : `las otras ${o.length - 12}`}</summary><ul class="lista">${o.slice(12).map(fila).join('')}</ul></details>` : ''}`; })() : '<p class="calc" style="margin:0">Nada urgente: ni problemas graves, ni alertas, ni cambios por decidir.</p>'}</div>
     <div class="tarjeta"><h3>Claude</h3>
+      <div id="ini-cons">${consolasInicio()}</div>
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
       ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div></div>`;
@@ -1858,12 +1942,20 @@ function pintarInicio() {
   if (solos.length) h += `<div class="ini-proy"><h4>${grupos.length > solos.length ? 'Otros proyectos' : 'Proyectos'} <span class="calc">un sistema cada uno</span></h4><div class="ini-sis">${solos.sort(orden).map(tarjetaSis).join('')}</div></div>`;
   // En el móvil los enlaces entre sistemas van plegados: es lo que menos se mira fuera de la mesa.
   if (hEnl && matchMedia('(max-width:600px)').matches) hEnl = `<details class="ini-enl-det ini-mas"><summary>Cómo se enlazan los sistemas</summary>${hEnl}</details>`;
-  $('#inicio').innerHTML = h + hEnl;
+  $('#inicio').innerHTML = h + organizarProyectos(sis) + hEnl;
 }
 $('#inicio').addEventListener('click', e => {
   if (e.target.closest('[data-visto-todo]')) { for (const id of Object.keys(MOD)) VISTO[id] = huella(MOD[id]); guardarVisto(); PREVIO = JSON.parse(JSON.stringify(VISTO)); pintar(); return; }
   const b = e.target.closest('[data-ir-sis]'); if (!b || !MOD[b.dataset.irSis]) return;
   S.inicio = false; cambiarSistema(b.dataset.irSis); S.lente = b.dataset.irLente || 'recorridos'; pintar(); });
+$('#inicio').addEventListener('toggle', e => { if (e.target.id === 'org-proys') S.orgAbierto = e.target.open; }, true);
+$('#inicio').addEventListener('change', async e => { const id = e.target.dataset?.orgSis; if (!id) return;
+  const v = e.target.value.trim();
+  try { const r = await fetch('/api/proyecto', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: id, proyecto: v})});
+    const x = await r.json(); if (x.error) return toast(x.error);
+    MOD[id].sistema.proyecto = v || undefined; toast(v ? `${MOD[id].sistema.nombre} va ahora en ${v}.` : `${MOD[id].sistema.nombre} se agrupa por su carpeta.`);
+    pintarCabecera(); } catch { toast('No se pudo guardar.'); } });
+$('#inicio').addEventListener('focusout', () => setTimeout(() => { if (S.inicioPend && S.inicio && !document.activeElement?.closest?.('#org-proys')) { S.inicioPend = false; pintarInicio(); } }, 0));
 $('#inicio').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-ir-sis]')) { e.preventDefault(); e.target.click(); } });
 const MODOS = [
   {id: 'entender', t: 'Entender', lentes: ['recorridos', 'conversacion', 'pantallas'], d: 'Cómo funciona: recorridos paso a paso, contados como una conversación entre piezas, y las pantallas de la aplicación.'},
@@ -2639,9 +2731,9 @@ function pintarFranja() {
   $('#lista-pets').innerHTML = ps.slice().reverse().slice(0, 30).map(p => {
     const c = p.estado === 'pendiente' && !p.recogida ? colaDe(p) : null;
     return `<li class="${p.estado === 'hecha' ? 'pet-hecha' : c ? 'en-cola' : ''}">
-    <div class="fila"><b>${esc(p.texto || p.tipo || '')}</b>${p.estado === 'hecha' ? estado('hecha') : p.recogida ? `<span class="est tiene"><span class="giro"></span>trabajando en ella: ${esc(p.recogida.por)}</span>` : chipCola(c)}</div>
+    <div class="fila"><b>${esc(p.texto || p.tipo || '')}</b>${p.estado === 'hecha' ? estado('hecha') : p.recogida ? `<span class="est tiene"><span class="giro"></span>trabajando en ella: ${esc(p.recogida.por)}</span>${consDePet(p) ? ` <button class="b" data-ver-cons="${consDePet(p).id}">Ver su consola</button>` : ''}` : chipCola(c)}</div>
     ${c ? `<span class="ayuda">${fraseCola(p, c)}</span>` : ''}
-    <span class="ayuda">${esc(MOD[p.sis]?.sistema.nombre || p.sis || '')} · ${esc(cuandoT(p.ts, p.hora))}${p.respuesta ? ' · Claude: ' + enlazarCitas(p.respuesta, p.sis) : ''}</span></li>`;
+    <span class="ayuda">${chipSis(p.sis)} · ${esc(cuandoT(p.ts, p.hora))}${p.respuesta ? ' · Claude: ' + enlazarCitas(p.respuesta, p.sis) : ''}</span></li>`;
   }).join('') || '<li class="calc">Ninguna todavía.</li>';
 }
 /* La cola. Cada petición sin recoger la escribe PactoCode (cada 2 s) en una consola de Claude Code de su carpeta que
@@ -2679,6 +2771,8 @@ function marcarPedidos() {
 { let pendiente = false;
   new MutationObserver(() => { if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; marcarPedidos(); }); })
     .observe(document.body, {childList: true, subtree: true}); }
+// La consola que tiene una petición: la de la sesión que la recogió.
+const consDePet = p => p.recogida?.pid ? (S.cons || []).find(t => t.viva && t.pid === p.recogida.pid) : null;
 function colaDe(p) {
   const dir = p.carpeta || MOD[p.sis]?.sistema.fuente?.ruta || '';
   const fila = (S.peticiones || []).filter(x => x.estado === 'pendiente' && !x.recogida && (x.carpeta || MOD[x.sis]?.sistema.fuente?.ruta || '') === dir)
@@ -2736,17 +2830,40 @@ function pintarActividad() {
 }
 $('#lista-pets').addEventListener('click', e => {
   const b = e.target.closest('[data-act="abrir-claude-pet"]'); if (!b) return;
-  const sis = b.dataset.sis;
-  if (sis && sis !== S.sis && MOD[sis]) location.hash = '#' + sis;
-  setTimeout(() => { $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('claude'); }, sis && sis !== S.sis ? 300 : 0);
+  // La consola se abre en el proyecto de la petición, sin cambiar de página.
+  S.consVer = b.dataset.sis || ''; $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false);
+  $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); pintarCons(); abrirCons('claude');
 });
-$('#claude-act').addEventListener('click', e => { if (e.target.closest('[data-act="abrir-claude"]')) { $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('claude'); } });
+$('#claude-act').addEventListener('click', e => { if (e.target.closest('[data-act="abrir-claude"]')) { S.consVer = consPagina(); $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('claude'); } });
 
 /* ---------- consolas: Claude Code o la shell, en pestañas, cada proyecto con las suyas ---------- */
 const TERMS = {}; S.cons = []; S.consAct = {};
-const consSis = () => S.inicio ? '' : (S.sis || '');
-const consTodas = sis => sis === 'agentes';
-const consDe = sis => (S.cons || []).filter(t => consTodas(sis) || t.sis === sis);
+const consPagina = () => S.inicio ? '' : (S.sis || '');
+// El proyecto cuyas consolas se ven: el elegido en la columna de la izquierda (o, al principio, el de la página).
+const consSis = () => S.consVer ?? consPagina();
+/* El color de cada proyecto, siempre el mismo (sale de su id); PactoCode, el del tema. */
+function colorSis(id) {
+  if (!id) return 'oklch(70% .15 270)';   // PactoCode: violeta fijo, que no se confunde con el acento de ningún tema
+  let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `oklch(72% .14 ${(h % 300 + 300) % 360})`;   // los proyectos, fuera de la franja del violeta (240-300)
+}
+// Las consolas sin proyecto se abren desde Inicio, en la carpeta de PactoCode: se llaman Inicio (PactoCode es también un mapa).
+const nomSisC = id => id ? (MOD[id]?.sistema.nombre || id) : 'Inicio';
+// Su etiqueta: con el color y, si el proyecto está abierto en PactoCode, un enlace a su mapa.
+function chipSis(id) {
+  const st = `style="--c:${colorSis(id)}"`;
+  if (id && MOD[id]) return `<a class="sis-chip" ${st} href="#${esc(id)}/recorridos/${S.nivel}" title="Ir a ${esc(nomSisC(id))}">${esc(nomSisC(id))}</a>`;
+  if (!id) return `<a class="sis-chip" ${st} href="#inicio" title="Consolas abiertas desde Inicio, en la carpeta de PactoCode">Inicio</a>`;
+  return `<span class="sis-chip" ${st}>${esc(id)}</span>`;
+}
+// Lleva a una consola sin cambiar de página: elige su proyecto en la columna y la abre.
+function verConsola(id) {
+  const t = (S.cons || []).find(x => x.id === id); if (!t) return toast('Esa consola ya no existe.');
+  $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true);
+  S.consVer = t.sis || ''; S.consAct[S.consVer] = id; pintarCons();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-ver-cons]'); if (b) { e.preventDefault(); verConsola(Number(b.dataset.verCons)); } });
+const consDe = sis => (S.cons || []).filter(t => (t.sis || '') === sis);
 const consDeSesion = id => (S.cons || []).find(t => t.viva && 's' + t.pid === id);
 let xtermListo = null;
 function cargarXterm() {
@@ -2843,8 +2960,9 @@ function enchufar(t) {
     theme: temaConsola()});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
-  const tam = () => { try { fit.fit(); } catch {} if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); };
+  const tam = () => { if (el.hidden || !el.offsetWidth) return; try { fit.fit(); } catch {} if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); };
   ws.onopen = tam;
+  el.addEventListener('focusin', tam);
   ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
   ws.onclose = () => { if (TERMS[t.id]) term.write('\r\n\x1b[2m[desconectada de PactoCode]\x1b[0m\r\n'); };
   const enviar = d => { if (d && ws.readyState === 1) ws.send(JSON.stringify({in: d})); };
@@ -2858,19 +2976,22 @@ function pintarCons() {
   const ver = S.vivo && S.puerta !== 'aparato';
   $('#btn-cons').hidden = !ver; if (!ver) return;
   const sis = consSis(), mias = consDe(sis);
-  $('#n-cons').textContent = mias.filter(t => t.viva).length || '';
+  $('#n-cons').textContent = (S.cons || []).filter(t => t.viva).length || '';
   // Las de consolas que ya no existen en el servidor, fuera.
   Object.keys(TERMS).forEach(id => { if (!S.cons.some(t => String(t.id) === id)) soltar(id); });
   if ($('#cons').hidden) return;
+  pintarConsProys(sis);
   let act = S.consAct[sis]; if (!mias.some(t => t.id === act)) act = S.consAct[sis] = mias.length ? mias[mias.length - 1].id : null;
-  const nom = sis ? (MOD[sis]?.sistema.nombre || sis) : 'PactoCode';
-  const puede = !consTodas(sis) && (!sis || MOD[sis]?.sistema.fuente?.ruta);
-  const etq = t => consTodas(sis) ? `${MOD[t.sis]?.sistema.nombre || t.sis || 'PactoCode'} · ${t.titulo}` : t.titulo;
-  $('#cons-tabs').innerHTML = `<span class="calc donde">${consTodas(sis) ? 'Todos los proyectos' : esc(nom)}</span>` + mias.map(t => `<span class="cons-tab ${t.viva ? '' : 'muerta'}" role="tab" tabindex="0" aria-selected="${t.id === act}" data-cons="${t.id}" title="${esc(t.cwd)}${t.cuenta ? ' · cuenta ' + esc(t.cuenta) : ''}">${esc(etq(t))}${t.cuenta && (S.cuentaDe[sis]?.cuentas?.length > 1) ? `<span class="calc" style="margin-left:4px">· ${esc(t.cuenta)}</span>` : ''}${t.viva ? '' : ' (terminada)'}<button class="x" data-cons-cerrar="${t.id}" aria-label="Cerrar ${esc(t.titulo)}">×</button></span>`).join('')
+  const nom = sis ? (MOD[sis]?.sistema.nombre || sis) : 'Inicio';
+  const puede = !sis || MOD[sis]?.sistema.fuente?.ruta;
+  const etq = t => t.titulo;
+  const pestana = t => `<span style="--c:${colorSis(t.sis)}" class="cons-tab ${t.viva ? '' : 'muerta'}" role="tab" tabindex="0" aria-selected="${t.id === act}" data-cons="${t.id}" title="${esc(t.cwd)}${t.cuenta ? ' · cuenta ' + esc(t.cuenta) : ''}">${esc(etq(t))}${t.cuenta && (S.cuentaDe[sis]?.cuentas?.length > 1) ? `<span class="calc" style="margin-left:4px">· ${esc(t.cuenta)}</span>` : ''}${t.viva ? '' : ' (terminada)'}<button class="x" data-cons-cerrar="${t.id}" aria-label="Cerrar ${esc(t.titulo)}">×</button></span>`;
+  // Con varias carpetas a la vista, las pestañas van en grupos con la etiqueta de su proyecto (que lleva a él).
+  $('#cons-tabs').innerHTML = mias.map(pestana).join('')
     + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selCuenta(sis)}<button class="b prim" data-cons-nueva="claude">+ Claude Code</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
   $('#cons-aviso').textContent = puede ? (S.cuentaDe[sis]?.aviso || '') : '';
   $('#cons-vacio').hidden = !!act;
-  $('#cons-vacio').textContent = consTodas(sis) ? 'Aquí salen las consolas de todos los proyectos. Ábrelas desde cada proyecto.' : puede ? `Sin consolas en ${nom}. Abre Claude Code (ya conectado a PactoCode) o una shell, en su carpeta.` : `${nom} no dice dónde está su código: no se puede abrir una consola en su carpeta.`;
+  $('#cons-vacio').textContent = puede ? `Sin consolas en ${nom}. Abre Claude Code (ya conectado a PactoCode) o una shell, en su carpeta.` : `${nom} no dice dónde está su código: no se puede abrir una consola en su carpeta.`;
   if (!act) { Object.values(TERMS).forEach(x => x.el.hidden = true); return; }
   cargarXterm().then(() => {
     mias.forEach(t => enchufar(t));
@@ -2878,6 +2999,27 @@ function pintarCons() {
     const x = TERMS[act]; if (x) { requestAnimationFrame(() => { x.tam(); x.term.focus(); }); }
   }).catch(err => toast(err.message));
 }
+/* La columna de proyectos: los que tienen consolas, más el de la página (para abrir la primera) y el que se ve. Cada
+   uno con su color, cuántas tiene y si alguna trabaja o espera. Un clic lleva a la vez a su mapa y a sus consolas
+   (las de PactoCode, a Inicio); los demás siguen en la columna para volver con otro clic. */
+function pintarConsProys(sel) {
+  const ids = new Set((S.cons || []).map(t => t.sis || '')); ids.add(consPagina()); ids.add(sel);
+  const orden = [...ids].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : nomSisC(a).localeCompare(nomSisC(b))));
+  const estado = t => t.orden !== 'claude' ? 'shell' : (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
+  $('#cons-proys').innerHTML = orden.map(id => {
+    const ts = (S.cons || []).filter(t => (t.sis || '') === id && t.viva), trab = ts.filter(t => estado(t) === 'trabajando').length, esp = ts.filter(t => estado(t) === 'esperando').length;
+    return `<button class="cp" style="--c:${colorSis(id)}" data-cons-grupo="${esc(id)}" aria-current="${id === sel}" title="Ir a ${id ? esc(nomSisC(id)) : 'Inicio'} y a sus consolas (${pl(ts.length, 'consola', 'consolas')})">
+      <span class="pt"></span><span class="nom">${esc(nomSisC(id))}</span><span class="cuantas">${ts.length}</span>
+      <span class="bajo">${trab ? `<span class="trab"><span class="giro"></span>${trab} trabajando</span>` : ''}${esp ? `<span class="esp">● ${esp} esperando</span>` : ''}${!ts.length ? '<span>sin consolas</span>' : ''}${id === consPagina() ? '<span class="aqui">· aquí</span>' : ''}</span></button>`;
+  }).join('');
+}
+$('#cons-proys').addEventListener('click', e => {
+  const b = e.target.closest('[data-cons-grupo]'); if (!b) return;
+  const id = b.dataset.consGrupo; S.consVer = id;
+  const destino = id && MOD[id] ? `#${id}/${S.lente || 'recorridos'}/${S.nivel}` : '#inicio';
+  if (id ? S.inicio || S.sis !== id : !S.inicio) { S._consPag = id && MOD[id] ? id : ''; location.hash = destino; }
+  pintarCons();
+});
 // Con qué cuenta de Claude Code se abren las consolas de cada proyecto (regla de GitHub, área o elegida a mano).
 S.cuentaDe = {};
 function cargarCuenta(sis, forzar) {
@@ -2953,6 +3095,15 @@ let tamCons = 0;
 const ajustarCons = () => { cancelAnimationFrame(tamCons); tamCons = requestAnimationFrame(() => { const x = TERMS[S.consAct[consSis()]]; if (x && !$('#cons').hidden) x.tam(); }); };
 tirador($('#tirador-panel'), {clave: 'pactocode.anchoPanel', prop: '--ancho-panel', eje: 'x', signo: -1, min: 280, max: () => Math.max(280, innerWidth - 420),
   medir: () => $('#panel').getBoundingClientRect().width, despues: fin => { if (fin) { clearTimeout(S._rz); S._rz = setTimeout(dibujar, 60); } }});
+tirador($('#tirador-cproys'), {clave: 'pactocode.anchoCproys', prop: '--ancho-cproys', eje: 'x', signo: 1, min: 140, max: () => Math.max(140, Math.min(520, innerWidth / 2)),
+  medir: () => $('#cons-proys').getBoundingClientRect().width, despues: ajustarCons});
+// La barra de arriba mide distinto según el ancho (se parte en filas): lo pegado debajo se coloca con su alto real.
+new ResizeObserver(() => document.documentElement.style.setProperty('--alto-top', $('.top').offsetHeight + 'px')).observe($('.top'));
+// La consola se ajusta a su caja siempre que esta cambie (tiradores, franja, panel), no solo al cambiar la ventana.
+new ResizeObserver(ajustarCons).observe($('#cons-area'));
+// Varias ventanas pueden mirar la misma consola y su tamaño lo pone la última que lo pidió: la que vuelve a tener
+// el foco pide otra vez el suyo, para que Claude Code no dibuje con el ancho de otra pantalla.
+addEventListener('focus', ajustarCons);
 tirador($('#tirador-cons'), {clave: 'pactocode.altoCons', prop: '--alto-cons', eje: 'y', signo: -1, min: 120, max: () => Math.max(120, innerHeight - 200),
   medir: () => $('#cons-area').getBoundingClientRect().height, despues: ajustarCons});
 $('#btn-pets').addEventListener('click', () => { const v = $('#pets').hidden; $('#pets').hidden = !v; $('#btn-pets').setAttribute('aria-expanded', v); if (v) $('#txt-pet').focus(); });
@@ -3199,9 +3350,9 @@ async function conectar() {
     fetch('/api/estado').then(r => r.json()).then(v => { S.peticiones = v.peticiones || []; S.puerta = v.puerta || 'ordenador'; S.aparatos = v.aparatos || []; S.puertaAparatos = v.puerta_aparatos || null;
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
       document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarFranja(); pintarActividad();
-      if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
-  es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); });
-  es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); pintarFranja(); });
+      if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
+  es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
+  es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('peticiones', ev => { S.peticiones = JSON.parse(ev.data); pintarFranja(); if (S.inicio) pintarInicio(); else if (['github', 'auditar'].includes(S.lente)) pintarPanel(); });
   es.onerror = () => { S.vivo = false; pill.className = 'vivo off'; pill.textContent = 'Sin conexión'; $('#btn-abrir').hidden = true; $('#btn-mapa').hidden = true; };
