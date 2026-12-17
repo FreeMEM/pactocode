@@ -1208,7 +1208,61 @@
    ]
   }
  ],
- "cambios": [],
+ "cambios": [
+  {
+   "id": "agentes-instalan",
+   "titulo": "Responder: los agentes pueden instalar, pero solo con llave y dentro de su encargo",
+   "ref": "docs/aliadaos-arquitectura.md",
+   "tamano": "un párrafo nuevo en \"Agentes como procesos de primera clase\" y quitar la pregunta de la línea 362",
+   "resumen": "Propuesta, sin tocar aún el documento; decides tú. Instalar es añadir código que se ejecuta, así que se trata como una llave más, Llave<Instalar>, que la persona pone o no en el encargo. (1) Con esa llave, un agente instala proveedores en WASM para sí mismo o para su lienzo, no para todo el sistema: atenuada por origen o firma, por hash de contenido y por caducidad. Lo instalado corre con un subconjunto de las llaves del agente, nunca con más, queda en el registro y se deshace como cualquier otro cambio del almacén. (2) Dentro de una caja (apt, pacman, winget…), con la llave de esa caja y tras una instantánea de la máquina virtual, para poder volver atrás. (3) Código nativo (servicios, controladores), instalar para todo el sistema o compartir lo instalado con la persona u otros agentes pide siempre confirmación en guardian, como enviar fuera. Sin la llave, el agente solo usa lo que ya hay. Otras respuestas posibles: \"solo usar\" (instala siempre la persona; más simple, pero frena a los agentes) o \"instalar libre dentro de sus llaves\" (más cómodo, pero el código nuevo pasa sin que nadie lo vea).",
+   "cambian": [
+    "agente",
+    "delegador",
+    "guardian",
+    "registro"
+   ],
+   "poder": [
+    "Un agente con Llave<Instalar> puede añadir código WASM que corre con parte de sus llaves, nunca con más. Sin esa llave no cambia nada.",
+    "Instalar código nativo o para todo el sistema sigue siendo cosa de la persona."
+   ],
+   "promesas": [
+    {
+     "estado": "sin prueba",
+     "frase": "Lo que instala un agente nunca tiene más llaves que el agente",
+     "detalle": "Es la misma regla que la de los subagentes: los permisos no crecen al bajar.",
+     "codigo": [
+      {
+       "ruta": "docs/aliadaos-arquitectura.md",
+       "linea": 59
+      }
+     ]
+    },
+    {
+     "estado": "sin prueba",
+     "frase": "Toda instalación de un agente se puede deshacer",
+     "detalle": "En el almacén versionado, o con la instantánea de la caja.",
+     "codigo": [
+      {
+       "ruta": "docs/aliadaos-arquitectura.md",
+       "linea": 69
+      }
+     ]
+    }
+   ],
+   "riesgos": [
+    {
+     "gravedad": "media",
+     "frase": "Un paquete WASM malicioso instalado por el agente puede hacer daño dentro de las llaves que le pase el agente; lo acotan el hash de contenido, el registro y deshacer.",
+     "codigo": [
+      {
+       "ruta": "docs/aliadaos-arquitectura.md",
+       "linea": 80
+      }
+     ]
+    }
+   ]
+  }
+ ],
  "hallazgos": [
   {
    "tipo": "documentacion",
