@@ -8,7 +8,7 @@
   "fuente": {
    "ruta": "/home/freemem/Projects/pacto/pactocode",
    "repo": "pacto/pactocode",
-   "commit": "44649bf5ba55360ea2aeb351e0ba1bdeb776b1bf"
+   "commit": "bab5093"
   }
  },
  "capas": [
@@ -276,10 +276,6 @@
     {
      "ruta": "modelos/aliadaos.json",
      "linea": 1
-    },
-    {
-     "ruta": "modelos/pactocode.json",
-     "linea": 1
     }
    ],
    "origen": "lectura"
@@ -492,7 +488,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 697
+     "linea": 701
     }
    ],
    "origen": "lectura"
@@ -506,7 +502,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 3803
+     "linea": 3814
     }
    ],
    "origen": "lectura"
@@ -1142,7 +1138,7 @@
      "lleva": "cita",
      "codigo": {
       "ruta": "plantilla.html",
-      "linea": 697
+      "linea": 701
      }
     },
     {
