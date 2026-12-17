@@ -387,6 +387,23 @@ async fn cuenta_get(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extract
     sin_cache(Json(tokio::task::spawn_blocking(move || crate::terminal::cuenta(&e2, &sis)).await.unwrap_or_default()))
 }
 
+/// Lo último que dejó la barra de estado de Claude Code en cada consola (cuenta, modelo, contexto, uso).
+async fn barras(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let e2 = e.clone();
+    sin_cache(Json(tokio::task::spawn_blocking(move || crate::terminal::barras(&e2)).await.unwrap_or_default()))
+}
+
+/// Lo de `/usage` de cada cuenta de Anthropic de esta máquina (sesión de 5 h y semana), para Inicio.
+async fn uso(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    sin_cache(Json(tokio::task::spawn_blocking(crate::agentes::uso_cuentas).await.unwrap_or_default()))
+}
+
 async fn terminales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
         return StatusCode::FORBIDDEN.into_response();
@@ -902,6 +919,8 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/modelos", get(modelos))
         .route("/api/estado", get(estado))
         .route("/api/terminales", get(terminales))
+        .route("/api/barras", get(barras))
+        .route("/api/uso", get(uso))
         .route("/api/cuenta", get(cuenta_get).post(recibir))
         .route("/api/cuentas/reglas", post(recibir))
         .route("/api/terminal/ws", get(terminal_ws))

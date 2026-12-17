@@ -243,16 +243,19 @@ pub fn cuenta(e: &Estado, sis: &str) -> Value {
         }
         Some(area.as_ref().and_then(|(_, a)| validas.iter().find(|t| **t == a)).copied().unwrap_or(validas[0]).clone())
     });
-    let (c, porque) = if let Some(c) = aj["proyectos"][sis].as_str().filter(|c| todas.iter().any(|t| t == c)) {
-        (c.to_string(), "elegida por ti".to_string())
-    } else if let Some(c) = por_regla {
-        (c, format!("regla de GitHub: {}", dueno.clone().unwrap_or_default()))
+    // La automática se calcula siempre: con una elegida a mano, el selector sigue diciendo cuál pondría sin ella.
+    let (ca, porque_a) = if let Some(c) = por_regla {
+        (c, format!("el repo es de {} en GitHub", dueno.clone().unwrap_or_default()))
     } else if let Some((nombre, c)) = area.clone() {
         (c, format!("la del área {nombre}"))
     } else {
         (propia, "la de PactoCode".to_string())
     };
-    json!({"cuenta": c, "porque": porque, "aviso": aviso, "github": dueno, "reglas": aj["reglas"],
+    let (c, porque) = match aj["proyectos"][sis].as_str().filter(|c| todas.iter().any(|t| t == c)) {
+        Some(c) => (c.to_string(), "elegida por ti".to_string()),
+        None => (ca.clone(), porque_a.clone()),
+    };
+    json!({"cuenta": c, "porque": porque, "auto": {"cuenta": ca, "porque": porque_a}, "aviso": aviso, "github": dueno, "reglas": aj["reglas"],
         "cuentas": correos.iter().map(|(t, co)| json!({"cuenta": t, "correo": co, "a_mano": aj["correos"][t].is_string(),
             "nivel": crate::agentes::nivel_cuota(t)})).collect::<Vec<_>>()})
 }
@@ -354,13 +357,51 @@ pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
     } else {
         env["CLAUDE_CONFIG_DIR"] = json!(casa().join(format!(".claude-{cu}")).to_string_lossy());
     }
+    // Un fichero propio de la consola, donde la barra de estado de Claude Code deja su cuenta, modelo, contexto y uso
+    // (PACTOCODE_BARRA, ver statusline-command.sh). Su número lo da el proceso de las consolas al abrirla: entonces
+    // se enlaza como c<número>.json, que es como lo busca `barras`.
+    let dir = e.datos.join("barras");
+    let _ = std::fs::create_dir_all(&dir);
+    let ficha = dir.join(format!("f{}.json", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    env["PACTOCODE_BARRA"] = json!(ficha.to_string_lossy());
     let r = hablar(&e.datos, &json!({"op": "abrir", "programa": programa, "args": args, "cwd": cwd, "sis": sis, "orden": que, "titulo": titulo,
         "cuenta": cu, "env": env, "quitar": quitar}))?;
     if let Some(err) = r["error"].as_str() {
         return Err(err.to_string());
     }
+    if let Some(id) = r["id"].as_u64() {
+        let enlace = dir.join(format!("c{id}.json"));
+        let _ = std::fs::remove_file(&enlace);
+        let _ = std::os::unix::fs::symlink(&ficha, &enlace);
+    }
     refrescar(e);
     Ok(r)
+}
+
+/// Lo último que dejó la barra de estado de cada consola abierta: {número: {correo, nombre, modelo, contexto, rl…}}.
+/// Las fichas de consolas que ya no existen se borran.
+pub fn barras(e: &Estado) -> Value {
+    let dir = e.datos.join("barras");
+    let ids: Vec<u64> = e.terminales.lista().as_array().map(|l| l.iter().filter_map(|t| t["id"].as_u64()).collect()).unwrap_or_default();
+    let mut m = serde_json::Map::new();
+    for id in &ids {
+        if let Some(v) = std::fs::read_to_string(dir.join(format!("c{id}.json"))).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+            m.insert(id.to_string(), v);
+        }
+    }
+    // Limpieza: los enlaces de consolas cerradas y sus fichas.
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for d in rd.flatten() {
+            let n = d.file_name().to_string_lossy().into_owned();
+            if let Some(id) = n.strip_prefix('c').and_then(|x| x.strip_suffix(".json")).and_then(|x| x.parse::<u64>().ok()) {
+                if !ids.contains(&id) && !ids.is_empty() {
+                    if let Ok(f) = std::fs::read_link(d.path()) { let _ = std::fs::remove_file(f); }
+                    let _ = std::fs::remove_file(d.path());
+                }
+            }
+        }
+    }
+    Value::Object(m)
 }
 
 /// El idioma de los caracteres que vería un programa: LC_ALL, si no LC_CTYPE, si no LANG.

@@ -127,7 +127,56 @@ pub(crate) fn cuenta_de_area(carpeta: &str) -> Option<(String, String)> {
 /// Cómo va la cuota de una cuenta: VERDE, AMBAR o ROJO.
 pub(crate) fn nivel_cuota(cuenta: &str) -> String {
     let cfg: Value = fs::read_to_string(casa().join(".claude/state/cuota-config.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
-    cuota(cuenta, &cfg)["nivel"].as_str().unwrap_or("VERDE").to_string()
+    let q = cuota(cuenta, &cfg);
+    if q["sin_datos"] == true { "SIN".into() } else { q["nivel"].as_str().unwrap_or("VERDE").to_string() }
+}
+
+/// Las lecturas de uso que deja la barra de estado de Claude Code (`~/.claude/cache/usage-now*.json`), cada una con
+/// el correo de su cuenta: `usage-now.json` es la de `~/.claude`; `usage-now-X.json`, la cuenta cuyo correo empieza
+/// por `X@` (así las escribe el script) o, en las de antes, la carpeta `~/.claude-X`.
+fn lecturas_uso() -> Vec<(Option<String>, Value)> {
+    let cs: Vec<(String, Option<String>)> = cuentas().into_iter().map(|c| { let co = correo_de(&c); (c, co) }).collect();
+    let Ok(rd) = fs::read_dir(casa().join(".claude/cache")) else { return Vec::new() };
+    rd.flatten().filter_map(|d| {
+        let n = d.file_name().to_str()?.to_string();
+        let resto = n.strip_prefix("usage-now")?.strip_suffix(".json")?.to_string();
+        let v: Value = serde_json::from_str(&fs::read_to_string(d.path()).ok()?).ok()?;
+        let correo = match resto.strip_prefix('-') {
+            None if resto.is_empty() => correo_de("desarrollo"),
+            Some(x) => cs.iter().find(|(_, co)| co.as_deref().is_some_and(|co| co.split('@').next() == Some(x))).and_then(|(_, co)| co.clone())
+                .or_else(|| cs.iter().find(|(c, _)| c == x).and_then(|(_, co)| co.clone())),
+            None => return None,
+        };
+        Some((correo, v))
+    }).collect()
+}
+
+/// La lectura de uso más reciente de una cuenta. Cuentas con el mismo correo comparten cuota: vale la de cualquiera.
+fn uso_de(cuenta: &str) -> Option<Value> {
+    let correo = correo_de(cuenta)?;
+    lecturas_uso().into_iter().filter(|(c, _)| c.as_deref() == Some(correo.as_str())).map(|(_, v)| v)
+        .max_by(|a, b| a["t"].as_f64().unwrap_or(0.0).total_cmp(&b["t"].as_f64().unwrap_or(0.0)))
+}
+
+/// Lo que enseñaría `/usage` de cada cuenta de Anthropic de esta máquina: las cuentas con el mismo correo, juntas.
+pub fn uso_cuentas() -> Value {
+    let cfg: Value = fs::read_to_string(casa().join(".claude/state/cuota-config.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    let mut grupos: Vec<(String, Vec<String>)> = Vec::new();
+    for c in cuentas() {
+        let correo = correo_de(&c).unwrap_or_else(|| format!("{c} (sin sesión iniciada)"));
+        match grupos.iter_mut().find(|(co, _)| *co == correo) { Some((_, v)) => v.push(c), None => grupos.push((correo, vec![c])) }
+    }
+    let t = ahora();
+    json!(grupos.into_iter().map(|(correo, carpetas)| {
+        let d = uso_de(&carpetas[0]);
+        let ventana = |k: &str| d.as_ref().map(|d| &d["rl"][k]).filter(|w| w["used_percentage"].is_number()).map(|w| {
+            let pasada = w["resets_at"].as_f64().is_some_and(|r| r < t);
+            json!({"uso": if pasada { 0.0 } else { w["used_percentage"].as_f64().unwrap_or(0.0) }, "reinicio": if pasada { Value::Null } else { w["resets_at"].clone() }})
+        });
+        let q = cuota(&carpetas[0], &cfg);
+        json!({"correo": correo, "carpetas": carpetas, "cinco_h": ventana("five_hour"), "semana": ventana("seven_day"),
+               "leido": d.as_ref().and_then(|d| d["t"].as_f64()), "nivel": if q["sin_datos"] == true { json!("SIN") } else { q["nivel"].clone() }, "motivo": q["motivo"]})
+    }).collect::<Vec<_>>())
 }
 
 struct Sesion {
@@ -405,9 +454,10 @@ fn rama(carpeta: &str) -> Option<String> {
 
 /// Cómo va el gasto de una cuenta frente a su semana, con el mismo criterio que `cuota.py`.
 pub fn cuota(cuenta: &str, cfg: &Value) -> Value {
-    let f = if cuenta == "desarrollo" { "usage-now.json".to_string() } else { format!("usage-now-{cuenta}.json") };
-    let Ok(d) = fs::read_to_string(casa().join(".claude/cache").join(f)).map(|t| serde_json::from_str::<Value>(&t).unwrap_or(Value::Null)) else {
-        return json!({"cuenta": cuenta, "nivel": "VERDE", "motivo": "sin datos de uso"});
+    // Sin lectura, el nivel sigue siendo VERDE para los mandos (no frenan por no saber), pero `sin_datos` avisa a la
+    // pantalla para que no lo pinte de verde.
+    let Some(d) = uso_de(cuenta) else {
+        return json!({"cuenta": cuenta, "nivel": "VERDE", "sin_datos": true, "motivo": "sin datos de uso: ninguna sesión de esta cuenta ha pintado aún la barra de estado"});
     };
     let t = ahora();
     let s = &d["rl"]["seven_day"];
@@ -424,7 +474,7 @@ pub fn cuota(cuenta: &str, cfg: &Value) -> Value {
     }
     let objetivo = cfg["objetivo"].as_f64().unwrap_or(95.0);
     let edad = (t - d["t"].as_f64().unwrap_or(0.0)) / 60.0;
-    let Some(u7) = uso7 else { return json!({"cuenta": cuenta, "nivel": "VERDE", "motivo": "sin datos de uso"}) };
+    let Some(u7) = uso7 else { return json!({"cuenta": cuenta, "nivel": "VERDE", "sin_datos": true, "motivo": "sin datos de uso semanal"}) };
     let quedan = (reset7.unwrap_or(t + 7.0 * 86400.0) - t).max(0.0);
     let transcurrido = (1.0 - quedan / (7.0 * 86400.0)).clamp(0.0, 1.0);
     let toca = objetivo * transcurrido;
