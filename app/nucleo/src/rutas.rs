@@ -312,10 +312,15 @@ pub fn llamadas_con(raiz: &Path, ficheros: &[PathBuf], prefijos: &[String]) -> V
     // Una base variable delante: `${API_BASE}/auth/me`, `${API_BASE_URL}/media/${id}`.
     let con_base = re(r#"["'`]\$\{\s*[A-Za-z_.]*(?:API|URL|BASE|HOST|Api|Url|Base)[A-Za-z_.]*\s*\}(/[^"'`]+)["'`]"#);
     let web = re(r"(?i)\$\{\s*[a-z_.]*(?:web|site|front|cdn|media|static|asset|page)");
+    // Un WebSocket o una dirección armada con el propio servidor: `ws://${location.host}/api/terminal/ws?id=…`.
+    let host = re(r#"\$\{\s*(?:window\.)?location\.host\s*\}(/[^"'`?#\s$]*)"#);
+    // Un cliente escrito en Rust que llama al mismo servidor: http(puerto, "POST", "/api/foco", …). Si detrás viene
+    // `) =>`, es una rama de un match del backend, no una llamada.
+    let metodo = re(r#""(?:GET|POST|PUT|PATCH|DELETE)"\s*,\s*"(/[^"\s]*)"(\s*\)\s*=>)?"#);
     let mut out = Vec::new();
     for f in ficheros {
         let ext = f.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if !matches!(ext, "js" | "jsx" | "ts" | "tsx" | "vue" | "svelte" | "html" | "mjs") {
+        if !matches!(ext, "js" | "jsx" | "ts" | "tsx" | "vue" | "svelte" | "html" | "mjs" | "rs") {
             continue;
         }
         let r = rel(raiz, f);
@@ -323,16 +328,30 @@ pub fn llamadas_con(raiz: &Path, ficheros: &[PathBuf], prefijos: &[String]) -> V
             continue;
         }
         let Ok(t) = fs::read_to_string(f) else { continue };
+        if ext == "rs" {
+            for c in metodo.captures_iter(&t) {
+                if c.get(2).is_none() && !comentario(&t, c.get(0).unwrap().start()) {
+                    out.push(Ruta { vista: None, suelta: true, patron: normalizar(&c[1]), fichero: r.clone(), linea: linea(&t, c.get(1).unwrap().start()) });
+                }
+            }
+            continue;
+        }
         let mut vistos = HashSet::new();
         for c in literal.captures_iter(&t) {
             let u = &c[1];
+            let l = linea(&t, c.get(0).unwrap().start());
             if prefijos.iter().any(|p| !p.is_empty() && (u == p || u.starts_with(&format!("{p}/")))) {
-                let l = linea(&t, c.get(0).unwrap().start());
                 vistos.insert(l);
                 if !u.contains(['…', ' ']) {
                     out.push(Ruta { vista: None, suelta: true, patron: normalizar(u), fichero: r.clone(), linea: l });
                 }
+            } else if con_extension(u) {
+                // '/xterm.js', href="/manifest.webmanifest": un fichero que la página pide al servidor.
+                out.push(Ruta { vista: None, suelta: true, patron: normalizar(u), fichero: r.clone(), linea: l });
             }
+        }
+        for c in host.captures_iter(&t) {
+            out.push(Ruta { vista: None, suelta: true, patron: normalizar(&c[1]), fichero: r.clone(), linea: linea(&t, c.get(1).unwrap().start()) });
         }
         for re_ in [&cliente, &fetch, &propia, &con_base] {
             let es_base = re_.as_str() == con_base.as_str();
@@ -403,10 +422,18 @@ pub(crate) fn fichero_estatico(p: &str) -> bool {
     p.rsplit('/').next().and_then(|t| t.rsplit_once('.')).is_some_and(|(_, e)| e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
+/// '/xterm.js', '/icono-192.png': el último trozo lleva extensión de fichero.
+fn con_extension(u: &str) -> bool {
+    !u.contains(['…', ' ', '$']) && u.rsplit('/').next().and_then(|t| t.rsplit_once('.'))
+        .is_some_and(|(n, e)| !n.is_empty() && (1..=12).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
 /// Rutas que normalmente llama alguien de fuera (otra aplicación, un proveedor, el navegador al volver de un login):
 /// que el frontend no las llame no significa que sobren.
 fn de_fuera(p: &str) -> bool {
     p == "/" || p.ends_with(".html") || p.ends_with(".json") || p.ends_with(".txt") || p.ends_with(".xml") || p.ends_with(".ico") ||
+    // El manifest y sus iconos los pide el navegador por su cuenta, desde el manifest o al instalar la página.
+    [".webmanifest", ".png", ".svg", ".webp"].iter().any(|x| p.ends_with(x)) ||
     ["health", "webhook", "callback", "sso", "oauth", "admin", "schema", "docs", "swagger", "metrics", "static", "media", "app", "public", "record-delivery", "logout", "eventos", "events"]
         .iter().any(|x| p.split('/').any(|t| t.contains(x)))
 }
@@ -553,6 +580,21 @@ mod tests {
         let mut v: Vec<String> = backend(&d, &fs_).into_iter().map(|r| r.patron).collect();
         v.sort();
         assert_eq!(v, ["/api/v1/reports", "/api/v1/reports/{}", "/api/v1/reports/{}/images", "/api/v1/reports/{}/pdf-tandas"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ficheros_websocket_y_cliente_en_rust_cuentan_como_llamadas() {
+        let d = std::env::temp_dir().join(format!("pc-llamadas-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("index.html"), "<link rel=\"manifest\" href=\"/manifest.webmanifest\">\n<script>js('/xterm.js');\nnew WebSocket(`ws://${location.host}/api/terminal/ws?id=${id}`);\n</script>\n").unwrap();
+        fs::write(d.join("mcp.rs"), "http(e.puerto, \"POST\", \"/api/foco\", Some(&v))?;\n").unwrap();
+        fs::write(d.join("servidor.rs"), "match (m, r) {\n    (\"GET\", \"/api/estado\") => estado(),\n}\n").unwrap();
+        let fs_ = vec![d.join("index.html"), d.join("mcp.rs"), d.join("servidor.rs")];
+        let mut v: Vec<String> = llamadas(&d, &fs_).into_iter().map(|r| r.patron).collect();
+        v.sort();
+        assert_eq!(v, ["/api/foco", "/api/terminal/ws", "/manifest.webmanifest", "/xterm.js"]);
         let _ = fs::remove_dir_all(&d);
     }
 }
