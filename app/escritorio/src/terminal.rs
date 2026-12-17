@@ -302,6 +302,11 @@ pub fn cambiar_reglas(e: &Estado, reglas: &Value, correos: &Value) -> Result<Val
 
 /// Abre una consola. `que`: "claude" (Claude Code conectado a PactoCode) o "shell". `sis`: el proyecto, para la carpeta.
 pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
+    abrir_en(e, sis, que, None, None, None)
+}
+
+/// Como `abrir`, pero en otra carpeta (la de una tarea), con otro título y, para Claude Code, un primer mensaje.
+pub fn abrir_en(e: &Arc<Estado>, sis: &str, que: &str, carpeta: Option<PathBuf>, titulo_dado: Option<String>, primer: Option<String>) -> Result<Value, String> {
     let (cwd, nombre) = if sis.is_empty() {
         (e.carpeta_propia(), "PactoCode".to_string())
     } else {
@@ -309,13 +314,14 @@ pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
         let ruta = m["sistema"]["fuente"]["ruta"].as_str().ok_or("Este sistema no dice dónde está su código.")?.to_string();
         (PathBuf::from(ruta), m["sistema"]["nombre"].as_str().unwrap_or(sis).to_string())
     };
+    let cwd = carpeta.unwrap_or(cwd);
     let cwd = cwd.canonicalize().map_err(|_| format!("La carpeta {} no existe.", cwd.display()))?;
     if !cwd.starts_with(casa()) || !cwd.is_dir() {
         return Err("Solo se abren consolas en carpetas dentro de tu carpeta personal.".into());
     }
     let (programa, args): (String, Vec<String>) = match que {
         "claude" => {
-            let mut a = vec!["-n".to_string(), format!("{nombre} (desde PactoCode)")];
+            let mut a = vec!["-n".to_string(), match &titulo_dado { Some(t) => format!("{t} de {nombre} (desde PactoCode)"), None => format!("{nombre} (desde PactoCode)") }];
             // Conectada a PactoCode. En la carpeta de Pacto ya lo está por su .mcp.json; fuera, con un fichero aparte.
             if !std::fs::read_to_string(cwd.join(".mcp.json")).unwrap_or_default().contains("pactocode") {
                 let f = e.datos.join("mcp-pactocode.json");
@@ -323,6 +329,11 @@ pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
                 let conf = json!({"mcpServers": {"pactocode": {"command": exe, "args": ["--mcp"]}}});
                 std::fs::write(&f, serde_json::to_vec_pretty(&conf).unwrap()).map_err(|x| x.to_string())?;
                 a.extend(["--mcp-config".into(), f.to_string_lossy().into_owned()]);
+            }
+            // El primer mensaje va al final, como argumento: Claude Code arranca con él ya escrito y enviado. Detrás de
+            // `--`, porque --mcp-config admite varios ficheros y se lo tragaría como uno más.
+            if let Some(p) = &primer {
+                a.extend(["--".to_string(), p.clone()]);
             }
             let claude = buscar_claude().ok_or("No encuentro claude (Claude Code). Instálalo o ponlo en el PATH.")?;
             (claude.to_string_lossy().into_owned(), a)
@@ -332,7 +343,7 @@ pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
     };
     asegurar(e)?;
     let n = refrescar(e).as_array().map(|l| l.iter().filter(|t| t["sis"] == sis && t["orden"] == que).count()).unwrap_or(0);
-    let titulo = format!("{} {}", if que == "claude" { "Claude" } else { "Shell" }, n + 1);
+    let titulo = titulo_dado.unwrap_or_else(|| format!("{} {}", if que == "claude" { "Claude" } else { "Shell" }, n + 1));
     // La cuenta: "desarrollo" es ~/.claude (sin CLAUDE_CONFIG_DIR); cualquier otra, ~/.claude-NOMBRE. Vale también
     // para la shell: un `claude` lanzado desde ella usa esa cuenta.
     let cu = cuenta(e, sis)["cuenta"].as_str().unwrap_or("desarrollo").to_string();
@@ -460,7 +471,8 @@ pub fn existe(e: &Estado, id: u64) -> bool {
 
 /// El WebSocket de una consola, empalmado con el proceso de las consolas: primero lo que ya había en pantalla, luego
 /// en directo. Entra texto JSON: {"in": "teclas"} o {"tam": [columnas, filas]}.
-pub async fn conectar(datos: PathBuf, id: u64, mut ws: WebSocket) {
+pub async fn conectar(e: Arc<Estado>, id: u64, mut ws: WebSocket) {
+    let datos = e.datos.clone();
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let Ok(s) = tokio::net::UnixStream::connect(socket(&datos)).await else { return };
     let (mut rd, mut wr) = s.into_split();
@@ -478,6 +490,10 @@ pub async fn conectar(datos: PathBuf, id: u64, mut ws: WebSocket) {
                 Some(Ok(Message::Text(t))) => {
                     // Una orden por línea: JSON.stringify no deja saltos de línea sueltos, pero por si acaso.
                     let linea = t.replace('\n', "\\n");
+                    // Escribir en una consola es atenderla: su aviso de "te necesita" se quita.
+                    if linea.starts_with("{\"in\"") {
+                        e.quitar_aviso(id);
+                    }
                     if wr.write_all(format!("{linea}\n").as_bytes()).await.is_err() { break }
                 }
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,

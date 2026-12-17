@@ -38,6 +38,8 @@ pub struct Estado {
     pub remoto: AtomicBool,
     pub aparatos: crate::aparatos::Aparatos,
     pub terminales: crate::terminal::Terminales,
+    /// Las consolas que te necesitan (esperan permiso o respuesta, o han terminado): número → aviso. No se guarda.
+    pub avisos: Mutex<HashMap<u64, Value>>,
     /// Las sesiones de Claude conectadas por MCP: proceso de Claude -> (último latido, carpeta).
     pub latidos: Mutex<HashMap<u32, (u64, String)>>,
     tx: broadcast::Sender<(String, String)>,
@@ -74,6 +76,7 @@ impl Estado {
             decisiones: Mutex::new(decisiones),
             aparatos: Default::default(),
             terminales: Default::default(),
+            avisos: Default::default(),
             latidos: Default::default(),
             visto: Mutex::new(visto),
             remoto: AtomicBool::new(false),
@@ -93,6 +96,58 @@ impl Estado {
 
     pub fn carpeta(&self) -> PathBuf {
         self.datos.join("modelos")
+    }
+
+    /// Los avisos de las consolas que siguen abiertas, del más antiguo al más nuevo.
+    pub fn avisos(&self) -> Value {
+        let ids: Vec<u64> = self.terminales.lista().as_array().map(|l| l.iter().filter(|t| t["viva"] == true).filter_map(|t| t["id"].as_u64()).collect()).unwrap_or_default();
+        let mut a = self.avisos.lock().unwrap();
+        a.retain(|id, _| ids.is_empty() || ids.contains(id));
+        let mut v: Vec<Value> = a.values().cloned().collect();
+        v.sort_by_key(|x| x["t"].as_u64().unwrap_or(0));
+        json!(v)
+    }
+
+    pub fn quitar_aviso(&self, id: u64) {
+        if self.avisos.lock().unwrap().remove(&id).is_some() {
+            self.emitir("avisos", &self.avisos());
+        }
+    }
+
+    /// Lo que manda el gancho de Claude Code de una consola (`pactocode-aviso.sh`): `espera` (pide permiso o lleva
+    /// rato esperando), `termina` (acabó su turno) o `sigue` (le han escrito: el aviso se quita). La consola se
+    /// reconoce por su fichero de la barra de estado (`PACTOCODE_BARRA`), que es suyo.
+    pub fn aviso(&self, barra: &str, evento: &str, mensaje: &str) -> Result<(), String> {
+        let dir = self.datos.join("barras");
+        let id = std::fs::read_dir(&dir).map_err(|x| x.to_string())?.flatten().find_map(|d| {
+            let n = d.file_name().to_string_lossy().into_owned();
+            let id = n.strip_prefix('c')?.strip_suffix(".json")?.parse::<u64>().ok()?;
+            (std::fs::read_link(d.path()).ok()?.to_string_lossy() == barra).then_some(id)
+        }).ok_or("Esa consola no es de este PactoCode.")?;
+        if evento == "sigue" {
+            self.quitar_aviso(id);
+            return Ok(());
+        }
+        let que = match evento {
+            "termina" => "ha terminado su turno".to_string(),
+            _ if mensaje.contains("permission") => format!("pide permiso: {mensaje}"),
+            _ if mensaje.contains("waiting for your input") => "lleva un rato esperando tu respuesta".to_string(),
+            _ => if mensaje.is_empty() { "te espera".to_string() } else { mensaje.to_string() },
+        };
+        // Un "termina" no tapa un permiso pendiente de la misma consola.
+        if evento == "termina" && self.avisos.lock().unwrap().get(&id).is_some_and(|x| x["evento"] == "espera" && x["que"].as_str().is_some_and(|q| q.starts_with("pide permiso"))) {
+            return Ok(());
+        }
+        self.poner_aviso(id, evento, &que);
+        Ok(())
+    }
+
+    /// Pone (o cambia) el aviso de una consola.
+    pub fn poner_aviso(&self, id: u64, evento: &str, que: &str) {
+        let t = self.terminales.lista().as_array().and_then(|l| l.iter().find(|x| x["id"].as_u64() == Some(id)).cloned()).unwrap_or(Value::Null);
+        self.avisos.lock().unwrap().insert(id, json!({"id": id, "evento": evento, "que": que, "t": ts(), "hora": hora(),
+            "titulo": t["titulo"], "sis": t["sis"], "cwd": t["cwd"]}));
+        self.emitir("avisos", &self.avisos());
     }
 
     /// Todas las carpetas con modelos: los ejemplos de PactoCode y los proyectos abiertos.
@@ -404,6 +459,21 @@ async fn uso(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     sin_cache(Json(tokio::task::spawn_blocking(crate::agentes::uso_cuentas).await.unwrap_or_default()))
 }
 
+async fn avisos(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    sin_cache(Json(e.avisos()))
+}
+
+async fn tareas(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let e2 = e.clone();
+    sin_cache(Json(tokio::task::spawn_blocking(move || crate::tareas::lista(&e2)).await.unwrap_or_default()))
+}
+
 async fn terminales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
         return StatusCode::FORBIDDEN.into_response();
@@ -423,8 +493,7 @@ async fn terminal_ws(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extrac
     if !tokio::task::spawn_blocking(move || crate::terminal::existe(&e2, id)).await.unwrap_or(false) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let datos = e.datos.clone();
-    ws.on_upgrade(move |s| crate::terminal::conectar(datos, id, s))
+    ws.on_upgrade(move |s| crate::terminal::conectar(e, id, s))
 }
 
 /// Una imagen pegada en una consola (Ctrl+V con una captura). Claude Code la buscaría en el portapapeles de esta
@@ -493,12 +562,12 @@ async fn estado(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     sin_cache(Json(v))
 }
 
-async fn sugerencias(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
-    if !propia(&e, &h) {
+async fn sugerencias(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extract::Query<HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let e2 = e.clone();
-    match tokio::task::spawn_blocking(move || crate::proyectos::sugerencias(&e2)).await {
+    let (e2, dir) = (e.clone(), q.get("dir").cloned());
+    match tokio::task::spawn_blocking(move || crate::proyectos::sugerencias(&e2, dir.as_deref())).await {
         Ok(v) => sin_cache(Json(v)),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -854,6 +923,27 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        "/api/aviso" => {
+            let r = e.aviso(v["barra"].as_str().unwrap_or(""), v["evento"].as_str().unwrap_or(""), v["mensaje"].as_str().unwrap_or(""));
+            return match r {
+                Ok(()) => sin_cache(Json(json!({"ok": true}))),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
+        "/api/tareas/crear" | "/api/tareas/consola" => {
+            if h.contains_key("x-pactocode-aparato") {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let (e2, crear) = (e.clone(), ruta.path() == "/api/tareas/crear");
+            let r = tokio::task::spawn_blocking(move || {
+                let (sis, nombre) = (v["sis"].as_str().unwrap_or(""), v["nombre"].as_str().unwrap_or(""));
+                if crear { crate::tareas::crear(&e2, sis, nombre, v["encargo"].as_str().unwrap_or("")) } else { crate::tareas::abrir_consola(&e2, sis, nombre) }
+            }).await.unwrap_or_else(|_| Err("Falló la tarea.".into()));
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/terminal/abrir" | "/api/terminal/cerrar" => {
             if h.contains_key("x-pactocode-aparato") {
                 return StatusCode::FORBIDDEN.into_response();
@@ -920,6 +1010,11 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/estado", get(estado))
         .route("/api/terminales", get(terminales))
         .route("/api/barras", get(barras))
+        .route("/api/avisos", get(avisos))
+        .route("/api/aviso", post(recibir))
+        .route("/api/tareas", get(tareas))
+        .route("/api/tareas/crear", post(recibir))
+        .route("/api/tareas/consola", post(recibir))
         .route("/api/uso", get(uso))
         .route("/api/cuenta", get(cuenta_get).post(recibir))
         .route("/api/cuentas/reglas", post(recibir))

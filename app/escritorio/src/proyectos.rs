@@ -205,26 +205,37 @@ fn tecnologias(dir: &Path) -> Vec<&'static str> {
 }
 
 /// Carpetas de la raíz de proyectos que parecen proyectos, las más recientes primero.
-pub fn sugerencias(e: &Estado) -> Value {
+/// Las carpetas de `dir` (por defecto, la de proyectos) para el cuadro "Abrir proyecto": todas, también los enlaces a
+/// carpetas y las que no tienen ninguna tecnología reconocida (esas, al final), de la más reciente a la más antigua.
+/// Solo dentro de la carpeta personal; `padre` deja subir sin salir de ella.
+pub fn sugerencias(e: &Estado, dir: Option<&str>) -> Value {
+    let casa = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".into()));
+    let base = dir.filter(|d| !d.is_empty()).map(|d| PathBuf::from(d.replacen('~', &casa.to_string_lossy(), 1))).unwrap_or_else(raiz);
+    let base = base.canonicalize().unwrap_or(base);
+    if !base.starts_with(&casa) || !base.is_dir() {
+        return json!({"error": "Solo se pueden mirar carpetas dentro de tu carpeta personal."});
+    }
     let abiertas: Vec<String> = e.modelos.lock().unwrap().values().filter_map(|m| m["sistema"]["fuente"]["ruta"].as_str().map(String::from)).collect();
-    let mut v: Vec<(SystemTime, Value)> = std::fs::read_dir(raiz())
+    let mut v: Vec<(bool, SystemTime, Value)> = std::fs::read_dir(&base)
         .map(|it| {
             it.filter_map(Result::ok)
-                .filter(|d| d.file_type().is_ok_and(|t| t.is_dir()) && !d.file_name().to_string_lossy().starts_with('.'))
+                // `path().is_dir()` sigue los enlaces: un enlace a una carpeta también vale.
+                .filter(|d| d.path().is_dir() && !d.file_name().to_string_lossy().starts_with('.'))
                 .filter_map(|d| {
                     let t = tecnologias(&d.path());
-                    if t.is_empty() {
-                        return None;
-                    }
                     let ruta = d.path().canonicalize().ok()?.to_string_lossy().into_owned();
-                    let cuando = d.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-                    Some((cuando, json!({"nombre": d.file_name().to_string_lossy(), "ruta": ruta, "tecnologias": t, "abierto": abiertas.contains(&ruta)})))
+                    let cuando = d.path().metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+                    let enlace = d.file_type().is_ok_and(|f| f.is_symlink());
+                    let git = d.path().join(".git").exists();
+                    Some((t.is_empty(), cuando, json!({"nombre": d.file_name().to_string_lossy(), "ruta": ruta, "tecnologias": t, "git": git,
+                        "enlace": enlace, "abierto": abiertas.contains(&ruta)})))
                 })
                 .collect()
         })
         .unwrap_or_default();
-    v.sort_by(|a, b| b.0.cmp(&a.0));
-    json!({"raiz": raiz(), "proyectos": v.into_iter().take(80).map(|x| x.1).collect::<Vec<_>>()})
+    v.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    let padre = base.parent().filter(|p| p.starts_with(&casa)).map(|p| p.to_string_lossy().into_owned());
+    json!({"raiz": base, "padre": padre, "proyectos": v.into_iter().take(500).map(|x| x.2).collect::<Vec<_>>()})
 }
 
 /// Vuelve a pasar los análisis automáticos sobre el código de un sistema y cambia sus hallazgos automáticos.

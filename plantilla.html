@@ -325,6 +325,12 @@ dialog::backdrop{background:#0008}
 .dlg input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--zona);padding:0 12px;width:100%;font:14px "JetBrains Mono",monospace;color:var(--ink)}
 .sug{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;max-height:46vh;overflow:auto}
 .sug button{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.sug .sug-c{position:relative;display:flex;min-width:0}
+.sug .sug-c>button:first-child{flex:1;min-width:0;padding-right:62px}
+.sug .sug-c b{overflow-wrap:anywhere;text-align:left}
+.sug .dentro{position:absolute;right:6px;top:6px;min-height:28px;padding:0 8px;font-size:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--mute)}
+.sug .dentro:hover{color:var(--ink);border-color:var(--on)}
+.sug .sin-tec small{font-style:italic}
 .sug small{color:var(--mute);font-size:12px}
 .esq{border-color:var(--claude)}
 .lentes{display:flex;gap:4px;padding:0 max(14px,2vw);background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto}
@@ -388,6 +394,18 @@ dialog::backdrop{background:#0008}
 /* Encima de cada consola: lo que dice la barra de estado de su Claude Code. */
 #cons-barra{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:5px 8px;background:#0d1117;color:#c9d1d9;font:12px "JetBrains Mono",ui-monospace,monospace;border-bottom:1px solid #222}
 #cons-barra:empty{display:none}
+/* Te necesita: consolas que esperan permiso o respuesta, o han terminado. */
+.cons-tab.pide{background:color-mix(in srgb,var(--claude) 28%,var(--zona));color:var(--ink)}
+.cons-tab.pide::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--claude);margin-right:6px;animation:latir 1.1s ease-in-out infinite}
+.cp.pide{box-shadow:inset 0 0 0 2px var(--claude)}
+#btn-cons .pide{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--claude);color:#000;font-size:12px;line-height:20px}
+#btn-cons .pide:empty{display:none}
+.necesita{border-color:var(--claude)!important}
+.necesita li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.tareas-l{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;margin:0;padding:0;list-style:none}
+.tareas-l li{display:contents}
+.tareas-l li>*{padding:5px 0;border-bottom:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){.cons-tab.pide::before{animation:none}}
 #cons-barra .s{padding:1px 7px;border-radius:4px;background:#1f2630;white-space:nowrap}
 #cons-barra .s.cu{background:#e6edf3;color:#0d1117;font-weight:700}
 #cons-barra .s.nom{background:#000;color:#fde047;font-weight:700}
@@ -516,8 +534,15 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
   <p class="ayuda" style="margin:0">PactoCode saca al momento un esqueleto: contenedores, webs, Django, crates de Rust, módulos de Dash y Python, Ansible, Terraform y Kubernetes. Después Claude lo estudia y lo completa.</p>
   <label><span class="calc">Carpeta</span><input id="ruta-abrir" name="ruta" placeholder="~/Projects/mi-proyecto" autocomplete="off"></label>
   <div class="fila"><button class="b prim" id="ok-abrir" value="abrir">Abrir</button><span class="calc" id="msg-abrir"></span></div>
-  <h3 style="margin:4px 0 0">En <span id="raiz-abrir">tu carpeta de proyectos</span></h3>
+  <div class="fila" style="gap:8px"><button type="button" class="b" id="subir-abrir" hidden title="Subir a la carpeta de arriba">↑</button><h3 style="margin:4px 0 0">En <span id="raiz-abrir">tu carpeta de proyectos</span> <span class="calc" id="n-abrir"></span></h3></div>
   <div class="sug" id="sug-abrir"><p class="calc">Buscando…</p></div>
+</form></dialog>
+<dialog id="dlg-tarea" aria-labelledby="dlg-tt"><form class="dlg" method="dialog" id="form-tarea">
+  <div class="fila"><h2 id="dlg-tt">Tarea nueva</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
+  <p class="ayuda" style="margin:0">La tarea trabaja en su propia carpeta y su propia rama (<code>tarea/nombre</code>), sacadas de la punta de <span id="tarea-desde">la rama de ahora</span>: varias tareas a la vez no se pisan los ficheros. Claude Code se abre allí con el encargo; la primera vez puede preguntarte si te fías de la carpeta (contéstale en su consola). Fusionar lo decides tú.</p>
+  <label><span class="calc">Nombre (minúsculas y guiones)</span><input name="nombre" pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]" required autocomplete="off" placeholder="proyectos-a-mano"></label>
+  <label><span class="calc">Encargo: qué tiene que hacer y cuándo ha terminado</span><textarea name="encargo" rows="4" required style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px"></textarea></label>
+  <div class="fila"><button class="b prim" value="crear" id="ok-tarea">Crear y abrir Claude Code</button><span class="calc" id="msg-tarea"></span></div>
 </form></dialog>
 <dialog id="dlg-mapa" aria-labelledby="dlg-mt"><div class="dlg">
   <div class="fila"><h2 id="dlg-mt">Mapa para la IA</h2><button class="cerrar" id="cerrar-mapa" aria-label="Cerrar">×</button></div>
@@ -530,7 +555,7 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
     <span class="quien">Claude</span>
     <span id="claude-act" role="status" aria-live="polite" hidden></span>
     <span id="franja-msg" class="calc">Conectado. Pídele algo o usa los botones de cada modo.</span>
-    <button class="b" id="btn-cons" aria-expanded="false" hidden title="Consolas de este proyecto: Claude Code o la shell, en su carpeta">Consolas <span class="n" id="n-cons"></span></button>
+    <button class="b" id="btn-cons" aria-expanded="false" hidden title="Consolas de este proyecto: Claude Code o la shell, en su carpeta">Consolas <span class="n" id="n-cons"></span><span class="pide" id="n-pide" title="Consolas que te necesitan"></span></button>
     <button class="b" id="btn-pets" aria-expanded="false">Peticiones <span class="n" id="n-pets"></span></button>
   </div>
   <div id="cons" hidden>
@@ -1958,6 +1983,7 @@ function pintarInicio() {
   const pend = (S.peticiones || []).filter(x => x.estado === 'pendiente');
   const cu = MOD.agentes?.cuota?.cuentas || [];
   let h = `<div class="ini-cab"><h2>Inicio</h2><p class="ayuda">Lo que te espera en todos los sistemas. Toca un sistema para abrir su mapa.</p></div>`;
+  h += tarjetaNecesita();
   h += tarjetaNovedades(sis);
   h += `<div class="ini-cols"><div class="tarjeta"><h3>Te espera <span class="calc">${items.length}</span></h3>${S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : ''}${items.length ? (() => { const fila = ([, b, t, e]) => `<li class="ini-i"><span class="ini-e e-${e}">${esc(e)}</span><span>${t}</span>${b}</li>`; const o = items.sort((a, b) => a[0] - b[0]);
       // Las 12 primeras a la vista; el resto, sin esconderlo: desplegable con su número.
@@ -1968,6 +1994,7 @@ function pintarInicio() {
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
       ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div></div>`;
   h += tarjetaClaude();
+  h += tarjetaTareas();
   h += tarjetaServidores(sis);
   h += tarjetaMovil();
   // Una fila por pareja de sistemas, sin repetir el camino de vuelta; dentro, cada enlace en una frase corta.
@@ -3041,6 +3068,59 @@ function enchufar(t) {
   pegarAparte(term, el, t.id, enviar);
   return TERMS[t.id] = {term, fit, ws, el, tam};
 }
+/* ---------- Te necesita: las consolas que esperan a la persona ----------
+   Lo avisa el gancho de Claude Code de cada consola (~/.claude/pactocode-aviso.sh): pide un permiso, lleva rato
+   esperando o ha terminado su turno. Escribir en esa consola lo quita. */
+const avisoDe = id => (S.avisos || []).find(a => a.id === id);
+function pintarAvisos() {
+  const n = (S.avisos || []).length;
+  if ($('#n-pide')) $('#n-pide').textContent = n || '';
+  if (!$('#cons').hidden) pintarCons();
+  if (S.inicio) pintarInicio();
+}
+function tarjetaNecesita() {
+  const l = S.avisos || []; if (!l.length) return '';
+  return `<div class="tarjeta necesita" style="margin-top:12px"><h3>Te necesita <span class="calc">${pl(l.length, 'consola', 'consolas')}</span></h3><ul class="lista">${l.map(a => `<li>
+      <span class="sis-chip" style="--c:${colorSis(a.sis)}">${esc(nomSisC(a.sis))}</span>
+      <span><b>${esc(a.titulo || 'Consola ' + a.id)}</b> ${esc(a.que)} <span class="calc">· ${esc(a.hora || '')}</span></span>
+      <button class="b prim" data-ir-consola="${a.id}">Ir a su consola</button></li>`).join('')}</ul></div>`;
+}
+/* ---------- Tareas: cada encargo en su carpeta y su rama (git worktree) ---------- */
+function pedirTarea(sis) {
+  const m = MOD[sis]; if (!m?.sistema.fuente?.ruta) return toast('Este proyecto no dice dónde está su código.');
+  S.tareaSis = sis; $('#form-tarea').reset(); $('#msg-tarea').textContent = '';
+  $('#dlg-tt').textContent = `Tarea nueva en ${m.sistema.nombre}`; $('#dlg-tarea').showModal(); $('#form-tarea').nombre.focus();
+}
+$('#form-tarea').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'crear') return; e.preventDefault();
+  const f = new FormData(e.target); $('#msg-tarea').textContent = 'Creando la rama y la carpeta…'; $('#ok-tarea').disabled = true;
+  try {
+    const r = await fetch('/api/tareas/crear', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.tareaSis, nombre: String(f.get('nombre')).trim(), encargo: String(f.get('encargo'))})});
+    const v = await r.json(); if (v.error) { $('#msg-tarea').textContent = v.error; return; }
+    $('#dlg-tarea').close(); toast(v.aviso || `Tarea ${v.nombre}: rama ${v.rama}, Claude Code trabajando en su carpeta.`);
+    S.cons = await (await fetch('/api/terminales')).json();
+    if (v.consola != null) verConsola(v.consola); else pintarCons();
+  } catch (x) { $('#msg-tarea').textContent = 'No se pudo: ' + x.message; } finally { $('#ok-tarea').disabled = false; }
+});
+function tarjetaTareas() {
+  const l = (S.tareas || []).filter(t => t.estado !== 'sin carpeta'); if (!l.length || S.puerta === 'aparato') return '';
+  const est = t => { const a = t.consola != null && avisoDe(t.consola);
+    return a ? estado('te espera') : t.consola_viva ? estado('trabajando') : '<span class="calc">consola cerrada</span>'; };
+  return `<div class="tarjeta" style="margin-top:18px"><h3>Tareas <span class="calc">${pl(l.length, 'tarea', 'tareas')}, cada una en su carpeta y su rama</span></h3><ul class="tareas-l">${l.map(t => `<li>
+      <span><b>${esc(t.nombre)}</b> <span class="sis-chip" style="--c:${colorSis(t.sis)}">${esc(nomSisC(t.sis))}</span><br><span class="calc">${esc((t.encargo || '').slice(0, 110))}${(t.encargo || '').length > 110 ? '…' : ''}</span></span>
+      <span class="calc">${esc(t.rama)} (de ${esc(t.desde)})<br>${t.commits ? pl(t.commits, 'commit', 'commits') + ' · ' : ''}${t.cambios ? esc(t.cambios) : (t.ficheros?.length ? pl(t.ficheros.length, 'fichero nuevo', 'ficheros nuevos') : 'sin cambios aún')}${t.sin_commit ? ' · con cambios sin commit' : ''}</span>
+      <span>${est(t)}</span>
+      <span>${t.consola != null ? `<button class="b" data-ir-consola="${t.consola}">Ir a su consola</button>` : `<button class="b" data-tarea-consola="${esc(t.sis)}|${esc(t.nombre)}">Abrir su consola</button>`}</span></li>`).join('')}</ul>
+    <p class="calc" style="margin:8px 0 0">Revisar, fusionar y descartar una tarea llegan en la fase 2; mientras, su rama se fusiona a mano con git.</p></div>`;
+}
+$('#inicio').addEventListener('click', async e => {
+  const c = e.target.closest('[data-ir-consola]'); if (c) { e.stopPropagation(); verConsola(Number(c.dataset.irConsola)); return; }
+  const t = e.target.closest('[data-tarea-consola]'); if (!t) return; e.stopPropagation();
+  const [sis, nombre] = t.dataset.tareaConsola.split('|');
+  const r = await fetch('/api/tareas/consola', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, nombre})});
+  const v = await r.json(); if (v.error) return toast(v.error);
+  S.cons = await (await fetch('/api/terminales')).json(); verConsola(v.id);
+}, true);
 /* Encima de la consola elegida, lo que dice la barra de estado de su Claude Code (statusline-command.sh lo deja en
    PACTOCODE_BARRA): cuenta, nombre de la sesión, carpeta, rama, modelo, esfuerzo, contexto y uso de 5 h y semana.
    Se lee cada 5 s mientras las consolas están abiertas. */
@@ -3083,10 +3163,10 @@ function pintarCons() {
   const nom = sis ? (MOD[sis]?.sistema.nombre || sis) : 'Inicio';
   const puede = !sis || MOD[sis]?.sistema.fuente?.ruta;
   const etq = t => t.titulo;
-  const pestana = t => `<span style="--c:${colorSis(t.sis)}" class="cons-tab ${t.viva ? '' : 'muerta'}" role="tab" tabindex="0" aria-selected="${t.id === act}" data-cons="${t.id}" title="${esc(t.cwd)}${t.cuenta ? ' · cuenta ' + esc(t.cuenta) : ''}">${esc(etq(t))}${t.cuenta && (S.cuentaDe[sis]?.cuentas?.length > 1) ? `<span class="calc" style="margin-left:4px">· ${esc(t.cuenta)}</span>` : ''}${t.viva ? '' : ' (terminada)'}<button class="x" data-cons-cerrar="${t.id}" aria-label="Cerrar ${esc(t.titulo)}">×</button></span>`;
+  const pestana = t => `<span style="--c:${colorSis(t.sis)}" class="cons-tab ${t.viva ? '' : 'muerta'} ${avisoDe(t.id) ? 'pide' : ''}" role="tab" tabindex="0" aria-selected="${t.id === act}" data-cons="${t.id}" title="${esc(t.cwd)}${t.cuenta ? ' · cuenta ' + esc(t.cuenta) : ''}">${esc(etq(t))}${t.cuenta && (S.cuentaDe[sis]?.cuentas?.length > 1) ? `<span class="calc" style="margin-left:4px">· ${esc(t.cuenta)}</span>` : ''}${t.viva ? '' : ' (terminada)'}<button class="x" data-cons-cerrar="${t.id}" aria-label="Cerrar ${esc(t.titulo)}">×</button></span>`;
   // Con varias carpetas a la vista, las pestañas van en grupos con la etiqueta de su proyecto (que lleva a él).
   $('#cons-tabs').innerHTML = mias.map(pestana).join('')
-    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selCuenta(sis)}<button class="b prim" data-cons-nueva="claude">+ Claude Code</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
+    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selCuenta(sis)}<button class="b prim" data-cons-nueva="claude">+ Claude Code</button><button class="b" data-cons-nueva="tarea" title="Claude Code en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
   $('#cons-aviso').textContent = puede ? (S.cuentaDe[sis]?.aviso || '') : '';
   $('#cons-vacio').hidden = !!act;
   $('#cons-vacio').textContent = puede ? `Sin consolas en ${nom}. Abre Claude Code (ya conectado a PactoCode) o una shell, en su carpeta.` : `${nom} no dice dónde está su código: no se puede abrir una consola en su carpeta.`;
@@ -3107,7 +3187,7 @@ function pintarConsProys(sel) {
   const estado = t => t.orden !== 'claude' ? 'shell' : (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
   $('#cons-proys').innerHTML = orden.map(id => {
     const ts = (S.cons || []).filter(t => (t.sis || '') === id && t.viva), trab = ts.filter(t => estado(t) === 'trabajando').length, esp = ts.filter(t => estado(t) === 'esperando').length;
-    return `<button class="cp" style="--c:${colorSis(id)}" data-cons-grupo="${esc(id)}" aria-current="${id === sel}" title="Ir a ${id ? esc(nomSisC(id)) : 'Inicio'} y a sus consolas (${pl(ts.length, 'consola', 'consolas')})">
+    return `<button class="cp ${(S.avisos || []).some(x => (x.sis || '') === id) ? 'pide' : ''}" style="--c:${colorSis(id)}" data-cons-grupo="${esc(id)}" aria-current="${id === sel}" title="Ir a ${id ? esc(nomSisC(id)) : 'Inicio'} y a sus consolas (${pl(ts.length, 'consola', 'consolas')})">
       <span class="pt"></span><span class="nom">${esc(nomSisC(id))}</span><span class="cuantas">${ts.length}</span>
       <span class="bajo">${trab ? `<span class="trab"><span class="giro"></span>${trab} trabajando</span>` : ''}${esp ? `<span class="esp">● ${esp} esperando</span>` : ''}${!ts.length ? '<span>sin consolas</span>' : ''}${id === consPagina() ? '<span class="aqui">· aquí</span>' : ''}</span></button>`;
   }).join('');
@@ -3157,7 +3237,7 @@ async function abrirCons(que) {
 }
 $('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden; $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); leerBarras(); });
 $('#cons-tabs').addEventListener('click', async e => {
-  const n = e.target.closest('[data-cons-nueva]'); if (n) return abrirCons(n.dataset.consNueva);
+  const n = e.target.closest('[data-cons-nueva]'); if (n) return n.dataset.consNueva === 'tarea' ? pedirTarea(consSis()) : abrirCons(n.dataset.consNueva);
   const c = e.target.closest('[data-cons-cerrar]');
   if (c) { e.stopPropagation(); const id = Number(c.dataset.consCerrar); const t = S.cons.find(x => x.id === id);
     if (t?.viva && !confirmarCierre(t)) return;
@@ -3360,14 +3440,34 @@ Usa senalar para enseñar lo que vas haciendo.`;
     const v = await r.json(); S.pedidos[m.sistema.id] = v.id; avisarPedido(v.id, 'Estudiar ' + m.sistema.nombre); pintar();
   } catch { toast('No se pudo pedir: no hay servidor de PactoCode.'); }
 }
+/* Abrir proyecto: un explorador de carpetas dentro de la personal. Pulsar una la abre como proyecto; "dentro →" entra
+   en ella; ↑ sube. Escribir en "Carpeta" filtra la lista por el nombre. Salen todas, también las que no tienen ninguna
+   tecnología reconocida (al final, en cursiva), y los enlaces a carpetas. */
 async function abrirDialogo() {
-  const d = $('#dlg-abrir'); $('#msg-abrir').textContent = ''; d.showModal(); $('#ruta-abrir').focus();
+  const d = $('#dlg-abrir'); $('#msg-abrir').textContent = ''; $('#ruta-abrir').value = ''; d.showModal(); $('#ruta-abrir').focus();
+  cargarSug('');
+}
+async function cargarSug(dir) {
+  $('#sug-abrir').innerHTML = '<p class="calc">Buscando…</p>';
   try {
-    const v = await (await fetch('/api/sugerencias')).json();
-    $('#raiz-abrir').textContent = v.raiz;
-    $('#sug-abrir').innerHTML = v.proyectos.map(p => `<button type="button" class="b" data-ruta="${esc(p.ruta)}"><b>${esc(p.nombre)}</b><small>${esc(p.tecnologias.join(' · '))}${p.abierto ? ' · ya abierto' : ''}</small></button>`).join('') || '<p class="calc">No hay proyectos en esa carpeta.</p>';
+    const v = await (await fetch('/api/sugerencias' + (dir ? '?dir=' + encodeURIComponent(dir) : ''))).json();
+    if (v.error) { $('#sug-abrir').innerHTML = `<p class="calc">${esc(v.error)}</p>`; return; }
+    S.sug = v; $('#raiz-abrir').textContent = v.raiz.replace(/^\/home\/[^/]+/, '~');
+    $('#subir-abrir').hidden = !v.padre; pintarSug();
   } catch { $('#sug-abrir').innerHTML = '<p class="calc">No se pudo buscar.</p>'; }
 }
+function pintarSug() {
+  const v = S.sug; if (!v) return;
+  const q = ($('#ruta-abrir').value.split('/').pop() || '').trim().toLowerCase();
+  const l = v.proyectos.filter(p => !q || p.nombre.toLowerCase().includes(q));
+  $('#n-abrir').textContent = q ? `${l.length} de ${v.proyectos.length}` : pl(v.proyectos.length, 'carpeta', 'carpetas');
+  $('#sug-abrir').innerHTML = l.map(p => `<div class="sug-c"><button type="button" class="b ${p.tecnologias.length ? '' : 'sin-tec'}" data-ruta="${esc(p.ruta)}" title="Abrir ${esc(p.ruta)} como proyecto"><b>${esc(p.nombre)}${p.enlace ? ' ↪' : ''}</b>
+      <small>${esc(p.tecnologias.join(' · ') || 'sin tecnología reconocida')}${p.git ? ' · git' : ''}${p.abierto ? ' · ya abierto' : ''}</small></button>
+      <button type="button" class="dentro" data-dentro="${esc(p.ruta)}" title="Ver sus carpetas">dentro →</button></div>`).join('')
+    || `<p class="calc">${q ? 'Ninguna carpeta con ese nombre aquí.' : 'No hay carpetas aquí.'}</p>`;
+}
+$('#ruta-abrir').addEventListener('input', pintarSug);
+$('#subir-abrir').addEventListener('click', () => { if (S.sug?.padre) cargarSug(S.sug.padre); });
 async function abrirRuta(ruta) {
   if (!ruta.trim()) return;
   $('#msg-abrir').textContent = 'Abriendo…';
@@ -3398,7 +3498,8 @@ $('#btn-mapa').addEventListener('click', () => verMapa());
 $('#mapa-nivel').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) verMapa(+b.dataset.n); });
 $('#cerrar-mapa').addEventListener('click', () => $('#dlg-mapa').close());
 $('#copiar-mapa').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#mapa-texto').textContent); toast('Copiado.'); } catch { toast('No se pudo copiar.'); } });
-$('#sug-abrir').addEventListener('click', e => { const b = e.target.closest('[data-ruta]'); if (b) { $('#ruta-abrir').value = b.dataset.ruta; abrirRuta(b.dataset.ruta); } });
+$('#sug-abrir').addEventListener('click', e => { const dd = e.target.closest('[data-dentro]'); if (dd) { $('#ruta-abrir').value = ''; cargarSug(dd.dataset.dentro); return; }
+  const b = e.target.closest('[data-ruta]'); if (b) { $('#ruta-abrir').value = b.dataset.ruta; abrirRuta(b.dataset.ruta); } });
 $('#form-abrir').addEventListener('submit', e => { if (e.submitter?.value === 'abrir') { e.preventDefault(); abrirRuta($('#ruta-abrir').value); } });
 
 /* ---------- enlace (#sistema/lente/nivel) ---------- */
@@ -3453,8 +3554,12 @@ async function conectar() {
     fetch('/api/estado').then(r => r.json()).then(v => { S.peticiones = v.peticiones || []; S.puerta = v.puerta || 'ordenador'; S.aparatos = v.aparatos || []; S.puertaAparatos = v.puerta_aparatos || null;
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
       document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarFranja(); pintarActividad();
+      fetch('/api/avisos').then(r => r.json()).then(l => { S.avisos = l; pintarAvisos(); }).catch(() => {});
+      if (S.puerta !== 'aparato') fetch('/api/tareas').then(r => r.json()).then(l => { S.tareas = l; if (S.inicio) pintarInicio(); }).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
   es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
+  es.addEventListener('avisos', ev => { S.avisos = JSON.parse(ev.data); pintarAvisos(); });
+  es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('peticiones', ev => { S.peticiones = JSON.parse(ev.data); pintarFranja(); if (S.inicio) pintarInicio(); else if (['github', 'auditar'].includes(S.lente)) pintarPanel(); });
