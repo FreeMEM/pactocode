@@ -178,7 +178,7 @@ html{scroll-padding-top:var(--alto-top,72px)}
 .cons-acc{margin-left:auto;display:flex;gap:6px;align-self:center;padding-bottom:6px}
 .cons-acc .b{min-height:32px;font-size:13px;padding:0 12px}
 .cons-acc label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
-.cons-acc select{min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);font:inherit;font-size:13px;padding:0 6px;max-width:300px}
+.cons-acc select{min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);font:inherit;font-size:13px;padding:0 6px;max-width:420px}
 #cons-aviso{font-size:13px;margin:0 0 6px;color:var(--sens)}
 #cons-aviso:empty{display:none}
 .reglas-fila{display:grid;grid-template-columns:1fr auto 1.3fr auto;gap:6px;align-items:center;margin-bottom:6px}
@@ -375,6 +375,26 @@ dialog::backdrop{background:#0008}
 .chip{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:99px;background:var(--zona);border:1px solid var(--line)}
 .chip.lleva{font-family:"JetBrains Mono",monospace;font-size:12px}
 .est{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
+.est.sin-datos,.est.SIN{background:var(--zona);color:var(--mute);border:1px dashed var(--line)}
+/* Inicio: Claude en esta máquina (lo de /usage de cada cuenta y las sesiones abiertas). */
+.uso-cuentas{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.uso-c{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.uso-c .fila{gap:8px}
+.ini-ses{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px 12px;align-items:center;margin:0;padding:0;list-style:none}
+.ini-ses li{display:contents;cursor:pointer}
+.ini-ses li>*{padding:4px 0;border-bottom:1px solid var(--line)}
+.ini-ses li:hover>*{color:var(--on)}
+#ajustes-cuentas>.tarjeta{margin-top:8px}
+/* Encima de cada consola: lo que dice la barra de estado de su Claude Code. */
+#cons-barra{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:5px 8px;background:#0d1117;color:#c9d1d9;font:12px "JetBrains Mono",ui-monospace,monospace;border-bottom:1px solid #222}
+#cons-barra:empty{display:none}
+#cons-barra .s{padding:1px 7px;border-radius:4px;background:#1f2630;white-space:nowrap}
+#cons-barra .s.cu{background:#e6edf3;color:#0d1117;font-weight:700}
+#cons-barra .s.nom{background:#000;color:#fde047;font-weight:700}
+#cons-barra .s.ok{background:#14532d;color:#dcfce7}
+#cons-barra .s.medio{background:#854d0e;color:#fef9c3}
+#cons-barra .s.alto{background:#7f1d1d;color:#fee2e2}
+#cons-barra .viejo{color:#8b949e}
 .est.comprobada{background:var(--nuevo);color:light-dark(#fff,#0b0e17)}
 .est.parcial,.est.media{background:var(--cambia);color:#111}
 .est.rota,.est.alta{background:var(--sens);color:#fff}
@@ -521,6 +541,7 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
       <div class="tirador vc" id="tirador-cproys" role="separator" aria-orientation="vertical" aria-controls="cons-proys" aria-label="Ancho de la columna de proyectos (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el ancho; doble clic: como estaba" tabindex="0"></div>
       <div class="cons-der">
         <div class="cons-tabs" id="cons-tabs" role="tablist" aria-label="Consolas"></div>
+        <div id="cons-barra" aria-live="off"></div>
         <div id="cons-area"><div id="cons-vacio"></div></div>
       </div>
     </div>
@@ -1349,7 +1370,8 @@ function pintarPanel() {
 function pintarCabecera() {
   const m = M();
   const opcion = x => `<option value="${esc(x.sistema.id)}" ${x.sistema.id === S.sis && !S.inicio ? 'selected' : ''}>${esc(x.sistema.nombre)}${x.sistema.esqueleto ? ' (esqueleto)' : ''}</option>`;
-  const otros = Object.values(MOD).filter(x => x.sistema.id === 'agentes');
+  // Agentes no es un proyecto: se llega desde Inicio (Claude en esta máquina). Solo sale aquí mientras se mira.
+  const otros = Object.values(MOD).filter(x => x.sistema.id === 'agentes' && S.sis === 'agentes' && !S.inicio);
   if (S.inicio) $('#btn-inicio').setAttribute('aria-current', 'page'); else $('#btn-inicio').removeAttribute('aria-current');
   $('#sistemas').innerHTML = (S.inicio ? '<option value="" selected disabled hidden>Elige un proyecto…</option>' : '')
     + proyectos(Object.values(MOD).filter(x => x.sistema.id !== 'agentes')).sort((a, b) => (b.sis.length > 1) - (a.sis.length > 1) || a.nombre.localeCompare(b.nombre)).map(g => g.sis.length > 1 ? `<optgroup label="${esc(g.nombre)}">${g.sis.map(opcion).join('')}</optgroup>` : opcion(g.sis[0])).join('') + otros.map(opcion).join('');
@@ -1630,10 +1652,6 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'ver-agentes') { cambiarSistema('agentes'); S.lente = 'agentes'; pintar(); return; }
   else if (a === 'sesion-pregunta') { const p = MOD.agentes?.by[id]; pedir('agentes', `Pregunta a la sesión "${p?.nombre}" (con SendMessage; búscala con ListAgents) en qué está, qué le falta y si necesita algo de mí. Resúmemelo en dos líneas. No le des encargos nuevos.`); return; }
   else if (a === 'sesion-cerrar') { const p = MOD.agentes?.by[id]; pedir('agentes', `Mira si la sesión "${p?.nombre}" (${p?.agente?.carpeta}) se puede cerrar: que no tenga cambios sin guardar, commits sin subir ni trabajo a medias. Dime qué ves y no la cierres tú: la cierro yo con /exit si me parece bien.`); return; }
-  else if (a === 'regla-nueva') { S.reglasEd.push({github: '', correo: ''}); pintarPanel(); return; }
-  else if (a === 'regla-quitar') { S.reglasEd.splice(+id, 1); pintarPanel(); return; }
-  else if (a === 'reglas-guardar') { fetch('/api/cuentas/reglas', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reglas: S.reglasEd, correos: S.correosEd})}).then(r => r.json()).then(v => {
-      if (v.error) return toast(v.error); S.reglasEd = null; S.correosEd = null; S.cuentaDe = {}; toast(`Guardado: ${pl(v.length, 'regla', 'reglas')} y los correos de las cuentas.`); pintarPanel(); pintarCons(); }); return; }
   else if (a === 'sesion-consola') { const t = consDeSesion(b.dataset.id); if (t) verConsola(t.id); return; }
   else if (a === 'estado') { pedir('estado', `Mira el estado de ${M().sistema.nombre} sin cambiar nada (solo lectura: alertas que están saltando, contenedores parados, copias atrasadas). Ponlo en el modelo con cambiar_modelo: pieza.estado = {salud: ok|aviso|caida|parada, detalle, cuando, fuente: "claude"} y alerta.estado = disparada|ok con desde. No reinicies ni arregles nada sin mi aprobación.`); return; }
   else if (a === 'ver-alertas') { S.lente = 'alertas'; S.ultima.operar = 'alertas'; S.areaAl = id || null; S.alerta = null; pintar(); return; }
@@ -1746,6 +1764,40 @@ function proyectos(lista) {
   const prog = m => /\.pacto$/.test(m.sistema.fuente?.ruta || '') ? 1 : 0;
   return Object.entries(g).map(([c, ms]) => ({nombre: nombre[c], sis: ms.sort((a, b) => prog(a) - prog(b))}));
 }
+// Inicio → Claude en esta máquina: lo de /usage de cada cuenta de Anthropic (las carpetas con el mismo correo comparten
+// cuota) y las sesiones abiertas con lo que han gastado. El uso lo deja la barra de estado de Claude Code
+// (statusline-command.sh): si ninguna sesión de esa cuenta la ha pintado, no hay dato y se dice, sin ponerlo en verde.
+const hace = seg => seg < 90 ? 'hace un momento' : seg < 3600 ? `hace ${Math.round(seg / 60)} min` : seg < 86400 ? `hace ${Math.round(seg / 3600)} h` : `hace ${Math.round(seg / 86400)} d`;
+const enCuanto = s => { const d = s - Date.now() / 1000; if (d <= 0) return 'ya'; const h = d / 3600;
+  return h < 1 ? `en ${Math.max(1, Math.round(d / 60))} min` : h < 24 ? `en ${Math.round(h)} h` : `en ${Math.round(h / 24)} d`; };
+const horaDe = s => { const f = new Date(s * 1000), hoy = new Date();
+  return (f.toDateString() === hoy.toDateString() ? '' : f.toLocaleDateString('es-ES', {weekday: 'short', day: 'numeric'}) + ' ') + f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}); };
+function barraUso(titulo, w) {
+  if (!w) return `<div class="cuota"><div class="fila"><span>${esc(titulo)}</span><span class="calc">sin datos</span></div></div>`;
+  const col = w.uso >= 80 ? 'var(--sens)' : w.uso >= 50 ? 'var(--cambia)' : 'var(--nuevo)';
+  return `<div class="cuota"><div class="fila"><span>${esc(titulo)}</span><b>${Math.round(w.uso)} % usado</b></div>
+    <div class="cuota-barra"><div style="width:${Math.min(100, w.uso)}%;background:${col}"></div></div>
+    ${w.reinicio ? `<span class="calc">Se reinicia ${esc(enCuanto(w.reinicio))} (${esc(horaDe(w.reinicio))})</span>` : ''}</div>`;
+}
+function tarjetaClaude() {
+  if (!S.vivo) return '';
+  const us = S.uso || [];
+  const cuentas = us.map(c => `<div class="uso-c"><div class="fila"><b>${esc(c.correo)}</b>${estado(c.nivel === 'SIN' ? 'sin datos' : c.nivel)}</div>
+      ${c.carpetas.length > 1 ? `<span class="calc">Carpetas ${esc(c.carpetas.join(' y '))}: la misma cuenta, la misma cuota.</span>` : `<span class="calc">Carpeta ${esc(c.carpetas[0])}</span>`}
+      ${barraUso('Sesión actual (5 h)', c.cinco_h)}${barraUso('Semana', c.semana)}
+      <span class="calc">${c.leido ? `Leído ${esc(hace(Date.now() / 1000 - c.leido))}` : 'Ninguna sesión de esta cuenta ha pintado aún su barra de estado.'}</span></div>`).join('');
+  const ses = (MOD.agentes?.piezas || []).filter(p => p.agente && p.tipo !== 'subagente').sort((x, y) => (y.agente.tokens?.dia || 0) - (x.agente.tokens?.dia || 0));
+  const filas = ses.slice(0, 10).map(p => `<li data-ini-sesion="${esc(p.id)}" title="${consDeSesion(p.id) ? 'Abrir su consola' : 'Verla en el mapa de agentes'}"><span><b>${esc(p.nombre)}</b> <span class="calc">${esc(p.agente.carpeta || '')}</span></span>
+      <span>${estado(p.agente.estado === 'trabajando' ? 'trabajando' : p.agente.estado)}</span><span class="calc">${esc(p.agente.cuenta)}</span><span class="calc">${p.agente.tokens ? tk(p.agente.tokens.dia) + ' / 24 h' : ''}</span></li>`).join('');
+  return `<div class="tarjeta" style="margin-top:18px"><div class="fila"><h3>Claude en esta máquina</h3>${MOD.agentes ? '<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver el mapa de agentes</button>' : ''}</div>
+    ${us.length ? `<div class="uso-cuentas">${cuentas}</div>` : '<p class="calc" style="margin:0">Leyendo el uso de las cuentas…</p>'}
+    <p class="calc" style="margin:0">Lo mismo que /usage en Claude Code, de la última vez que una sesión de esa cuenta pintó su barra de estado.</p>
+    ${ses.length ? `<h4 style="margin:8px 0 2px">Sesiones abiertas <span class="calc">${ses.length}${ses.length > 10 ? ', las 10 que más gastan' : ''} · tokens nuevos en 24 h</span></h4><ul class="ini-ses">${filas}</ul>` : ''}</div>`;
+}
+function ajustesCuentas() {
+  if (!S.vivo) return '';
+  return `<details class="ini-mas" id="ajustes-cuentas"${S.ajCuentas ? ' open' : ''}><summary>Ajustes de las cuentas de Claude</summary>${tarjetaReglas()}</details>`;
+}
 // Inicio → Organizar proyectos: un campo por sistema. Vacío: según su carpeta; su propio nombre: suelto.
 function organizarProyectos(sis) {
   const nombres = [...new Set(proyectos(sis).filter(g => g.sis.length > 1 || g.sis[0].sistema.proyecto).map(g => g.nombre))].sort((a, b) => a.localeCompare(b));
@@ -1851,7 +1903,8 @@ function consolasInicio() {
 function pintarInicio() {
   setTimeout(leerGHTodos, 0);
   // Mientras se escribe el proyecto de un sistema, no se repinta (se perdería lo escrito); al salir del campo, sí.
-  if (document.activeElement?.closest?.('#org-proys')) { S.inicioPend = true; return; }
+  if (document.activeElement?.closest?.('#org-proys, #ajustes-cuentas')) { S.inicioPend = true; return; }
+  if (S.vivo && (!S.usoT || Date.now() - S.usoT > 30000)) { S.usoT = Date.now(); fetch('/api/uso').then(r => r.json()).then(v => { S.uso = v; if (S.inicio) pintarInicio(); }).catch(() => {}); }
   const sis = Object.values(MOD).filter(m => m.sistema.id !== 'agentes');
   const P = Object.fromEntries(sis.map(m => [m.sistema.id, pendientesDe(m)]));
   const peso = id => { const p = P[id]; return p.alta.length * 100 + p.dec.length * 30 + p.al.length * 50 + p.caidas.length * 50 + p.media.length * 5 + p.prs * 3; };
@@ -1914,6 +1967,7 @@ function pintarInicio() {
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
       ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div></div>`;
+  h += tarjetaClaude();
   h += tarjetaServidores(sis);
   h += tarjetaMovil();
   // Una fila por pareja de sistemas, sin repetir el camino de vuelta; dentro, cada enlace en una frase corta.
@@ -1942,20 +1996,27 @@ function pintarInicio() {
   if (solos.length) h += `<div class="ini-proy"><h4>${grupos.length > solos.length ? 'Otros proyectos' : 'Proyectos'} <span class="calc">un sistema cada uno</span></h4><div class="ini-sis">${solos.sort(orden).map(tarjetaSis).join('')}</div></div>`;
   // En el móvil los enlaces entre sistemas van plegados: es lo que menos se mira fuera de la mesa.
   if (hEnl && matchMedia('(max-width:600px)').matches) hEnl = `<details class="ini-enl-det ini-mas"><summary>Cómo se enlazan los sistemas</summary>${hEnl}</details>`;
-  $('#inicio').innerHTML = h + organizarProyectos(sis) + hEnl;
+  $('#inicio').innerHTML = h + organizarProyectos(sis) + ajustesCuentas() + hEnl;
 }
 $('#inicio').addEventListener('click', e => {
   if (e.target.closest('[data-visto-todo]')) { for (const id of Object.keys(MOD)) VISTO[id] = huella(MOD[id]); guardarVisto(); PREVIO = JSON.parse(JSON.stringify(VISTO)); pintar(); return; }
   const b = e.target.closest('[data-ir-sis]'); if (!b || !MOD[b.dataset.irSis]) return;
   S.inicio = false; cambiarSistema(b.dataset.irSis); S.lente = b.dataset.irLente || 'recorridos'; pintar(); });
-$('#inicio').addEventListener('toggle', e => { if (e.target.id === 'org-proys') S.orgAbierto = e.target.open; }, true);
+$('#inicio').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (b && accionReglas(b.dataset.act, b.dataset.id)) { e.stopPropagation(); return; }
+  const s2 = e.target.closest('[data-ini-sesion]'); if (!s2) return; e.stopPropagation();
+  const t = consDeSesion(s2.dataset.iniSesion);
+  if (t) { verConsola(t.id); return; }
+  S.inicio = false; cambiarSistema('agentes'); S.lente = 'agentes'; S.sel = s2.dataset.iniSesion; pintar();
+}, true);
+$('#inicio').addEventListener('toggle', e => { if (e.target.id === 'org-proys') S.orgAbierto = e.target.open; if (e.target.id === 'ajustes-cuentas') S.ajCuentas = e.target.open; }, true);
 $('#inicio').addEventListener('change', async e => { const id = e.target.dataset?.orgSis; if (!id) return;
   const v = e.target.value.trim();
   try { const r = await fetch('/api/proyecto', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: id, proyecto: v})});
     const x = await r.json(); if (x.error) return toast(x.error);
     MOD[id].sistema.proyecto = v || undefined; toast(v ? `${MOD[id].sistema.nombre} va ahora en ${v}.` : `${MOD[id].sistema.nombre} se agrupa por su carpeta.`);
     pintarCabecera(); } catch { toast('No se pudo guardar.'); } });
-$('#inicio').addEventListener('focusout', () => setTimeout(() => { if (S.inicioPend && S.inicio && !document.activeElement?.closest?.('#org-proys')) { S.inicioPend = false; pintarInicio(); } }, 0));
+$('#inicio').addEventListener('focusout', () => setTimeout(() => { if (S.inicioPend && S.inicio && !document.activeElement?.closest?.('#org-proys, #ajustes-cuentas')) { S.inicioPend = false; pintarInicio(); } }, 0));
 $('#inicio').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-ir-sis]')) { e.preventDefault(); e.target.click(); } });
 const MODOS = [
   {id: 'entender', t: 'Entender', lentes: ['recorridos', 'conversacion', 'pantallas'], d: 'Cómo funciona: recorridos paso a paso, contados como una conversación entre piezas, y las pantallas de la aplicación.'},
@@ -2539,7 +2600,7 @@ function panelAgentes(m) {
   if (m !== a) h += `<button class="b prim" data-act="ver-agentes">Ver el mapa de agentes</button>`;
   for (const h2 of a.hallazgos) h += `<div class="tarjeta" style="border-color:var(--cambia)"><p style="margin:0"><b>${esc(h2.frase)}</b></p>${h2.arreglo ? `<span class="ayuda">${esc(h2.arreglo)}</span>` : ''}</div>`;
   const q = a.cuota || {};
-  h += `<div class="tarjeta"><h3>Cuota</h3>${(q.cuentas || []).map(c => `<div class="cuenta"><div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}</div>
+  h += `<div class="tarjeta"><h3>Cuota</h3>${(q.cuentas || []).map(c => `<div class="cuenta"><div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.sin_datos ? 'sin datos' : c.nivel)}</div>
       ${barraCuota(c.semana, c.toca, 'Semana')}${graficaSemana(c)}${barraCuota(c.cinco_h, null, 'Ventana de 5 horas')}<span class="ayuda">${esc(c.motivo || '')}</span></div>`).join('')}
     <p class="calc" style="margin:0">La raya marca lo que tocaría llevar gastado para acabar la semana en el ${esc(q.mandos?.objetivo ?? 95)} %. Verde: se puede abrir trabajo nuevo. Ámbar: nada nuevo y bucles más espaciados. Rojo: solo lo que pidas en persona.</p>
     <p class="calc" style="margin:0">Mandos: objetivo ${esc(q.mandos?.objetivo ?? 95)} %, márgenes ${esc(q.mandos?.margenAmbar ?? 5)} y ${esc(q.mandos?.margenRojo ?? 15)} puntos, como mucho ${esc(q.mandos?.maxSesiones ?? 3)} sesiones de trabajo por área, piloto automático ${q.mandos?.piloto === false ? 'apagado' : 'encendido'}.</p>
@@ -2557,7 +2618,7 @@ function panelAgentes(m) {
       <p class="calc" style="margin:0">Tokens nuevos de cada sesión y sus subagentes, contados de su transcripción (sin la caché que se relee, que cuesta mucho menos). Sirve para comparar sesiones; el porcentaje de la cuota lo da la barra de arriba.</p>
       ${gasto[0] && total && gasto[0].agente.tokens.dia / total > 0.5 && gasto.length > 1 ? `<p style="margin:6px 0 0"><b>${esc(gasto[0].nombre)}</b> se lleva más de la mitad del gasto del día.</p><div class="botones"><button class="b" data-act="sesion-pregunta" data-id="${esc(gasto[0].id)}">Pedir a Claude que le pregunte en qué gasta</button></div>` : ''}</div>`;
   }
-  if (S.vivo) h += tarjetaAbrirSesion(a) + tarjetaReglas();
+  if (S.vivo) h += tarjetaAbrirSesion(a);
   const grupo = p => p.agente.papel === 'jefe' ? 'Jefes de área' : p.agente.papel === 'vigía' ? 'Vigías de canal' : p.agente.area ? 'Área ' + p.agente.area : 'Sin área';
   const grupos = {}; ses.forEach(p => (grupos[grupo(p)] ||= []).push(p));
   const orden = k => k.startsWith('Jefes') ? 0 : k.startsWith('Vigías') ? 1 : k === 'Sin área' ? 3 : 2;
@@ -2595,7 +2656,16 @@ function tarjetaReglas() {
     ${c.cuentas.map(x => `<div class="reglas-fila" style="grid-template-columns:auto 1fr auto"><b style="font-size:13px">${esc(x.cuenta)}</b><input data-correo="${esc(x.cuenta)}" value="${esc(cs[x.cuenta] || '')}" aria-label="Correo de la cuenta ${esc(x.cuenta)}" placeholder="correo de la cuenta"><span class="calc">${esc(NIVEL[x.nivel] || x.nivel)}${x.a_mano ? ' · indicado a mano' : ''}</span></div>`).join('')}
     <div class="botones"><button class="b prim" data-act="reglas-guardar">Guardar</button></div></div>`;
 }
-$('#panel').addEventListener('input', e => { const i = e.target.dataset.regla; if (i != null && S.reglasEd) S.reglasEd[+i][e.target.dataset.campo] = e.target.value;
+// Las reglas viven en Inicio → Ajustes de las cuentas de Claude.
+function accionReglas(a, id) {
+  if (a === 'regla-nueva') S.reglasEd.push({github: '', correo: ''});
+  else if (a === 'regla-quitar') S.reglasEd.splice(+id, 1);
+  else if (a === 'reglas-guardar') { fetch('/api/cuentas/reglas', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reglas: S.reglasEd, correos: S.correosEd})}).then(r => r.json()).then(v => {
+      if (v.error) return toast(v.error); S.reglasEd = null; S.correosEd = null; S.cuentaDe = {}; toast(`Guardado: ${pl(v.length, 'regla', 'reglas')} y los correos de las cuentas.`); pintarInicio(); pintarCons(); }); return true; }
+  else return false;
+  pintarInicio(); return true;
+}
+$('#inicio').addEventListener('input', e => { const i = e.target.dataset.regla; if (i != null && S.reglasEd) S.reglasEd[+i][e.target.dataset.campo] = e.target.value;
   if (e.target.dataset.correo && S.correosEd) S.correosEd[e.target.dataset.correo] = e.target.value; });
 function tarjetaAbrirSesion(a) {
   const ars = a.areas || []; if (!ars.length) return '';
@@ -2971,6 +3041,34 @@ function enchufar(t) {
   pegarAparte(term, el, t.id, enviar);
   return TERMS[t.id] = {term, fit, ws, el, tam};
 }
+/* Encima de la consola elegida, lo que dice la barra de estado de su Claude Code (statusline-command.sh lo deja en
+   PACTOCODE_BARRA): cuenta, nombre de la sesión, carpeta, rama, modelo, esfuerzo, contexto y uso de 5 h y semana.
+   Se lee cada 5 s mientras las consolas están abiertas. */
+let BARRAS = {};
+function pintarBarra() {
+  const el = $('#cons-barra'); if (!el) return;
+  const act = S.consAct[consSis()], t = (S.cons || []).find(x => x.id === act);
+  if (!t) { el.innerHTML = ''; return; }
+  const b = BARRAS[act];
+  if (!b) { el.innerHTML = t.orden === 'claude' ? '<span class="viejo">Los datos de esta sesión (cuenta, modelo, contexto, uso) salen cuando Claude Code pinta su barra de estado: en las consolas abiertas desde ahora.</span>' : ''; return; }
+  const n = v => v == null ? null : Math.round(v), cls = v => v >= 80 ? 'alto' : v >= 50 ? 'medio' : 'ok';
+  const rl = b.rl || {}, c5 = n(rl.five_hour?.used_percentage), c7 = n(rl.seven_day?.used_percentage), ctx = n(b.contexto);
+  const ancho = s2 => s2 ? enCuanto(s2).replace('en ', '') : '';
+  const edad = Date.now() / 1000 - (b.t || 0);
+  el.innerHTML = [
+    b.correo && `<span class="s cu" title="Cuenta de Claude Code de esta sesión">${esc(b.correo.split('@')[0])}</span>`,
+    b.nombre && `<span class="s nom" title="Nombre de la sesión">${esc(b.nombre)}</span>`,
+    b.cwd && `<span class="s">${esc(b.cwd.replace(/^\/home\/[^/]+/, '~'))}${b.rama ? ' · ' + esc(b.rama) : ''}</span>`,
+    b.modelo && `<span class="s">${esc(b.modelo)}${b.esfuerzo ? ' · eff:' + esc(b.esfuerzo) : ''}</span>`,
+    ctx != null && `<span class="s ${cls(ctx)}" title="Contexto usado">ctx ${ctx} %</span>`,
+    (c5 != null || c7 != null) && `<span class="s ${cls(Math.max(c5 ?? 0, c7 ?? 0))}" title="Lo mismo que /usage: sesión de 5 h y semana">${c5 != null ? `5 h ${c5} %${rl.five_hour?.resets_at ? ' (' + ancho(rl.five_hour.resets_at) + ')' : ''}` : ''}${c5 != null && c7 != null ? ' · ' : ''}${c7 != null ? `semana ${c7} %${rl.seven_day?.resets_at ? ' (' + ancho(rl.seven_day.resets_at) + ')' : ''}` : ''}</span>`,
+    edad > 600 && `<span class="viejo">dato ${esc(hace(edad))}</span>`].filter(Boolean).join('');
+}
+async function leerBarras() {
+  if ($('#cons').hidden || S.puerta === 'aparato' || !S.vivo) return;
+  try { BARRAS = await (await fetch('/api/barras')).json(); pintarBarra(); } catch {}
+}
+setInterval(leerBarras, 5000);
 function soltar(id) { const x = TERMS[id]; if (!x) return; delete TERMS[id]; try { x.ws.close(); } catch {} x.term.dispose(); x.el.remove(); }
 function pintarCons() {
   const ver = S.vivo && S.puerta !== 'aparato';
@@ -2992,11 +3090,12 @@ function pintarCons() {
   $('#cons-aviso').textContent = puede ? (S.cuentaDe[sis]?.aviso || '') : '';
   $('#cons-vacio').hidden = !!act;
   $('#cons-vacio').textContent = puede ? `Sin consolas en ${nom}. Abre Claude Code (ya conectado a PactoCode) o una shell, en su carpeta.` : `${nom} no dice dónde está su código: no se puede abrir una consola en su carpeta.`;
-  if (!act) { Object.values(TERMS).forEach(x => x.el.hidden = true); return; }
+  if (!act) { Object.values(TERMS).forEach(x => x.el.hidden = true); pintarBarra(); return; }
   cargarXterm().then(() => {
     mias.forEach(t => enchufar(t));
     Object.entries(TERMS).forEach(([id, x]) => { x.el.hidden = Number(id) !== act; });
     const x = TERMS[act]; if (x) { requestAnimationFrame(() => { x.tam(); x.term.focus(); }); }
+    pintarBarra();
   }).catch(err => toast(err.message));
 }
 /* La columna de proyectos: los que tienen consolas, más el de la página (para abrir la primera) y el que se ve. Cada
@@ -3025,15 +3124,19 @@ S.cuentaDe = {};
 function cargarCuenta(sis, forzar) {
   if (!forzar && S.cuentaDe[sis]) return;
   S.cuentaDe[sis] = S.cuentaDe[sis] || {cargando: true};
-  fetch('/api/cuenta?sis=' + encodeURIComponent(sis)).then(r => r.json()).then(v => { S.cuentaDe[sis] = v; pintarCons(); if (S.sis === 'agentes' && S.lente === 'agentes') pintarPanel(); }).catch(() => {});
+  fetch('/api/cuenta?sis=' + encodeURIComponent(sis)).then(r => r.json()).then(v => { S.cuentaDe[sis] = v; pintarCons(); if (S.sis === 'agentes' && S.lente === 'agentes') pintarPanel(); if (S.inicio && sis === 'agentes') pintarInicio(); }).catch(() => {});
 }
-const NIVEL = {VERDE: 'cuota en verde', AMBAR: 'cuota en ámbar', ROJO: 'cuota en rojo'};
+const NIVEL = {VERDE: 'cuota en verde', AMBAR: 'cuota en ámbar', ROJO: 'cuota en rojo', SIN: 'sin datos de cuota'};
 function selCuenta(sis) {
   const c = S.cuentaDe[sis]; if (!c?.cuentas) { cargarCuenta(sis); return ''; }
   const auto = c.porque !== 'elegida por ti';
   const op = x => `${x.cuenta}${x.correo ? ' · ' + x.correo : ''} · ${NIVEL[x.nivel] || x.nivel}`;
-  return `<label>Cuenta <select data-cons-cuenta title="Con qué cuenta de Claude Code se abren las consolas nuevas de este proyecto">
-    <option value=""${auto ? ' selected' : ''}>Automática: ${esc(auto ? c.cuenta + ' (' + c.porque + ')' : '')}</option>
+  // La automática dice siempre qué cuenta pondría y por qué, también si ahora hay una elegida a mano. Cerrado, el
+  // selector enseña solo la cuenta; el porqué, en la lista y al pasar por encima.
+  const a = c.auto || (auto ? {cuenta: c.cuenta, porque: c.porque} : null);
+  const tit = `Cuenta de Claude Code (Anthropic) con que se abren las consolas nuevas de este proyecto: ${c.cuenta} (${c.porque}). No cambia la de git ni la de GitHub. Cada consola abierta lleva su cuenta en la pestaña.`;
+  return `<label>Cuenta de Claude <select data-cons-cuenta title="${esc(tit)}">
+    <option value=""${auto ? ' selected' : ''}>${a ? `Automática → ${esc(a.cuenta)} (${esc(a.porque)})` : 'Automática'}</option>
     ${c.cuentas.map(x => `<option value="${esc(x.cuenta)}"${!auto && x.cuenta === c.cuenta ? ' selected' : ''}>${esc(op(x))}</option>`).join('')}</select></label>`;
 }
 $('#cons-tabs').addEventListener('change', async e => {
@@ -3052,7 +3155,7 @@ async function abrirCons(que) {
     S.cons = await (await fetch('/api/terminales')).json(); pintarCons();
   } catch (e) { toast('No se pudo abrir la consola: ' + e.message); }
 }
-$('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden; $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); });
+$('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden; $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); leerBarras(); });
 $('#cons-tabs').addEventListener('click', async e => {
   const n = e.target.closest('[data-cons-nueva]'); if (n) return abrirCons(n.dataset.consNueva);
   const c = e.target.closest('[data-cons-cerrar]');
