@@ -52,7 +52,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 65
+     "linea": 66
     }
    ],
    "origen": "diseno"
@@ -62,7 +62,7 @@
    "nombre": "Agente nativo",
    "tipo": "agente",
    "capa": "quien",
-   "que": "Grupo de procesos con identidad propia, persona responsable, llaves delegadas y presupuesto. Nunca hereda los permisos de quien lo lanza.",
+   "que": "Grupo de procesos con identidad propia, persona responsable, llaves delegadas y presupuesto. Nunca hereda los permisos de quien lo lanza. Solo instala con Llave<Instalar>, y lo instalado nunca tiene más llaves que él.",
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
@@ -94,7 +94,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 199
+     "linea": 200
     }
    ],
    "origen": "diseno"
@@ -108,7 +108,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 73
+     "linea": 74
     }
    ],
    "origen": "diseno",
@@ -127,7 +127,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 67
+     "linea": 68
     }
    ],
    "origen": "diseno",
@@ -146,7 +146,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 70
+     "linea": 71
     }
    ],
    "origen": "diseno",
@@ -165,7 +165,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 98
+     "linea": 99
     }
    ],
    "origen": "diseno"
@@ -198,7 +198,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 68
+     "linea": 69
     }
    ],
    "origen": "diseno",
@@ -241,7 +241,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 174
+     "linea": 175
     }
    ],
    "origen": "diseno",
@@ -260,7 +260,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 186
+     "linea": 187
     }
    ],
    "origen": "diseno",
@@ -298,7 +298,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 188
+     "linea": 189
     }
    ],
    "origen": "diseno",
@@ -389,7 +389,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 266
+     "linea": 267
     }
    ],
    "origen": "diseno",
@@ -408,7 +408,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 269
+     "linea": 270
     }
    ],
    "origen": "diseno",
@@ -451,7 +451,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 203
+     "linea": 204
     }
    ],
    "origen": "diseno",
@@ -470,7 +470,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 197
+     "linea": 198
     }
    ],
    "origen": "diseno"
@@ -484,7 +484,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 189
+     "linea": 190
     }
    ],
    "origen": "diseno"
@@ -538,7 +538,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 60
+     "linea": 61
     }
    ],
    "origen": "diseno"
@@ -551,7 +551,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 68
+     "linea": 69
     }
    ],
    "origen": "diseno"
@@ -564,7 +564,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 176
+     "linea": 177
     }
    ],
    "origen": "diseno"
@@ -577,7 +577,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 187
+     "linea": 188
     }
    ],
    "origen": "diseno"
@@ -590,7 +590,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 188
+     "linea": 189
     }
    ],
    "origen": "diseno"
@@ -603,7 +603,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 67
+     "linea": 68
     }
    ],
    "origen": "diseno"
@@ -629,7 +629,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 67
+     "linea": 68
     }
    ],
    "origen": "diseno"
@@ -642,7 +642,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 67
+     "linea": 68
     }
    ],
    "origen": "diseno"
@@ -668,7 +668,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 70
+     "linea": 71
     }
    ],
    "origen": "diseno"
@@ -681,7 +681,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 61
+     "linea": 62
     }
    ],
    "origen": "diseno"
@@ -694,7 +694,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 73
+     "linea": 74
     }
    ],
    "origen": "diseno"
@@ -720,7 +720,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 203
+     "linea": 204
     }
    ],
    "origen": "diseno"
@@ -733,7 +733,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 203
+     "linea": 204
     }
    ],
    "origen": "diseno"
@@ -759,7 +759,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 202
+     "linea": 203
     }
    ],
    "origen": "diseno"
@@ -785,7 +785,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 266
+     "linea": 267
     }
    ],
    "origen": "diseno"
@@ -798,7 +798,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 266
+     "linea": 267
     }
    ],
    "origen": "diseno"
@@ -811,7 +811,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 221
+     "linea": 222
     }
    ],
    "origen": "diseno"
@@ -855,7 +855,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 68
+     "linea": 69
     }
    ],
    "origen": "diseno"
@@ -876,7 +876,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 179
+     "linea": 180
     }
    ],
    "origen": "diseno"
@@ -896,7 +896,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 180
+     "linea": 181
     }
    ],
    "origen": "diseno",
@@ -932,7 +932,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 264
+     "linea": 265
     }
    ],
    "origen": "diseno"
@@ -948,7 +948,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 68
+     "linea": 69
     }
    ],
    "origen": "diseno"
@@ -964,7 +964,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 69
+     "linea": 70
     }
    ],
    "origen": "diseno"
@@ -981,7 +981,7 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 189
+     "linea": 190
     }
    ],
    "origen": "diseno"
@@ -998,10 +998,36 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 71
+     "linea": 72
     }
    ],
    "origen": "diseno"
+  },
+  {
+   "id": "instalar-sin-mas-llaves",
+   "frase": "Lo que instala un agente nunca tiene más llaves que el agente",
+   "estado": "sin prueba",
+   "detalle": "Solo con Llave<Instalar> en el encargo; la misma regla que la de los subagentes.",
+   "cumple": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 60
+    }
+   ],
+   "pruebas": []
+  },
+  {
+   "id": "instalar-deshacer",
+   "frase": "Toda instalación de un agente se puede deshacer",
+   "estado": "sin prueba",
+   "detalle": "En el almacén versionado, o con la instantánea de la caja; lo nativo o para todo el sistema pasa por guardian.",
+   "cumple": [
+    {
+     "ruta": "docs/aliadaos-arquitectura.md",
+     "linea": 60
+    }
+   ],
+   "pruebas": []
   }
  ],
  "roles": [],
@@ -1044,7 +1070,7 @@
      "lleva": "transacción 'ordenar fotos'",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 176
+      "linea": 177
      }
     },
     {
@@ -1056,7 +1082,7 @@
      "lleva": "",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 60
+      "linea": 61
      }
     },
     {
@@ -1068,7 +1094,7 @@
      "lleva": "quién, llave, efecto, cuándo",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 68
+      "linea": 69
      }
     },
     {
@@ -1080,7 +1106,7 @@
      "lleva": "",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 69
+      "linea": 70
      }
     }
    ]
@@ -1099,7 +1125,7 @@
      "lleva": "correo",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 67
+      "linea": 68
      }
     },
     {
@@ -1111,7 +1137,7 @@
      "lleva": "",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 67
+      "linea": 68
      }
     },
     {
@@ -1123,7 +1149,7 @@
      "lleva": "",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 67
+      "linea": 68
      }
     },
     {
@@ -1166,7 +1192,7 @@
      "lleva": "",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 202
+      "linea": 203
      }
     },
     {
@@ -1178,7 +1204,7 @@
      "lleva": "buscar objetos",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 203
+      "linea": 204
      }
     },
     {
@@ -1190,7 +1216,7 @@
      "lleva": "",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 203
+      "linea": 204
      }
     },
     {
@@ -1202,7 +1228,7 @@
      "lleva": "",
      "codigo": {
       "ruta": "docs/aliadaos-arquitectura.md",
-      "linea": 204
+      "linea": 205
      }
     }
    ]
@@ -1244,7 +1270,7 @@
      "codigo": [
       {
        "ruta": "docs/aliadaos-arquitectura.md",
-       "linea": 69
+       "linea": 70
       }
      ]
     }
@@ -1256,7 +1282,7 @@
      "codigo": [
       {
        "ruta": "docs/aliadaos-arquitectura.md",
-       "linea": 80
+       "linea": 81
       }
      ]
     }
@@ -1290,12 +1316,13 @@
    "codigo": [
     {
      "ruta": "docs/aliadaos-arquitectura.md",
-     "linea": 362
+     "linea": 60
     }
    ],
    "verificado": true,
-   "estado": "abierto",
-   "origen": "lectura"
+   "estado": "arreglado",
+   "origen": "lectura",
+   "nota": "Decidido el 2026-12-17 (cambio agentes-instalan): instalar solo con Llave<Instalar> en el encargo; proveedores WASM para el agente o su lienzo, con parte de sus llaves, en el registro y deshacibles; en una caja tras una instantánea; código nativo, para todo el sistema o compartir, con confirmación en guardian."
   },
   {
    "tipo": "otro",
