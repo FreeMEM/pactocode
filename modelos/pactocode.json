@@ -1287,6 +1287,17 @@
    "fuente": "prueba",
    "cuando": "23:23:34 UTC",
    "origen": "traza"
+  },
+  {
+   "pieza": "agentes",
+   "p50_ms": 40.2,
+   "p95_ms": 41.7,
+   "max_ms": 41.9,
+   "muestras": 60,
+   "fuente": "prueba",
+   "cuando": "2026-12-17 18:47 UTC",
+   "como": "agentes::modelo() 60 veces seguidas con las 5 sesiones reales de esta máquina (7 piezas), compilación debug, la que corre pactocode.service; se rehace cada 5 s, así que ocupa un hilo un 0,8 % del tiempo. En release (la de los paquetes): p50 13,9 ms, p95 14,8 ms, máx 15,2 ms, 60 muestras. Prueba cronometra_modelo en escritorio/src/agentes.rs (ignorada): cargo test -p pactocode [--release] -- --ignored cronometra_modelo --nocapture",
+   "origen": "traza"
   }
  ],
  "pantallas": [
