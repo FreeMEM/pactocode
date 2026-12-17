@@ -62,7 +62,7 @@ body.arrastrando-y,body.arrastrando-y *{cursor:row-resize!important;user-select:
 .b.pedido,.b.pedido:disabled{opacity:1;cursor:default;color:var(--ink);background:color-mix(in srgb,var(--on) 16%,var(--card));border:1px dashed var(--on)}
 /* Inicio, fuera del selector de proyectos. */
 #btn-inicio{text-decoration:none}
-#btn-inicio[aria-current=page]{background:color-mix(in srgb,var(--on) 18%,var(--card));border-color:var(--on);color:var(--ink);font-weight:600}
+#btn-inicio[aria-current=page],#btn-agentes[aria-current=page]{background:color-mix(in srgb,var(--on) 18%,var(--card));border-color:var(--on);color:var(--ink);font-weight:600}
 /* Cada proyecto, con su color: en las pestañas de las consolas y en las peticiones. Lleva a su mapa. */
 .sis-chip{display:inline-flex;align-items:center;gap:6px;padding:1px 9px 1px 7px;border-radius:999px;font-size:12.5px;font-weight:600;line-height:20px;
   color:var(--ink);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);text-decoration:none;white-space:nowrap}
@@ -237,9 +237,12 @@ body.en-inicio .cuerpo,body.en-inicio #lentes,body.en-inicio #niveles{display:no
 .ini-sis{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 .ini-proy h4{margin:14px 0 6px;font-size:15px}
 #org-proys{margin-top:18px}
-.org-proys{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:6px 18px}
-.org-proys label{display:grid;grid-template-columns:minmax(0,1fr) 180px;align-items:center;gap:8px;font-size:14px}
-.org-proys input{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);padding:0 10px;font:inherit;font-size:13.5px}
+.org-grupos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px;align-items:start}
+.org-g{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--zona)}
+.org-g h4{margin:0 0 6px;font-size:15px}
+.org-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.org-f .calc{font-size:12px}
+.org-f select,.org-f input{min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;padding:0 8px;width:190px}
 .ini-s{display:flex;flex-direction:column;gap:4px}
 .marca h1 a{color:inherit;text-decoration:none}
 /* En el móvil, cada cosa que te espera: la etiqueta y el texto arriba, el botón debajo y a todo lo ancho (se toca con el pulgar). */
@@ -455,6 +458,11 @@ dialog::backdrop{background:#0008}
 .est.issue,.est.borrador,.est.sin-pruebas{background:var(--mute);color:var(--card)}
 .sel-area{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);font:inherit;padding:0 10px;width:100%}
 .lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dis-lista li{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}
+.dis-lista li.sel{border-color:var(--on)}
+.dis-lista .botones{gap:6px}.dis-lista .b{min-height:34px;font-size:13.5px}
+.dis-mano>summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dis-mano[open]>summary{margin-bottom:8px}
 .lista li{padding:8px 10px;border-radius:10px;background:var(--zona)}
 .lista li.sens{border-left:4px solid var(--sens)}
 .pasos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;counter-reset:p}
@@ -535,7 +543,7 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -584,6 +592,8 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
 </form></dialog>
 <dialog id="dlg-mapa" aria-labelledby="dlg-mt"><div class="dlg">
   <div class="fila"><h2 id="dlg-mt">Mapa para la IA</h2><button class="cerrar" id="cerrar-mapa" aria-label="Cerrar">×</button></div>
+  <p style="margin:0">Esto es lo que lee Claude para entender este sistema sin abrir el código. No hace falta que hagas nada: se escribe de nuevo cada vez que lo abres, a partir de lo que Claude ha estudiado.</p>
+  <div id="mapa-avisos" class="pila" style="display:grid;gap:6px" hidden></div>
   <p class="ayuda" style="margin:0" id="mapa-ahorro"></p>
   <div class="fila" style="gap:8px"><div class="seg" id="mapa-nivel"><button data-n="1" aria-pressed="true">Resumen</button><button data-n="2" aria-pressed="false">Medio</button><button data-n="3" aria-pressed="false">Todo</button></div><button class="b prim" id="copiar-mapa">Copiar</button></div>
   <pre id="mapa-texto" style="max-height:52vh;overflow:auto;background:var(--zona);border-radius:10px;padding:12px;font:12.5px/1.45 'JetBrains Mono',monospace;white-space:pre-wrap;margin:0"></pre>
@@ -1413,7 +1423,7 @@ function pintarPanel() {
   const f = {recorridos: panelRecorridos, conversacion: panelConversacion, datos: panelDatos, radio: panelRadio, preguntas: panelPreguntas, cambios: panelCambios,
     auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub}[S.lente];
   let foco = '';
-  if (S.foco?.texto) foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>Claude</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div><p style="margin:0">${esc(S.foco.texto)}</p></div>`;
+  if (S.foco?.texto) foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>Claude te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div><p style="margin:0">${esc(S.foco.texto)}</p></div>`;
   const modo = modoDe(S.lente), sub = modo.lentes.length > 1
     ? `<div class="sublentes seg" role="group" aria-label="${esc(modo.t)}">${modo.lentes.map(l => `<button data-lente="${l}" aria-pressed="${l === S.lente}">${esc(NLENTE[l])}</button>`).join('')}</div>` : '';
   // Al redibujar (llega un modelo nuevo cada poco) no se pierde lo que la persona está escribiendo ni dónde está.
@@ -1434,11 +1444,14 @@ function pintarPanel() {
 function pintarCabecera() {
   const m = M();
   const opcion = x => `<option value="${esc(x.sistema.id)}" ${x.sistema.id === S.sis && !S.inicio ? 'selected' : ''}>${esc(x.sistema.nombre)}${x.sistema.esqueleto ? ' (esqueleto)' : ''}</option>`;
-  // Agentes no es un proyecto: se llega desde Inicio (Claude en esta máquina). Solo sale aquí mientras se mira.
-  const otros = Object.values(MOD).filter(x => x.sistema.id === 'agentes' && S.sis === 'agentes' && !S.inicio);
+  // Agentes no es un proyecto: tiene su botón junto a Inicio y no sale en el selector. Mientras se mira, el selector
+  // queda sin elegir, como en Inicio.
+  const enAgentes = S.sis === 'agentes' && !S.inicio;
   if (S.inicio) $('#btn-inicio').setAttribute('aria-current', 'page'); else $('#btn-inicio').removeAttribute('aria-current');
-  $('#sistemas').innerHTML = (S.inicio ? '<option value="" selected disabled hidden>Elige un proyecto…</option>' : '')
-    + proyectos(Object.values(MOD).filter(x => x.sistema.id !== 'agentes')).sort((a, b) => (b.sis.length > 1) - (a.sis.length > 1) || a.nombre.localeCompare(b.nombre)).map(g => g.sis.length > 1 ? `<optgroup label="${esc(g.nombre)}">${g.sis.map(opcion).join('')}</optgroup>` : opcion(g.sis[0])).join('') + otros.map(opcion).join('');
+  $('#btn-agentes').hidden = !MOD.agentes;
+  if (enAgentes) $('#btn-agentes').setAttribute('aria-current', 'page'); else $('#btn-agentes').removeAttribute('aria-current');
+  $('#sistemas').innerHTML = (S.inicio || enAgentes ? '<option value="" selected disabled hidden>Elige un proyecto…</option>' : '')
+    + proyectos(Object.values(MOD).filter(x => x.sistema.id !== 'agentes')).sort((a, b) => (b.sis.length > 1) - (a.sis.length > 1) || a.nombre.localeCompare(b.nombre)).map(g => g.sis.length > 1 ? `<optgroup label="${esc(g.nombre)}">${g.sis.map(opcion).join('')}</optgroup>` : opcion(g.sis[0])).join('');
   $('#btn-abrir').hidden = $('#btn-mapa').hidden = !S.vivo;
   document.querySelectorAll('#niveles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.nivel === S.nivel));
   const actual = modoDe(S.lente).id;
@@ -1492,7 +1505,11 @@ function reproducir() {
   irPaso(S.paso + 1);
 }
 
-$('#sistemas').addEventListener('change', e => { if (!e.target.value) { S.inicio = true; pintar(); } else cambiarSistema(e.target.value); });
+$('#btn-agentes').addEventListener('click', () => { S.inicio = false; cambiarSistema('agentes'); S.lente = 'agentes'; pintar(); });
+$('#sistemas').addEventListener('change', e => { if (!e.target.value) { S.inicio = true; pintar(); return; }
+  // La pestaña Agentes es del sistema de agentes: al ir a un proyecto desde allí, se abre su mapa.
+  if (S.lente === 'agentes') S.lente = 'recorridos';
+  cambiarSistema(e.target.value); });
 function cambiarSistema(id) { if (!MOD[id]) return; parar(); S.inicio = false; S.sis = id; S.sel = S.rec = S.dato = null; S.paso = -1; S.radio = {p: null, modo: 'ataque', rol: null}; S.preg = {id: null, arg: ''}; S.cambio = {id: null, vista: 'despues'}; S.zoom = null; S.hall = null; S.tipoHall = null; S.pant = null; S.zona = null; S.alerta = S.tarea = S.areaAl = S.gh = S.fase = null; S.unir = null; S.nuevaPieza = false; S.soloDisp = false; if (!S.rec) S.rec = M().recorridos[0]?.id || null; pintar(); }
 $('#niveles').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.nivel = b.dataset.nivel; S.paso = -1; pintar(); });
 $('#lentes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; parar(); const md = MODOS.find(x => x.id === b.dataset.modo);
@@ -1717,6 +1734,9 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'ir-enlace') { const [sis, pieza] = id.split('|'); irEnlace(sis, pieza || null); return; }
   else if (a === 'dis-nueva') { S.nuevaPieza = !S.nuevaPieza; S.unir = null; pintar(); if (S.nuevaPieza) $('#form-pieza input')?.focus(); return; }
   else if (a === 'dis-unir') { S.unir = S.unir ? null : {de: null, a: null}; S.nuevaPieza = false; pintar(); return; }
+  else if (a === 'dis-ver') { S.unir = null; irAPieza(id); return; }
+  else if (a === 'dis-quitar-con') { const c = M().conexiones[+id]; if (!c || c.origen !== 'diseno') return;
+    disenar({tipo: 'conexion', op: 'quitar', valor: {de: c.de, a: c.a, efecto: c.efecto}}).then(ok => { if (ok) { toast('Conexión quitada.'); pintar(); } }); return; }
   else if (a === 'dis-quitar') { disenar({tipo: 'pieza', op: 'quitar', valor: {id}}).then(ok => { if (ok) { S.sel = null; toast('Borrador quitado.'); pintar(); } }); return; }
   else if (a === 'construir-pieza') { const p = M().by[id]; pedir('construir', `Construye "${p.nombre}" de ${M().sistema.nombre} (${p.que}). Primero propón el cambio en Revisar (qué ficheros, qué firmas, qué efectos y llaves); cuando lo apruebe, escríbelo y quita origen diseno de lo que ya exista.`); return; }
   else if (a === 'discutir-pieza') { const p = M().by[id]; pedir('disenar', `Dame dos o tres alternativas para "${p.nombre}" de ${M().sistema.nombre} (${p.que}), con sus ventajas, riesgos y qué cambia en el mapa. Dibuja la que recomiendes como cambio en Revisar.`); return; }
@@ -1873,14 +1893,34 @@ function ajustesCuentas() {
   if (!S.vivo) return '';
   return `<details class="ini-mas" id="ajustes-cuentas"${S.ajCuentas ? ' open' : ''}><summary>Ajustes de las cuentas de Claude</summary>${tarjetaReglas()}</details>`;
 }
-// Inicio → Organizar proyectos: un campo por sistema. Vacío: según su carpeta; su propio nombre: suelto.
+// Inicio → Organizar proyectos: cada proyecto con sus sistemas dentro y, junto a cada uno, por qué está ahí (su carpeta
+// de ~/Projects, elegido a mano o su enlace con otro sistema) y un desplegable para moverlo. "Solo" guarda su propio
+// nombre como proyecto; "según su carpeta" lo deja vacío. Se guarda en `sistema.proyecto` (/api/proyecto).
 function organizarProyectos(sis) {
-  const nombres = [...new Set(proyectos(sis).filter(g => g.sis.length > 1 || g.sis[0].sistema.proyecto).map(g => g.nombre))].sort((a, b) => a.localeCompare(b));
+  const gs = proyectos(sis).sort((a, b) => b.sis.length - a.sis.length || a.nombre.localeCompare(b.nombre));
+  const multi = gs.filter(g => g.sis.length > 1), solos = gs.filter(g => g.sis.length === 1);
+  const motivo = (m, g) => {
+    const c = carpetaProyecto(m), pr = m.sistema.proyecto;
+    if (pr) return pr.toLowerCase() === m.sistema.nombre.toLowerCase() && g.sis.length === 1 ? 'solo, elegido a mano' : 'elegido a mano';
+    if (c) return `por su carpeta ~/Projects/${c}`;
+    const a = m.piezas.map(p => p.enlace?.sistema).map(id => sis.find(x => x.sistema.id === id)).find(x => x && claveProy(x));
+    return a ? `por su enlace con ${a.sistema.nombre}` : 'sin carpeta en ~/Projects';
+  };
+  const fila = (m, g) => { const c = carpetaProyecto(m), pr = m.sistema.proyecto, id = esc(m.sistema.id);
+    const otros = multi.filter(x => x !== g).map(x => x.nombre);
+    const ops = [`<option value="" selected disabled>Mover a…</option>`,
+      otros.length ? `<optgroup label="A un proyecto">${otros.map(n => `<option value="p:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '',
+      solos.some(x => x !== g) ? `<optgroup label="Juntar con un sistema solo">${solos.filter(x => x !== g).map(x => `<option value="p:${esc(x.nombre)}">${esc(x.sis[0].sistema.nombre)}</option>`).join('')}</optgroup>` : '',
+      `<option value="nuevo">Proyecto nuevo…</option>`,
+      g.sis.length > 1 ? `<option value="solo">Solo, sin grupo</option>` : '',
+      pr ? `<option value="auto">${c ? `Según su carpeta (${esc(c)})` : 'Quitar lo elegido a mano'}</option>` : ''].join('');
+    return `<div class="org-f"><span><b>${esc(m.sistema.nombre)}</b><br><span class="calc">${esc(motivo(m, g))}</span></span>
+      <span data-org-caja="${id}"><select data-org-sis="${id}" aria-label="Mover ${esc(m.sistema.nombre)} a otro proyecto">${ops}</select></span></div>`; };
+  const tarjeta = g => `<div class="org-g"><h4>${esc(g.nombre)} <span class="calc">${pl(g.sis.length, 'sistema', 'sistemas')}</span></h4>${g.sis.map(m => fila(m, g)).join('')}</div>`;
+  const tSolos = solos.length ? `<div class="org-g"><h4>Solos <span class="calc">un sistema por proyecto</span></h4>${solos.map(g => fila(g.sis[0], g)).join('')}</div>` : '';
   return `<details class="ini-mas" id="org-proys"${S.orgAbierto ? ' open' : ''}><summary>Organizar proyectos</summary>
-    <p class="ayuda" style="margin:0 0 8px">Escribe o elige el proyecto de cada sistema. Vacío: según su carpeta de <code>~/Projects</code>. Para dejarlo suelto, pon su propio nombre. Se guarda en su modelo.</p>
-    <datalist id="dl-proys">${nombres.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-    <div class="org-proys">${sis.slice().sort((a, b) => a.sistema.nombre.localeCompare(b.sistema.nombre)).map(m => `<label><span>${esc(m.sistema.nombre)}</span>
-      <input list="dl-proys" data-org-sis="${esc(m.sistema.id)}" value="${esc(m.sistema.proyecto || '')}" placeholder="${esc(carpetaProyecto(m) ? 'carpeta: ' + carpetaProyecto(m) : 'sin carpeta')}" autocomplete="off" maxlength="60"></label>`).join('')}</div></details>`;
+    <p class="ayuda" style="margin:0 0 10px">Un proyecto junta sistemas que van juntos en Inicio y en el selector de arriba. Solos se agrupan por su carpeta de <code>~/Projects</code>; para cambiarlo, usa «Mover a…» junto al sistema. Se guarda en su modelo.</p>
+    <div class="org-grupos">${multi.map(tarjeta).join('')}${tSolos}</div></details>`;
 }
 /* ---------- Inicio: lo que espera a la persona en todos los sistemas ---------- */
 function pendientesDe(m) {
@@ -2057,7 +2097,7 @@ function pintarInicio() {
   const lens = Object.values(ens);
   // Los enlaces van después de los sistemas: lo que más se hace en Inicio es abrir uno.
   let hEnl = '';
-  if (lens.length) hEnl += `<div class="tarjeta" style="margin-top:18px"><h3>Cómo se enlazan <span class="calc">${pl(lens.length, 'pareja de sistemas', 'parejas de sistemas')}</span></h3><ul class="lista">${lens.map(x => `<li><div class="ini-i ini-enl" style="grid-template-columns:1fr auto auto">
+  if (lens.length) hEnl += `<div class="tarjeta" style="margin-top:18px"><h3>Cómo se enlazan <span class="calc">${pl(lens.length, 'pareja de sistemas', 'parejas de sistemas')}</span></h3><p class="calc" style="margin:0 0 6px">Qué sistemas usan o toman algo de otros, según sus mapas. Solo para mirar: no cambia los proyectos.</p><ul class="lista">${lens.map(x => `<li><div class="ini-i ini-enl" style="grid-template-columns:1fr auto auto">
     <span><b>${esc(nomSis(x.sis[0]))}</b> y <b>${esc(nomSis(x.sis[1]))}</b><br><span class="calc">${esc(x.frases.join('; '))}.</span></span>
     ${x.sis.map(id => MOD[id] ? `<button class="b" data-ir-sis="${esc(id)}" data-ir-lente="recorridos">${esc(nomSis(id))}</button>` : `<span class="calc">${esc(id)} no abierto</span>`).join('')}</div></li>`).join('')}</ul></div>`;
   const tarjetaSis = m => { const p = P[m.sistema.id];
@@ -2089,13 +2129,28 @@ $('#inicio').addEventListener('click', e => {
   S.inicio = false; cambiarSistema('agentes'); S.lente = 'agentes'; S.sel = s2.dataset.iniSesion; pintar();
 }, true);
 $('#inicio').addEventListener('toggle', e => { if (e.target.id === 'org-proys') S.orgAbierto = e.target.open; if (e.target.id === 'ajustes-cuentas') S.ajCuentas = e.target.open; }, true);
-$('#inicio').addEventListener('change', async e => { const id = e.target.dataset?.orgSis; if (!id) return;
-  const v = e.target.value.trim();
+async function guardarProyecto(id, v) {
   try { const r = await fetch('/api/proyecto', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: id, proyecto: v})});
     const x = await r.json(); if (x.error) return toast(x.error);
-    MOD[id].sistema.proyecto = v || undefined; toast(v ? `${MOD[id].sistema.nombre} va ahora en ${v}.` : `${MOD[id].sistema.nombre} se agrupa por su carpeta.`);
-    pintarCabecera(); } catch { toast('No se pudo guardar.'); } });
-$('#inicio').addEventListener('focusout', () => setTimeout(() => { if (S.inicioPend && S.inicio && !document.activeElement?.closest?.('#org-proys, #ajustes-cuentas')) { S.inicioPend = false; pintarInicio(); } }, 0));
+    const m = MOD[id]; m.sistema.proyecto = v || undefined;
+    toast(!v ? `${m.sistema.nombre} se agrupa otra vez por su carpeta.` : v === m.sistema.nombre ? `${m.sistema.nombre} queda solo.` : `${m.sistema.nombre} va ahora en ${v}.`);
+  } catch { toast('No se pudo guardar.'); }
+  document.activeElement?.blur?.(); S.inicioPend = false; pintarCabecera(); if (S.inicio) pintarInicio();
+}
+$('#inicio').addEventListener('change', e => { const id = e.target.dataset?.orgSis; if (!id || !MOD[id]) return;
+  const v = e.target.value;
+  if (v === 'nuevo') { // El desplegable se vuelve un campo para escribir el nombre; Intro guarda, Escape lo deja como estaba.
+    const caja = e.target.closest('[data-org-caja]');
+    caja.innerHTML = `<input data-org-nuevo="${esc(id)}" placeholder="Nombre del proyecto" maxlength="60" autocomplete="off">`;
+    caja.firstChild.focus(); return; }
+  if (v === 'solo') return guardarProyecto(id, MOD[id].sistema.nombre);
+  if (v === 'auto') return guardarProyecto(id, '');
+  if (v.startsWith('p:')) return guardarProyecto(id, v.slice(2));
+});
+$('#inicio').addEventListener('keydown', e => { const id = e.target.dataset?.orgNuevo; if (!id) return;
+  if (e.key === 'Enter') { const v = e.target.value.trim(); if (v) guardarProyecto(id, v); }
+  if (e.key === 'Escape') { document.activeElement.blur(); S.inicioPend = false; pintarInicio(); } });
+$('#inicio').addEventListener('focusout', e => { if (e.target.dataset?.orgNuevo) S.inicioPend = true; setTimeout(() => { if (S.inicioPend && S.inicio && !document.activeElement?.closest?.('#org-proys, #ajustes-cuentas')) { S.inicioPend = false; pintarInicio(); } }, 0); });
 $('#inicio').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-ir-sis]')) { e.preventDefault(); e.target.click(); } });
 const MODOS = [
   {id: 'entender', t: 'Entender', lentes: ['recorridos', 'conversacion', 'pantallas'], d: 'Cómo funciona: recorridos paso a paso, contados como una conversación entre piezas, y las pantallas de la aplicación.'},
@@ -2772,7 +2827,16 @@ $('#panel').addEventListener('click', e => { const s2 = e.target.closest('[data-
 /* ---------- Diseñar: lo que aún no existe y el plan para construirlo ---------- */
 const FASES = {A: 'Compilador de Pacto', B: 'Núcleo mínimo', C: 'Servicios y agentes', D: 'Interfaz nueva', E: 'En tu sistema', F: 'Cajas', G: 'Madurez'};
 function panelDisenar(m) {
-  let h = `<div><h2>Diseñar</h2><p class="ayuda">Lo que aún no existe se dibuja con borde discontinuo. Describe lo que quieres añadir y Claude lo dibuja en el mapa; cuando te guste, se lo mandas construir y el cambio llega a Revisar.</p></div>`;
+  let h = `<div><h2>Diseñar</h2><p class="ayuda">Aquí se dibuja lo que aún no existe. En el mapa sale con borde discontinuo; no es código hasta que lo mandas construir, y entonces Claude te lo propone en Revisar.</p></div>`;
+  // Primero lo que ya hay diseñado, cada cosa con lo que se puede hacer con ella: verla, mandarla construir, quitarla.
+  const dis = m.piezas.filter(p => p.origen === 'diseno'), disc = m.conexiones.map((c, i) => ({c, i})).filter(x => x.c.origen === 'diseno');
+  h += `<div class="tarjeta"><h3>Lo diseñado <span class="calc">${dis.length || disc.length ? `${pl(dis.length, 'pieza', 'piezas')} y ${pl(disc.length, 'conexión', 'conexiones')}, aún sin construir` : 'nada'}</span></h3>
+    ${dis.length || disc.length ? `<ul class="lista dis-lista">${dis.map(p => `<li class="${S.sel === p.id ? 'sel' : ''}"><div><b>${esc(p.nombre)}</b> <span class="calc">${esc(TIPO[p.tipo] || p.tipo || '')} · ${esc(m.capas.find(c => c.id === p.capa)?.nombre || '')}</span>${p.que ? `<br><span class="calc" title="${esc(p.que)}">${esc(p.que.length > 160 ? p.que.slice(0, 158) + '…' : p.que)}</span>` : ''}</div>
+        <div class="botones"><button class="b" data-act="dis-ver" data-id="${esc(p.id)}">Ver en el mapa</button><button class="b prim" data-act="construir-pieza" data-id="${esc(p.id)}">Mandar construir</button><button class="b" data-act="discutir-pieza" data-id="${esc(p.id)}">Pedir alternativas</button><button class="b" data-act="dis-quitar" data-id="${esc(p.id)}">Quitar</button></div></li>`).join('')}
+      ${disc.map(({c, i}) => `<li><div><b>${esc(nom(c.de))}</b> ${esc(VERBO[c.efecto] || c.efecto || '→')} <b>${esc(nom(c.a))}</b>${c.lleva ? ` <span class="calc">(${esc(c.lleva)})</span>` : ''}</div>
+        <div class="botones"><button class="b" data-act="dis-ver" data-id="${esc(c.de)}">Ver en el mapa</button><button class="b" data-act="dis-quitar-con" data-id="${i}">Quitar</button></div></li>`).join('')}</ul>
+      <span class="ayuda">"Mandar construir" no toca el código todavía: Claude te propone el cambio en Revisar y lo escribe cuando lo apruebes.</span>`
+    : '<p class="calc" style="margin:0">Todo lo que hay en el mapa existe ya en el código. Pide a Claude un diseño o dibújalo tú, abajo.</p>'}</div>`;
   // El ejemplo, con piezas de este sistema; y para empezar, lo que el modelo ya sabe que falta: problemas abiertos y
   // promesas rotas o a medias. Un toque lo escribe en el cuadro; la persona lo retoca y lo manda.
   // El ejemplo sale de una llamada real de una pieza propia a un servicio de fuera; si no hay, uno sin nombres.
@@ -2789,21 +2853,21 @@ function panelDisenar(m) {
   (m.promesas || []).filter(x => ['rota', 'parcial', 'sin prueba'].includes(x.estado)).sort((x, y) => (x.estado === 'rota' ? 0 : 1) - (y.estado === 'rota' ? 0 : 1)).slice(0, 2)
     .forEach(x => ideas.push({t: x.estado === 'rota' ? 'Cumplir' : 'Asegurar', f: x.frase, pide: `Diseña lo que falta para que se cumpla siempre esta promesa (${x.estado}): "${x.frase}"`}));
   S._ideasDis = ideas;
-  h += `<form id="form-dis" class="tarjeta"><label for="txt-dis"><b>¿Qué quieres añadir o cambiar?</b></label>
+  h += `<form id="form-dis" class="tarjeta"><label for="txt-dis"><b>Pedir un diseño a Claude</b><br><span class="calc">Cuenta qué quieres añadir o cambiar; Claude lo dibuja en el mapa sin escribir código.</span></label>
     <textarea id="txt-dis" rows="3" placeholder="Por ejemplo: ${esc(ejemplo)}"></textarea>
-    ${ideas.length ? `<div class="ideas-dis"><span class="calc">Ideas para empezar, de lo que ya se sabe del sistema:</span>${ideas.map((x, i) => `<button class="b" type="button" data-idea-dis="${i}" title="${esc(x.f)}"><b>${esc(x.t)}:</b> ${esc(x.f.length > 80 ? x.f.slice(0, 78) + '…' : x.f)}</button>`).join('')}</div>` : ''}
+    ${ideas.length ? `<div class="ideas-dis"><span class="calc">O empieza por algo que ya se sabe que falta:</span>${ideas.map((x, i) => `<button class="b" type="button" data-idea-dis="${i}" title="${esc(x.f)}"><b>${esc(x.t)}:</b> ${esc(x.f.length > 80 ? x.f.slice(0, 78) + '…' : x.f)}</button>`).join('')}</div>` : ''}
     <div class="botones"><button class="b prim" type="submit">Pedir a Claude que lo diseñe</button></div></form>`;
   // Dibujar a mano: lo que la persona añade queda como diseño, igual que lo que dibuja Claude.
   const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
   const tiposDis = {pantalla: 'pantalla', api: 'servidor', modulo: 'módulo', trabajador: 'trabajador', planificador: 'reloj', db: 'base de datos', cache: 'caché', cola: 'cola', ficheros: 'ficheros', externo: 'servicio externo', contenedor: 'contenedor', funcion: 'función'};
   const efectos = {'net.call': 'llama a', 'db.write': 'escribe en', 'db.read': 'lee de', 'queue.push': 'deja trabajo en', 'cache.read': 'consulta', 'fs.write': 'guarda ficheros en', 'net.send': 'manda por red a', usa: 'usa'};
-  h += `<div class="tarjeta"><h3>Dibujar a mano</h3>
-    <p class="ayuda" style="margin:0">Para unir dos piezas también puedes arrastrar en el mapa de una a otra. Una pieza diseñada se cambia de capa soltándola en un hueco de otra columna.</p>
+  h += `<details class="tarjeta dis-mano"${S.nuevaPieza || S.unir || S.disMano ? ' open' : ''}><summary><b>Dibujar a mano</b> <span class="calc">sin Claude: añadir una pieza o unir dos</span></summary>
+    <p class="ayuda" style="margin:0">También puedes unir dos piezas arrastrando en el mapa de una a otra, y mover una pieza diseñada soltándola en otra columna.</p>
     <div class="botones"><button class="b${S.nuevaPieza ? ' prim' : ''}" data-act="dis-nueva" aria-pressed="${!!S.nuevaPieza}">Añadir una pieza</button><button class="b${S.unir ? ' prim' : ''}" data-act="dis-unir" aria-pressed="${!!S.unir}">${S.unir ? 'Cancelar la unión' : 'Unir dos piezas'}</button></div>
     ${S.nuevaPieza ? `<form id="form-pieza" class="dibujar">
       <label>Nombre <input name="nombre" required placeholder="Por ejemplo: Calendario de festivos"></label>
       <label>Qué es <select name="tipo">${opt(tiposDis, 'modulo')}</select></label>
-      <label>Dónde va <select name="capa">${m.capas.map(c => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')}</select></label>
+      <label>En qué columna del mapa <select name="capa">${m.capas.map(c => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')}</select></label>
       <label>Qué hace <textarea name="que" rows="2" placeholder="En una frase"></textarea></label>
       <div class="botones"><button class="b prim" type="submit">Añadir como diseño</button></div></form>` : ''}
     ${S.unir ? (!S.unir.de ? `<p class="calc" style="margin:0">Toca en el mapa la pieza de la que sale.</p>`
@@ -2812,9 +2876,7 @@ function panelDisenar(m) {
           <label>Qué hace <select name="efecto">${opt(efectos, 'net.call')}</select></label>
           <label>Qué lleva <input id="un-lleva" name="lleva" placeholder="Por ejemplo: día y empresa"></label>
           <div class="botones"><button class="b prim" type="submit">Unir como diseño</button></div></form>`) : ''}
-    <span class="ayuda">Queda con borde discontinuo hasta que se construya. Luego puedes pedir a Claude que lo construya o que te dé alternativas.</span></div>`;
-  const dis = m.piezas.filter(p => p.origen === 'diseno'), disc = m.conexiones.filter(c => c.origen === 'diseno');
-  h += `<p class="calc" style="margin:0">${dis.length ? `${pl(dis.length, 'pieza diseñada', 'piezas diseñadas')} y ${pl(disc.length, 'conexión', 'conexiones')} aún sin construir.` : 'Todo lo que hay en el mapa existe ya en el código.'}</p>`;
+    <span class="ayuda">Lo que añadas sale arriba, en "Lo diseñado".</span></details>`;
   const plan = m.piezas.filter(p => p.construir);
   if (plan.length) {
     const fases = {}; plan.forEach(p => (fases[p.construir.fase] ||= []).push(p));
@@ -2824,10 +2886,6 @@ function panelDisenar(m) {
         <span class="calc">${fases[f].sort((a, b) => a.construir.orden - b.construir.orden).map(p => `${esc(p.nombre)} (nivel ${esc(p.construir.nivel)})`).join(', ')}</span>
         ${S.fase === f ? `<div class="botones"><button class="b prim" data-act="construir-fase" data-id="${esc(f)}">Pedir a Claude un plan para empezar esta fase</button></div>` : ''}</div>`).join('')}</div>`;
   }
-  const sel = m.by[S.sel];
-  if (sel?.origen === 'diseno') h += `<div class="tarjeta"><h3>${esc(sel.nombre)}</h3><p style="margin:0">${esc(sel.que || '')}</p>
-    <div class="botones"><button class="b prim" data-act="construir-pieza" data-id="${esc(sel.id)}">Mandar construir</button><button class="b" data-act="discutir-pieza" data-id="${esc(sel.id)}">Pedir alternativas</button><button class="b" data-act="dis-quitar" data-id="${esc(sel.id)}">Quitar este borrador</button></div>
-    <span class="ayuda">Claude lo propone como un cambio en Revisar antes de tocar código.</span></div>`;
   return h;
 }
 function panelPronto(m) {
@@ -2839,6 +2897,7 @@ function panelPronto(m) {
     agentes: 'Las sesiones de Claude como piezas: qué hace cada una, quién manda a quién, qué gastan y con qué límites.'}[S.lente];
   return `<div><h2>${esc(md.t)}</h2><p class="ayuda">${esc(md.d)}</p></div><div class="tarjeta"><h3>Aún no está</h3><p style="margin:0">${esc(que)}</p></div>`;
 }
+$('#panel').addEventListener('toggle', e => { if (e.target.classList?.contains('dis-mano')) S.disMano = e.target.open; }, true);
 $('#panel').addEventListener('click', e => {
   const he = e.target.closest('[data-hest]');
   if (he) { const x = M().hallazgos[+he.dataset.id]; marcarHallazgo(x, he.dataset.hest); return; }
@@ -3673,13 +3732,16 @@ $('#dlg-correo').addEventListener('change', async ev => {
 $('#btn-correo').addEventListener('click', abrirCorreo);
 async function verMapa(n) {
   const d = $('#dlg-mapa'); if (!d.open) d.showModal();
-  $('#mapa-texto').textContent = 'Preparando…';
+  $('#mapa-texto').textContent = 'Preparando…'; $('#mapa-avisos').hidden = true;
   try {
     // Sin n, el servidor elige el nivel que recibe Claude.
     const nivel = n ? '&nivel=' + n : '';
     const v = await (await fetch(`/api/mapa?sis=${encodeURIComponent(S.sis)}` + nivel)).json();
     document.querySelectorAll('#mapa-nivel button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n == v.nivel));
     $('#mapa-texto').textContent = v.texto;
+    const av = v.avisos || [];
+    $('#mapa-avisos').innerHTML = av.map(a => `<div class="aviso">${esc(a)}</div>`).join('');
+    $('#mapa-avisos').hidden = !av.length;
     const miles = x => x.toLocaleString('es-ES');
     $('#mapa-ahorro').textContent = v.tokens_ficheros > v.tokens
       ? `Unos ${miles(v.tokens)} tokens. Leer los ${miles(v.ficheros)} ficheros que cita costaría unos ${miles(v.tokens_ficheros)}: ${Math.round(v.tokens_ficheros / Math.max(1, v.tokens))} veces más. Claude lo pide solo con la herramienta "mapa".`

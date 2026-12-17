@@ -651,12 +651,26 @@ async fn mapa_ia(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Quer
         return StatusCode::NOT_FOUND.into_response();
     };
     let pedido: Option<u64> = q.get("nivel").and_then(|n| n.parse().ok());
+    let sis = q.get("sis").cloned().unwrap_or_default();
+    let e2 = e.clone();
     let r = tokio::task::spawn_blocking(move || {
         // Sin nivel, el mismo que recibe Claude con la herramienta mapa.
         let nivel = pedido.unwrap_or_else(|| nucleo::mapa::nivel_util(&m)).clamp(1, 3);
-        let texto = nucleo::mapa::mapa(&m, nivel, None);
+        let mut texto = nucleo::mapa::mapa(&m, nivel, None);
         let (ficheros, tokens_ficheros) = nucleo::mapa::tokens_de_ficheros(&m).unwrap_or((0, 0));
-        json!({"tokens": texto.len() / 4, "texto": texto, "ficheros": ficheros, "tokens_ficheros": tokens_ficheros, "nivel": nivel})
+        // Los mismos avisos que recibe Claude (mcp.rs, mapa): si el mapa puede estar viejo o la copia va por detrás.
+        let hecho = crate::mcp::fuente(&e2, &sis).ok().and_then(|f| std::fs::metadata(f).and_then(|x| x.modified()).ok());
+        let mut avisos = Vec::new();
+        if let Some(av) = nucleo::frescura::frescura(&m, hecho).as_ref().and_then(nucleo::frescura::aviso) {
+            avisos.push(av);
+        }
+        if let Some(av) = m["sistema"]["fuente"]["ruta"].as_str().and_then(|r| nucleo::frescura::aviso_detras(std::path::Path::new(r))) {
+            avisos.push(av);
+        }
+        for av in avisos.iter().rev() {
+            texto = match texto.split_once('\n') { Some((t, r)) => format!("{t}\n{av}\n{r}"), None => format!("{texto}\n{av}") };
+        }
+        json!({"tokens": texto.len() / 4, "texto": texto, "ficheros": ficheros, "tokens_ficheros": tokens_ficheros, "nivel": nivel, "avisos": avisos})
     }).await;
     match r {
         Ok(v) => sin_cache(Json(v)),
