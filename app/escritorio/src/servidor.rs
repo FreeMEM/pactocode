@@ -757,6 +757,27 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        // El proyecto en que va un sistema, elegido a mano en Inicio. Vacío: se agrupa por su carpeta.
+        "/api/proyecto" => {
+            let (sis, proy) = (v["sis"].as_str().unwrap_or(""), v["proyecto"].as_str().unwrap_or("").trim());
+            if proy.chars().count() > 60 {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error": "El nombre del proyecto es demasiado largo."}))).into_response();
+            }
+            let r = crate::mcp::fuente(&e, sis).and_then(|f| {
+                let mut m = nucleo::leer(&f)?;
+                let o = m["sistema"].as_object_mut().ok_or("El modelo no tiene sistema.")?;
+                if proy.is_empty() {
+                    o.remove("proyecto");
+                } else {
+                    o.insert("proyecto".into(), json!(proy));
+                }
+                crate::mcp::guardar(&e, &f, &m)
+            });
+            return match r {
+                Ok(()) => sin_cache(Json(json!({"ok": true}))),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/latido" => {
             if let Some(pid) = v["pid"].as_u64() {
                 e.latidos.lock().unwrap().insert(pid as u32, (ts(), v["cwd"].as_str().unwrap_or("").to_string()));
@@ -900,6 +921,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/recogida", post(recibir))
         .route("/api/resolver", post(recibir))
         .route("/api/hallazgo", post(recibir))
+        .route("/api/proyecto", post(recibir))
         .route("/api/disenar", post(recibir))
         .route("/api/abrir", post(recibir))
         .route("/api/pacto/ejecutar", post(recibir))
