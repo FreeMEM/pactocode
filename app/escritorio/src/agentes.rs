@@ -656,6 +656,20 @@ pub fn modelo() -> Value {
 mod tests {
     use super::*;
 
+    /// Cronometra modelo() con las sesiones reales de esta máquina (lo que el servidor rehace cada 5 s).
+    /// cargo test -p pactocode --release -- --ignored cronometra_modelo --nocapture
+    #[test]
+    #[ignore]
+    fn cronometra_modelo() {
+        let n = 60;
+        let _ = modelo(); // la primera lee los ficheros en frío
+        let mut ms: Vec<f64> = (0..n).map(|_| { let t = std::time::Instant::now(); std::hint::black_box(modelo()); t.elapsed().as_secs_f64() * 1000.0 }).collect();
+        ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let m = modelo();
+        println!("muestras={n} p50_ms={:.1} p95_ms={:.1} max_ms={:.1} piezas={} sesiones={}", ms[n / 2], ms[n * 95 / 100], ms[n - 1],
+            m["piezas"].as_array().map_or(0, |a| a.len()), m["sesiones"].as_array().map_or(0, |a| a.len()));
+    }
+
     #[test]
     fn lee_fechas() {
         assert_eq!(epoch("1970-01-02T00:00:00Z"), Some(86400.0));
