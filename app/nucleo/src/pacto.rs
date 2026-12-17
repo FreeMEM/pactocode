@@ -32,6 +32,9 @@ fn donde(f: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
     p.join("pacto/__main__.py").is_file().then(|| (f.parent().unwrap_or(Path::new("/")).to_path_buf(), Some(p)))
 }
 
+/// Lo más que se espera al prototipo: el doble del plazo de la traza (10 s), para que esta corte antes y explique.
+const PLAZO: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// Lanza el prototipo. `entrada` es lo que el programa leerá por teclado (`read_line`); sin ella, leer da `None`.
 fn prototipo((raiz, ruta_py): &(PathBuf, Option<PathBuf>), args: &[&str], entrada: &str) -> Result<Value, String> {
     use std::io::Write;
@@ -46,9 +49,31 @@ fn prototipo((raiz, ruta_py): &(PathBuf, Option<PathBuf>), args: &[&str], entrad
     if let Some(mut i) = h.stdin.take() {
         let _ = i.write_all(entrada.as_bytes());
     }
-    let o = h.wait_with_output().map_err(|e| format!("El prototipo de Pacto falló: {e}"))?;
-    serde_json::from_slice(&o.stdout).map_err(|_| {
-        let err = String::from_utf8_lossy(&o.stderr);
+    // La salida se lee en hilos (si no, un programa que escribe mucho llena la tubería y se queda esperando) y el
+    // proceso tiene un plazo duro: la traza ya corta el programa a los 10 s (R0010), pero si aun así no acaba, se
+    // mata, para que ejecutar un .pacto desde la pantalla nunca deje un hilo colgado.
+    let leer = |r: Option<Box<dyn std::io::Read + Send>>| std::thread::spawn(move || {
+        let mut v = Vec::new();
+        if let Some(mut r) = r { let _ = r.read_to_end(&mut v); }
+        v
+    });
+    let (so, se) = (leer(h.stdout.take().map(|x| Box::new(x) as _)), leer(h.stderr.take().map(|x| Box::new(x) as _)));
+    let fin = std::time::Instant::now() + PLAZO;
+    loop {
+        match h.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() < fin => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Ok(None) => {
+                let _ = h.kill();
+                let _ = h.wait();
+                return Err(format!("El prototipo de Pacto no terminó en {} s y lo he parado.", PLAZO.as_secs()));
+            }
+            Err(e) => return Err(format!("El prototipo de Pacto falló: {e}")),
+        }
+    }
+    let o = (so.join().unwrap_or_default(), se.join().unwrap_or_default());
+    serde_json::from_slice(&o.0).map_err(|_| {
+        let err = String::from_utf8_lossy(&o.1);
         format!("El prototipo de Pacto no dio un modelo: {}", err.lines().last().unwrap_or("sin salida"))
     })
 }
@@ -316,6 +341,18 @@ pub fn ejecutar(fichero: &Path, negadas: &[String], entrada: &str, cuando: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un bucle sin fin, ejecutado como desde la pantalla: vuelve en unos 10 s con el fallo R0010 en vez de colgarse.
+    /// Tarda eso, así que va aparte: cargo test -p pactocode-nucleo -- --ignored bucle_sin_fin
+    #[test]
+    #[ignore]
+    fn un_bucle_sin_fin_no_cuelga() {
+        let f = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fallos/f16_bucle_sin_fin.pacto");
+        let t0 = std::time::Instant::now();
+        let r = ejecutar(&f.canonicalize().unwrap(), &[], "", "ahora").expect("la traza debe volver");
+        assert!(t0.elapsed() < PLAZO, "tardó {:?}", t0.elapsed());
+        assert!(r["pasos"].as_array().unwrap().iter().any(|p| p["lleva"] == "R0010" && p["problema"] == true), "sin el paso del fallo R0010: {r}");
+    }
 
     #[test]
     fn traduce_un_programa() {
