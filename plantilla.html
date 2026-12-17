@@ -139,7 +139,11 @@ html{scroll-padding-top:var(--alto-top,72px)}
 .captura.sel .zona:not([aria-pressed=true]){opacity:.3}
 .zona[aria-pressed=true]{border-color:var(--on);background:color-mix(in srgb,var(--on) 18%,transparent)}
 .zona[aria-pressed=true] span{background:var(--on);color:var(--sobre-on)}
-#franja{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:2px solid var(--claude);box-shadow:0 -6px 20px #0002}
+#franja{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:2px solid var(--claude);box-shadow:0 -6px 20px #0002;
+  /* Nunca más alta que lo que deja la barra de arriba: con consolas altas y peticiones abiertas, lo que sobra se desplaza dentro
+     y la fila de Consolas y Peticiones sigue a la vista. */
+  max-height:calc(100vh - var(--alto-top,72px) - 4px);overflow-y:auto;overscroll-behavior:contain}
+#franja>.franja-fila{position:sticky;top:0;z-index:2;background:var(--card)}
 /* Con un proyecto abierto en pantalla ancha, la franja (Claude, consolas, peticiones) se queda debajo del mapa y el
    panel de la derecha llega hasta abajo. En Inicio no hay panel: la franja va de lado a lado. */
 @media(min-width:1051px){
@@ -217,9 +221,11 @@ body.con-franja{padding-bottom:56px}
 .dibujar{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .dibujar label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
 .dibujar input,.dibujar select,.dibujar textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
-.inicio{padding:18px 28px 90px;max-width:1400px}
+.inicio{padding:18px 28px 90px}
+/* Inicio como tablero: tantas columnas como quepan (de 480 px o más) y repartidas por todo el ancho; cada tarjeta con su alto. */
+.ini-tablero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:14px;align-items:start;margin-top:12px}
+.ini-tablero>*{margin:0!important;min-width:0}
 .ini-cab h2{margin:0}
-.ini-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;margin-top:12px}
 .ini-i{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
 .ini-e{justify-self:start;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--zona);color:var(--ink);border:1px solid var(--line)}
 .ini-e.e-grave,.ini-e.e-alerta,.ini-e.e-caída{background:var(--sens);color:#fff;border-color:transparent}
@@ -236,7 +242,6 @@ body.en-inicio .cuerpo,body.en-inicio #lentes,body.en-inicio #niveles{display:no
 .org-proys input{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);padding:0 10px;font:inherit;font-size:13.5px}
 .ini-s{display:flex;flex-direction:column;gap:4px}
 .marca h1 a{color:inherit;text-decoration:none}
-@media(max-width:800px){.ini-cols{grid-template-columns:1fr}}
 /* En el móvil, cada cosa que te espera: la etiqueta y el texto arriba, el botón debajo y a todo lo ancho (se toca con el pulgar). */
 @media(max-width:600px){.ini-i:not(.ini-enl){grid-template-columns:auto 1fr}.ini-i:not(.ini-enl)>.b{grid-column:1/-1;justify-self:stretch;text-align:center}.ini-que{display:none}.ini-enl-det:not([open])>.tarjeta{display:none}}
 .qr-movil{display:flex;gap:14px;align-items:center;margin-top:10px;flex-wrap:wrap}.qr-movil .qr{width:180px;height:180px;background:#fff;padding:6px;border-radius:8px}.qr-movil .qr svg{width:100%;height:100%;display:block}
@@ -1397,7 +1402,8 @@ function panelCambios(m) {
   h += `<div class="tarjeta"><h3>Tu decisión</h3>
     <div class="botones"><button class="b" aria-pressed="${dec?.voto === 'aprobar'}" data-act="voto" data-id="aprobar">Aprobar</button><button class="b" aria-pressed="${dec?.voto === 'cambios'}" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" aria-pressed="${dec?.voto === 'rechazar'}" data-act="voto" data-id="rechazar">Rechazar</button></div>
     <label><span class="calc">Nota para la IA</span><textarea data-act="nota" placeholder="Por ejemplo: que la puerta delegada también respete el interruptor.">${esc(dec?.nota || '')}</textarea></label>
-    <p class="calc">${dec?.voto ? (S.vivo ? 'Claude puede leer tu decisión desde PactoCode.' : 'Tu decisión se queda en esta página: no hay ninguna sesión de Claude conectada.') : 'Nada se aplica sin tu decisión.'}</p></div>`;
+    <p class="calc">${dec?.voto ? ({aprobar: 'Aprobado. Se lo has pedido a Claude: una consola de Claude Code de este proyecto lo aplicará. Síguelo en Peticiones.', cambios: 'Has pedido cambios: Claude rehará la propuesta con tu nota. Síguelo en Peticiones.', rechazar: 'Rechazado: Claude no lo aplicará.'}[dec.voto] || '')
+      : 'Nada se aplica sin tu decisión. Aprobar le pide a Claude que lo aplique; Pedir cambios le pasa tu nota para que rehaga la propuesta; Rechazar lo descarta. Escribe la nota antes de pulsar.'}</p></div>`;
   return h;
 }
 
@@ -1677,7 +1683,18 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'vista') S.cambio.vista = id;
   else if (a === 'cambio') S.cambio.id = id;
   else if (a === 'voto') { const ch = S.cambio.id;
-    const hecho = () => { S.decision[ch] = {...(S.decision[ch] || {}), voto: id}; enviar('/api/decision', {sis: S.sis, cambio: ch, ...S.decision[ch]}); pintar(); };
+    // Votar no se queda en un apunte: se le pide a Claude que lo haga (aplicar, rehacer con la nota o dejarlo),
+    // como petición del proyecto; la recoge sola una consola de Claude Code de su carpeta y se sigue en Peticiones.
+    const nota = ($('textarea[data-act="nota"]')?.value || '').trim();
+    if (id === 'cambios' && !nota) { toast('Escribe en la nota qué quieres que cambie y vuelve a pulsar "Pedir cambios".'); $('textarea[data-act="nota"]')?.focus(); return; }
+    const x = M().cambios.find(c => c.id === ch), tit = `"${x?.titulo || ch}" (cambio ${ch})`, conNota = nota ? ` Mi nota: ${nota}` : '';
+    const encargo = {aprobar: `He aprobado en Revisar el cambio ${tit}. Aplícalo tal como está propuesto, comprueba sus promesas y, cuando esté hecho, márcalo como aplicado en el modelo con cambiar_modelo.${conNota}`,
+      cambios: `He pedido cambios en Revisar para la propuesta ${tit}. Rehaz la propuesta en el modelo según mi nota, sin aplicarla todavía.${conNota}`,
+      rechazar: `He rechazado en Revisar el cambio ${tit}. No lo apliques; márcalo como rechazado en el modelo con cambiar_modelo.${conNota}`}[id];
+    const hecho = () => { S.decision[ch] = {...(S.decision[ch] || {}), nota, voto: id}; enviar('/api/decision', {sis: S.sis, cambio: ch, ...S.decision[ch]});
+      if (encargo) pedir(id === 'aprobar' ? 'aplicar' : id === 'cambios' ? 'rehacer' : 'rechazado', encargo);
+      toast({aprobar: 'Aprobado: se lo he pedido a Claude. Lo verás en Peticiones.', cambios: 'Pedido a Claude que rehaga la propuesta con tu nota.', rechazar: 'Rechazado: Claude lo sabrá y no lo aplicará.'}[id] || 'Guardado.');
+      pintar(); };
     if (id === 'aprobar' && S.puerta === 'aparato') { confirmarAparato('Aprobar este cambio: Claude lo aplicará.').then(ok => { if (ok) hecho(); }); return; }
     hecho(); }
   else if (a === 'cerrar') S.sel = null;
@@ -2016,20 +2033,22 @@ function pintarInicio() {
   const pend = (S.peticiones || []).filter(x => x.estado === 'pendiente');
   const cu = MOD.agentes?.cuota?.cuentas || [];
   let h = `<div class="ini-cab"><h2>Inicio</h2><p class="ayuda">Lo que te espera en todos los sistemas. Toca un sistema para abrir su mapa.</p></div>`;
+  h += '<div class="ini-tablero">';
   h += tarjetaNecesita();
   h += tarjetaNovedades(sis);
-  h += `<div class="ini-cols"><div class="tarjeta"><h3>Te espera <span class="calc">${items.length}</span></h3>${S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : ''}${items.length ? (() => { const fila = ([, b, t, e]) => `<li class="ini-i"><span class="ini-e e-${e}">${esc(e)}</span><span>${t}</span>${b}</li>`; const o = items.sort((a, b) => a[0] - b[0]);
+  h += `<div class="tarjeta"><h3>Te espera <span class="calc">${items.length}</span></h3>${S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : ''}${items.length ? (() => { const fila = ([, b, t, e]) => `<li class="ini-i"><span class="ini-e e-${e}">${esc(e)}</span><span>${t}</span>${b}</li>`; const o = items.sort((a, b) => a[0] - b[0]);
       // Las 12 primeras a la vista; el resto, sin esconderlo: desplegable con su número.
       return `<ul class="lista">${o.slice(0, 12).map(fila).join('')}</ul>${o.length > 12 ? `<details class="ini-mas"><summary>Ver ${o.length - 12 === 1 ? 'la otra' : `las otras ${o.length - 12}`}</summary><ul class="lista">${o.slice(12).map(fila).join('')}</ul></details>` : ''}`; })() : '<p class="calc" style="margin:0">Nada urgente: ni problemas graves, ni alertas, ni cambios por decidir.</p>'}</div>
     <div class="tarjeta"><h3>Claude</h3>
       <div id="ini-cons">${consolasInicio()}</div>
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
-      ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div></div>`;
+      ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div>`;
   h += tarjetaClaude();
   h += tarjetaTareas();
   h += tarjetaServidores(sis);
   h += tarjetaMovil();
+  h += '</div>';
   // Una fila por pareja de sistemas, sin repetir el camino de vuelta; dentro, cada enlace en una frase corta.
   const ens = {}; for (const x of enlacesSistemas()) { const k = [x.de, x.a].sort().join('|');
     const e = ens[k] = ens[k] || {sis: [x.de, x.a].sort((a, b) => nomSis(a).localeCompare(nomSis(b))), frases: []};
@@ -3320,7 +3339,9 @@ new ResizeObserver(ajustarCons).observe($('#cons-area'));
 // Varias ventanas pueden mirar la misma consola y su tamaño lo pone la última que lo pidió: la que vuelve a tener
 // el foco pide otra vez el suyo, para que Claude Code no dibuje con el ancho de otra pantalla.
 addEventListener('focus', ajustarCons);
-tirador($('#tirador-cons'), {clave: 'pactocode.altoCons', prop: '--alto-cons', eje: 'y', signo: -1, min: 120, max: () => Math.max(120, innerHeight - 200),
+tirador($('#tirador-cons'), {clave: 'pactocode.altoCons', prop: '--alto-cons', eje: 'y', signo: -1, min: 120,
+  // Lo más alto: lo que deja libre la barra de arriba y el resto de la franja (su fila, el aviso, las peticiones abiertas).
+  max: () => Math.max(120, innerHeight - $('.top').offsetHeight - ($('#franja').scrollHeight - $('#cons-area').getBoundingClientRect().height) - 8),
   medir: () => $('#cons-area').getBoundingClientRect().height, despues: ajustarCons});
 $('#btn-pets').addEventListener('click', () => { const v = $('#pets').hidden; $('#pets').hidden = !v; $('#btn-pets').setAttribute('aria-expanded', v); if (v) $('#txt-pet').focus(); });
 $('#form-pet').addEventListener('submit', async e => {
