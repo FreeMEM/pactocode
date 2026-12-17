@@ -22,6 +22,7 @@ mod vivo;
 mod aparatos;
 mod terminal;
 mod tareas;
+mod correo;
 
 use std::path::PathBuf;
 

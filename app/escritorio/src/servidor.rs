@@ -459,6 +459,29 @@ async fn uso(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     sin_cache(Json(tokio::task::spawn_blocking(crate::agentes::uso_cuentas).await.unwrap_or_default()))
 }
 
+/// Leer el correo (GET): cuentas, carpetas, lista, mensaje y buscar. Solo desde este ordenador.
+async fn correo(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderMap, q: axum::extract::Query<HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (datos, p, q) = (e.datos.clone(), ruta.path().to_string(), q.0);
+    let r = tokio::task::spawn_blocking(move || {
+        let g = |k: &str| q.get(k).map(String::as_str).unwrap_or("");
+        match p.as_str() {
+            "/api/correo/cuentas" => Ok(crate::correo::lista_cuentas(&datos)),
+            "/api/correo/carpetas" => crate::correo::carpetas(&datos, g("cuenta")),
+            "/api/correo/lista" => crate::correo::lista(&datos, g("cuenta"), g("carpeta"), g("n").parse().unwrap_or(40)),
+            "/api/correo/mensaje" => crate::correo::leer(&datos, g("cuenta"), g("carpeta"), g("uid")),
+            "/api/correo/buscar" => Ok(crate::correo::buscar(&datos, Some(g("cuenta")).filter(|x| !x.is_empty()), g("q"), Some(g("carpeta")), 50)),
+            _ => Err("No hay esa ruta de correo.".into()),
+        }
+    }).await.unwrap_or_else(|_| Err("Falló el correo.".into()));
+    match r {
+        Ok(x) => sin_cache(Json(x)),
+        Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+    }
+}
+
 async fn avisos(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) {
         return StatusCode::FORBIDDEN.into_response();
@@ -930,6 +953,28 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        // Correo: solo desde este ordenador, nunca desde el móvil (lleva contraseñas y el correo entero).
+        p if p.starts_with("/api/correo/") => {
+            if por_aparato {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let (datos, p) = (e.datos.clone(), p.to_string());
+            let r = tokio::task::spawn_blocking(move || {
+                let id = v["cuenta"].as_str().unwrap_or("");
+                match p.as_str() {
+                    "/api/correo/importar" => crate::correo::importar_thunderbird(&datos),
+                    "/api/correo/cuenta" => crate::correo::poner_cuenta(&datos, v["datos"].clone()),
+                    "/api/correo/clave" => crate::correo::poner_clave(&datos, id, v["clave"].as_str().unwrap_or("")),
+                    "/api/correo/llaves" => crate::correo::poner_llaves(&datos, id, &v["llaves"]).map(|_| json!({"ok": true})),
+                    "/api/correo/quitar" => crate::correo::quitar_cuenta(&datos, id).map(|_| json!({"ok": true})),
+                    _ => Err("No hay esa ruta de correo.".into()),
+                }
+            }).await.unwrap_or_else(|_| Err("Falló el correo.".into()));
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/tareas/crear" | "/api/tareas/consola" => {
             if h.contains_key("x-pactocode-aparato") {
                 return StatusCode::FORBIDDEN.into_response();
@@ -1011,6 +1056,16 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminales", get(terminales))
         .route("/api/barras", get(barras))
         .route("/api/avisos", get(avisos))
+        .route("/api/correo/cuentas", get(correo))
+        .route("/api/correo/carpetas", get(correo))
+        .route("/api/correo/lista", get(correo))
+        .route("/api/correo/mensaje", get(correo))
+        .route("/api/correo/buscar", get(correo))
+        .route("/api/correo/importar", post(recibir))
+        .route("/api/correo/cuenta", post(recibir))
+        .route("/api/correo/clave", post(recibir))
+        .route("/api/correo/llaves", post(recibir))
+        .route("/api/correo/quitar", post(recibir))
         .route("/api/aviso", post(recibir))
         .route("/api/tareas", get(tareas))
         .route("/api/tareas/crear", post(recibir))
