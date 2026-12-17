@@ -321,6 +321,28 @@ button.chip:hover{border-color:var(--on)}
 @media(max-width:600px){.top{gap:8px}.proy{flex-wrap:wrap;width:100%}.proy select{flex:1 1 100%;min-width:0}.proy .b{flex:1}#niveles{width:100%}#niveles button{flex:1}.lentes button{padding:0 10px}}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:0;width:min(720px,94vw);max-height:86vh}
 dialog::backdrop{background:#0008}
+/* Correo: cuentas y carpetas | mensajes | el mensaje o los ajustes de la cuenta. */
+#dlg-correo{width:min(1500px,97vw);height:90vh;max-height:90vh}
+#dlg-correo .dlg{height:100%;box-sizing:border-box;padding:14px 16px;gap:10px}
+.co{display:grid;grid-template-columns:250px minmax(280px,1fr) minmax(320px,1.4fr);gap:12px;min-height:0;flex:1}
+.co>section{min-height:0;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--zona);padding:8px}
+.co-cu{margin-bottom:6px}
+.co-cu>button,.co-ca{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);padding:6px 8px;border-radius:8px;cursor:pointer;font:inherit}
+.co-cu>button:hover,.co-ca:hover,.co-m:hover{background:var(--card)}
+.co-cu>button[aria-current=true],.co-ca[aria-current=true],.co-m[aria-current=true]{background:color-mix(in srgb,var(--on) 18%,var(--card))}
+.co-ca{padding-left:20px;font-size:13px}
+#co-cuentas{overflow-x:hidden}
+.co-cu>button b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#co-ver label:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px;margin:4px 0}
+#dlg-correo input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;flex:none}
+.co-m{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);padding:8px;cursor:pointer;font:inherit}
+.co-m.nuevo b{font-weight:800}
+.co-m .as{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.co-texto{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 "JetBrains Mono",monospace;margin:10px 0 0}
+.co-form{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center}
+.co-form input,.co-form select{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 8px;font:13px "JetBrains Mono",monospace}
+.co-form h4{grid-column:1/-1;margin:8px 0 0}
+@media(max-width:900px){.co{grid-template-columns:1fr}}
 .dlg{display:flex;flex-direction:column;gap:12px;padding:18px 20px}
 .dlg input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--zona);padding:0 12px;width:100%;font:14px "JetBrains Mono",monospace;color:var(--ink)}
 .sug{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;max-height:46vh;overflow:auto}
@@ -508,7 +530,7 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -529,6 +551,17 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
   <div class="tirador v" id="tirador-panel" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Ancho del panel (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el ancho; doble clic: como estaba" tabindex="0"></div>
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </main>
+<dialog id="dlg-correo" aria-labelledby="dlg-ct"><div class="dlg">
+  <div class="fila" style="gap:10px"><h2 id="dlg-ct" style="margin:0">Correo</h2>
+    <input id="co-q" type="search" placeholder="Buscar en todas las cuentas (remitente, asunto, texto)" style="flex:1;min-height:38px" autocomplete="off">
+    <span class="calc" id="co-msg" role="status"></span>
+    <button class="cerrar" id="co-cerrar" aria-label="Cerrar">×</button></div>
+  <div class="co">
+    <section id="co-cuentas" aria-label="Cuentas y carpetas"></section>
+    <section id="co-lista" aria-label="Mensajes"></section>
+    <section id="co-ver" aria-label="Mensaje"></section>
+  </div>
+</div></dialog>
 <dialog id="dlg-abrir" aria-labelledby="dlg-t"><form class="dlg" method="dialog" id="form-abrir">
   <div class="fila"><h2 id="dlg-t">Abrir proyecto</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
   <p class="ayuda" style="margin:0">PactoCode saca al momento un esqueleto: contenedores, webs, Django, crates de Rust, módulos de Dash y Python, Ansible, Terraform y Kubernetes. Después Claude lo estudia y lo completa.</p>
@@ -3479,6 +3512,144 @@ async function abrirRuta(ruta) {
   if (MOD[v.id]) cambiarSistema(v.id); else S.pendiente = v.id;
 }
 $('#btn-abrir').addEventListener('click', abrirDialogo);
+/* ---------- Correo: todas las cuentas, sin Thunderbird (fase 1: leer y buscar) ----------
+   El texto de un correo se pinta siempre como texto (nunca su HTML) y las contraseñas solo van hacia el servidor. */
+const CO = {cuentas: [], carpetas: {}, sel: null, carpeta: 'INBOX', msgs: [], ver: null};
+const coApi = async (ruta, cuerpo) => {
+  const r = cuerpo ? await fetch(ruta, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)}) : await fetch(ruta);
+  const v = await r.json(); if (v.error) throw new Error(v.error); return v;
+};
+const coMsg = t => { $('#co-msg').textContent = t || ''; };
+const coFecha = f => { if (!f) return ''; const d = new Date(f); return isNaN(d) ? '' : (Date.now() - d < 864e5 ? d.toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit'}) : d.toLocaleDateString('es', {day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : '2-digit'})); };
+async function abrirCorreo() {
+  $('#dlg-correo').showModal(); coMsg('');
+  try { CO.cuentas = await coApi('/api/correo/cuentas'); } catch (x) { coMsg(x.message); }
+  pintarCoCuentas();
+  if (!CO.sel) { const c = CO.cuentas.find(c => c.tiene_clave); if (c) elegirCuenta(c.id); else ajustesCuenta(CO.cuentas[0]?.id); }
+}
+function pintarCoCuentas() {
+  $('#co-cuentas').innerHTML = CO.cuentas.map(c => `<div class="co-cu"><button data-co-cuenta="${esc(c.id)}" aria-current="${CO.sel === c.id}" title="${esc(c.entrada.servidor)} · ${esc(c.entrada.tipo)}"><b>${esc(c.correo)}</b><span class="calc">${c.tiene_clave ? esc(c.entrada.tipo.toUpperCase()) + (c.clave_en === 'fichero' ? ' · clave en fichero' : '') : '⚠ falta la contraseña'}${c.entrada.seguridad === 'sin cifrar' ? ' · sin cifrar' : ''}</span></button>
+      ${CO.sel === c.id ? (CO.carpetas[c.id] || []).map(f => `<button class="co-ca" data-co-carpeta="${esc(f.id)}" aria-current="${CO.carpeta === f.id}">${esc(f.nombre)}</button>`).join('') + `<button class="co-ca" data-co-ajustes="${esc(c.id)}">Ajustes de la cuenta…</button>` : ''}</div>`).join('')
+    + `<p class="calc" style="margin:8px">${CO.cuentas.length ? '' : 'Aún no hay cuentas.'}</p><button class="b" id="co-importar" style="width:100%">Importar de Thunderbird</button><button class="b" id="co-nueva" style="width:100%;margin-top:6px">Añadir cuenta…</button>`;
+}
+async function elegirCuenta(id) {
+  const c = CO.cuentas.find(x => x.id === id); if (!c) return;
+  CO.sel = id; CO.carpeta = 'INBOX'; pintarCoCuentas();
+  if (!c.tiene_clave) return ajustesCuenta(id);
+  if (!CO.carpetas[id]) coApi('/api/correo/carpetas?cuenta=' + encodeURIComponent(id)).then(l => { CO.carpetas[id] = l; pintarCoCuentas(); }).catch(x => coMsg(x.message));
+  cargarCoLista();
+}
+async function cargarCoLista() {
+  $('#co-lista').innerHTML = '<p class="calc">Leyendo…</p>';
+  try {
+    const v = await coApi(`/api/correo/lista?cuenta=${encodeURIComponent(CO.sel)}&carpeta=${encodeURIComponent(CO.carpeta)}&n=60`);
+    CO.msgs = v.mensajes.map(m => ({...m, cuenta: CO.sel, carpeta: CO.carpeta}));
+    pintarCoLista(`${v.total} mensajes`);
+  } catch (x) { $('#co-lista').innerHTML = `<p class="calc">${esc(x.message)}</p>`; }
+}
+function pintarCoLista(cabeza) {
+  $('#co-lista').innerHTML = `<p class="calc" style="margin:2px 8px 6px">${esc(cabeza)}</p>` + (CO.msgs.map((m, i) => `<button class="co-m ${m.leido === false ? 'nuevo' : ''}" data-co-msg="${i}" aria-current="${CO.ver === i}">
+      <b>${m.leido === false ? '● ' : ''}${esc(m.de_nombre || m.de || '?')}</b><span class="calc">${esc(coFecha(m.fecha))}</span>
+      <span class="as">${esc(m.asunto || '(sin asunto)')}${m.contestado ? ' <span class="calc">· contestado</span>' : ''}${m.correo && CO.busqueda ? ` <span class="calc">· ${esc(m.correo)}</span>` : ''}</span></button>`).join('') || '<p class="calc">Nada.</p>');
+}
+async function verCorreo(i) {
+  const m = CO.msgs[i]; if (!m) return; CO.ver = i; pintarCoLista($('#co-lista p')?.textContent || '');
+  $('#co-ver').innerHTML = '<p class="calc">Abriendo…</p>';
+  try {
+    const v = await coApi(`/api/correo/mensaje?cuenta=${encodeURIComponent(m.cuenta)}&carpeta=${encodeURIComponent(m.carpeta || 'INBOX')}&uid=${encodeURIComponent(m.uid)}`);
+    $('#co-ver').innerHTML = `<h3 style="margin:4px 0">${esc(v.asunto || '(sin asunto)')}</h3>
+      <p class="calc" style="margin:2px 0">De: ${esc(v.de_completo)}<br>Para: ${esc(v.para.join(', '))}${v.cc.length ? '<br>Cc: ' + esc(v.cc.join(', ')) : ''}<br>${esc(v.fecha ? new Date(v.fecha).toLocaleString('es') : '')}</p>
+      ${v.adjuntos.length ? `<p class="calc" style="margin:6px 0">📎 ${v.adjuntos.map(a => esc(a.nombre) + ' (' + Math.ceil(a.tam / 1024) + ' KB)').join(' · ')} <span>(sin descargar)</span></p>` : ''}
+      <pre class="co-texto">${esc(v.texto || '(sin texto)')}</pre>${v.recortado ? '<p class="calc">Era muy largo: solo se enseña el principio.</p>' : ''}`;
+  } catch (x) { $('#co-ver').innerHTML = `<p class="calc">${esc(x.message)}</p>`; }
+}
+function ajustesCuenta(id) {
+  const c = CO.cuentas.find(x => x.id === id);
+  if (!c) return formCuenta();
+  const e = c.entrada, ll = c.llaves || {};
+  $('#co-ver').innerHTML = `<h3 style="margin:4px 0">${esc(c.correo)}</h3>
+    <p class="calc">${esc(e.tipo.toUpperCase())} ${esc(e.servidor)}:${e.puerto} (${esc(e.seguridad)}) · usuario ${esc(e.usuario)}${c.salida ? `<br>SMTP ${esc(c.salida.servidor)}:${c.salida.puerto} (${esc(c.salida.seguridad)})` : ''}${c.origen ? '<br>Importada de ' + esc(c.origen) : ''}</p>
+    ${e.seguridad === 'sin cifrar' ? '<p><b>Esta cuenta está configurada sin cifrar.</b> PactoCode no la usa así: cámbiala a TLS o STARTTLS con "Cambiar servidores…".</p>' : ''}
+    <form id="co-fclave" class="co-form"><label for="co-clave">Contraseña</label><input id="co-clave" type="password" autocomplete="off" placeholder="${c.tiene_clave ? '(guardada; escribe otra para cambiarla)' : 'la de ' + esc(c.correo)}">
+      <span></span><span><button class="b prim">Guardar y probar</button> <span class="calc">Se comprueba entrando en el servidor. Va al llavero del sistema; si está cerrado, a un fichero privado.</span></span></form>
+    <h4 style="margin:14px 0 4px">Llaves</h4>
+    <label><input type="checkbox" data-co-llave="leer" ${ll.leer ? 'checked' : ''}> Leer y buscar (PactoCode y la IA)</label><br>
+    <label><input type="checkbox" data-co-llave="borrador" ${ll.borrador ? 'checked' : ''}> Preparar borradores <span class="calc">(fase 2)</span></label><br>
+    <label><input type="checkbox" data-co-llave="enviar" ${ll.enviar ? 'checked' : ''}> Enviar <span class="calc">(fase 2; por defecto apagado)</span></label>
+    <p style="margin-top:16px"><button class="b" data-co-editar="${esc(c.id)}">Cambiar servidores…</button> <button class="b" data-co-quitar="${esc(c.id)}">Quitar esta cuenta</button></p>`;
+  $('#co-fclave').addEventListener('submit', async ev => {
+    ev.preventDefault(); const clave = $('#co-clave').value; if (!clave) return;
+    coMsg('Probando…');
+    try { const v = await coApi('/api/correo/clave', {cuenta: c.id, clave}); $('#co-clave').value = ''; coMsg(v.que); CO.cuentas = await coApi('/api/correo/cuentas'); elegirCuenta(c.id); }
+    catch (x) { coMsg(x.message); }
+  });
+}
+function formCuenta(c) {
+  const e = c?.entrada || {}, s = c?.salida || {};
+  const sel = (n, ops, v) => `<select name="${n}">${ops.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  $('#co-ver').innerHTML = `<h3 style="margin:4px 0">${c ? 'Cambiar ' + esc(c.correo) : 'Cuenta nueva'}</h3><form id="co-fcuenta" class="co-form">
+    <label>Correo</label><input name="correo" required value="${esc(c?.correo || '')}" ${c ? 'readonly' : ''}>
+    <label>Nombre</label><input name="nombre" value="${esc(c?.nombre || '')}">
+    <h4>Entrada</h4>
+    <label>Tipo</label>${sel('tipo', ['imap', 'pop3'], e.tipo || 'imap')}
+    <label>Servidor</label><input name="servidor" required value="${esc(e.servidor || '')}" placeholder="mail.ejemplo.es">
+    <label>Seguridad</label>${sel('seguridad', ['tls', 'starttls'], e.seguridad === 'starttls' ? 'starttls' : 'tls')}
+    <label>Puerto</label><input name="puerto" type="number" value="${e.puerto || ''}" placeholder="993 (tls) o 143 (starttls)">
+    <label>Usuario</label><input name="usuario" value="${esc(e.usuario || '')}" placeholder="normalmente, el correo">
+    <h4>Salida (SMTP, para la fase 2)</h4>
+    <label>Servidor</label><input name="s_servidor" value="${esc(s.servidor || '')}">
+    <label>Seguridad</label>${sel('s_seguridad', ['tls', 'starttls'], s.seguridad === 'starttls' ? 'starttls' : 'tls')}
+    <label>Puerto</label><input name="s_puerto" type="number" value="${s.puerto || ''}" placeholder="465 (tls) o 587 (starttls)">
+    <span></span><span><button class="b prim">Guardar</button></span></form>`;
+  $('#co-fcuenta').addEventListener('submit', async ev => {
+    ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+    const datos = {...(c || {}), correo: f.correo, nombre: f.nombre,
+      entrada: {tipo: f.tipo, servidor: f.servidor, seguridad: f.seguridad, puerto: Number(f.puerto) || null, usuario: f.usuario},
+      salida: f.s_servidor ? {tipo: 'smtp', servidor: f.s_servidor, seguridad: f.s_seguridad, puerto: Number(f.s_puerto) || null, usuario: f.usuario} : null};
+    try { const v = await coApi('/api/correo/cuenta', {datos}); CO.cuentas = await coApi('/api/correo/cuentas'); CO.sel = v.id; pintarCoCuentas(); ajustesCuenta(v.id); coMsg('Guardada. Escribe su contraseña.'); }
+    catch (x) { coMsg(x.message); }
+  });
+}
+let coBusca;
+$('#co-q').addEventListener('input', () => {
+  clearTimeout(coBusca); const q = $('#co-q').value.trim();
+  if (!q) { CO.busqueda = null; if (CO.sel) cargarCoLista(); return; }
+  coBusca = setTimeout(async () => {
+    CO.busqueda = q; $('#co-lista').innerHTML = '<p class="calc">Buscando en todas las cuentas…</p>';
+    try { const v = await coApi('/api/correo/buscar?q=' + encodeURIComponent(q)); CO.msgs = v.mensajes; CO.ver = null;
+      pintarCoLista(`${v.mensajes.length} con «${q}»` + (v.errores.length ? ` · sin buscar en ${v.errores.length} cuenta(s): ${v.errores.map(e => e.correo).join(', ')}` : '')); }
+    catch (x) { $('#co-lista').innerHTML = `<p class="calc">${esc(x.message)}</p>`; }
+  }, 500);
+});
+$('#dlg-correo').addEventListener('click', async ev => {
+  const t = ev.target;
+  if (t.closest('#co-cerrar')) return $('#dlg-correo').close();
+  const cu = t.closest('[data-co-cuenta]'); if (cu) return elegirCuenta(cu.dataset.coCuenta);
+  const ca = t.closest('[data-co-carpeta]'); if (ca) { CO.carpeta = ca.dataset.coCarpeta; CO.busqueda = null; $('#co-q').value = ''; pintarCoCuentas(); return cargarCoLista(); }
+  const aj = t.closest('[data-co-ajustes]'); if (aj) return ajustesCuenta(aj.dataset.coAjustes);
+  const m = t.closest('[data-co-msg]'); if (m) return verCorreo(Number(m.dataset.coMsg));
+  const ed = t.closest('[data-co-editar]'); if (ed) return formCuenta(CO.cuentas.find(c => c.id === ed.dataset.coEditar));
+  if (t.closest('#co-nueva')) return formCuenta();
+  if (t.closest('#co-importar')) {
+    coMsg('Buscando perfiles de Thunderbird…');
+    try { const v = await coApi('/api/correo/importar', {}); CO.cuentas = await coApi('/api/correo/cuentas'); pintarCoCuentas();
+      coMsg(`${v.nuevas.length} cuentas nuevas${v.ya_estaban ? `, ${v.ya_estaban} ya estaban` : ''}${v.sin_cifrar.length ? `; sin cifrar (no se usarán así): ${v.sin_cifrar.join(', ')}` : ''}. Falta escribir su contraseña.`);
+      if (!CO.sel && CO.cuentas[0]) ajustesCuenta(CO.cuentas[0].id); }
+    catch (x) { coMsg(x.message); }
+    return;
+  }
+  const q = t.closest('[data-co-quitar]');
+  if (q && confirm('¿Quitar esta cuenta de PactoCode? Se borra su contraseña guardada; el buzón no se toca.')) {
+    try { await coApi('/api/correo/quitar', {cuenta: q.dataset.coQuitar}); CO.sel = null; CO.cuentas = await coApi('/api/correo/cuentas'); pintarCoCuentas(); $('#co-ver').innerHTML = ''; $('#co-lista').innerHTML = ''; }
+    catch (x) { coMsg(x.message); }
+  }
+});
+$('#dlg-correo').addEventListener('change', async ev => {
+  const l = ev.target.closest('[data-co-llave]'); if (!l || !CO.sel) return;
+  try { await coApi('/api/correo/llaves', {cuenta: CO.sel, llaves: {[l.dataset.coLlave]: l.checked}}); CO.cuentas = await coApi('/api/correo/cuentas'); coMsg('Llaves guardadas.'); }
+  catch (x) { coMsg(x.message); l.checked = !l.checked; }
+});
+$('#btn-correo').addEventListener('click', abrirCorreo);
 async function verMapa(n) {
   const d = $('#dlg-mapa'); if (!d.open) d.showModal();
   $('#mapa-texto').textContent = 'Preparando…';
@@ -3547,7 +3718,7 @@ async function conectar() {
   if (!S.rec && M()) S.rec = M().recorridos[0]?.id || null;
   pintar();
   const es = new EventSource('/api/eventos'); const pill = $('#vivo');
-  es.onopen = () => { const antes = S.vivo; S.vivo = true; pill.hidden = false; pill.className = 'vivo'; pill.textContent = 'En vivo con Claude'; avisarSeleccion(); $('#btn-abrir').hidden = false; $('#btn-mapa').hidden = false;
+  es.onopen = () => { const antes = S.vivo; S.vivo = true; pill.hidden = false; pill.className = 'vivo'; pill.textContent = 'En vivo con Claude'; avisarSeleccion(); $('#btn-abrir').hidden = false; $('#btn-mapa').hidden = false; $('#btn-correo').hidden = S.puerta === 'aparato';
     $('#franja').hidden = false; document.body.classList.add('con-franja');
     // Lo pintado antes de conectar no tenía los botones de Claude ni GitHub: se repinta al conectar.
     if (!antes) pintar();
@@ -3563,7 +3734,7 @@ async function conectar() {
   es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('peticiones', ev => { S.peticiones = JSON.parse(ev.data); pintarFranja(); if (S.inicio) pintarInicio(); else if (['github', 'auditar'].includes(S.lente)) pintarPanel(); });
-  es.onerror = () => { S.vivo = false; pill.className = 'vivo off'; pill.textContent = 'Sin conexión'; $('#btn-abrir').hidden = true; $('#btn-mapa').hidden = true; };
+  es.onerror = () => { S.vivo = false; pill.className = 'vivo off'; pill.textContent = 'Sin conexión'; $('#btn-abrir').hidden = true; $('#btn-mapa').hidden = true; $('#btn-correo').hidden = true; };
   es.addEventListener('modelo', ev => {
     const m = prep(JSON.parse(ev.data)); const id = m.sistema.id; const viejo = MOD[id];
     MOD[id] = m; if (!S.sis) S.sis = id;

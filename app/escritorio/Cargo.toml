@@ -20,3 +20,7 @@ notify = "8"
 sha2 = "0.10"
 getrandom = "0.3"
 qrcode = { version = "0.14", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+mail-parser = "1.0.6"
+keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
