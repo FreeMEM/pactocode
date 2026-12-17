@@ -946,6 +946,16 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             };
         }
+        "/api/poner-al-dia" => {
+            let sis = v["sis"].as_str().unwrap_or("").to_string();
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || crate::proyectos::poner_al_dia(&e2, &sis)).await;
+            return match r {
+                Ok(Ok(x)) => sin_cache(Json(x)),
+                Ok(Err(err)) => (StatusCode::CONFLICT, Json(json!({"error": err}))).into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
         "/api/registro" => {
             let sis = v["sis"].as_str().unwrap_or("").to_string();
             let e2 = e.clone();
@@ -1120,6 +1130,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/abrir", post(recibir))
         .route("/api/pacto/ejecutar", post(recibir))
         .route("/api/analizar", post(recibir))
+        .route("/api/poner-al-dia", post(recibir))
         .route("/api/vivo", post(recibir))
         .route("/api/registro", post(recibir))
         .route("/api/vincular", post(recibir))
