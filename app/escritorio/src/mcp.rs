@@ -493,14 +493,23 @@ fn te_espera(e: &Estado, a: &Value) -> R {
     let mut pl: Vec<String> = prs.into_values().map(|(_, _, l)| l).collect();
     pl.sort();
     gh_lineas.extend(pl);
+    // Trabajo sin cerrar: lo que está en esta máquina y no en GitHub (cambios sin commit, commits sin subir, ramas
+    // solo locales, git stash). Lo de más de un día es lo que se olvida.
+    let modelos: Vec<Value> = e.ficheros().iter().filter_map(|f| nucleo::leer(f).ok()).collect();
+    let sin_cerrar: Vec<String> = nucleo::pendiente::todos(&modelos).iter().map(|p| {
+        let marca = if p["olvidado"] == true { "sin cerrar, más de un día" } else { "sin cerrar" };
+        format!("- [{marca}] {}\n", nucleo::pendiente::frase(p))
+    }).collect();
     let mut o = String::from("# Lo que espera a la persona (como \"Te espera\" en Inicio)\n");
-    if altas.is_empty() && gh_lineas.is_empty() && medias.is_empty() && detras.is_empty() && avisos.is_empty() { return Ok(o + "Nada: ni problemas graves, ni alertas, ni cambios por decidir, ni despliegues parados."); }
+    if altas.is_empty() && gh_lineas.is_empty() && medias.is_empty() && detras.is_empty() && avisos.is_empty() && sin_cerrar.is_empty() { return Ok(o + "Nada: ni problemas graves, ni alertas, ni cambios por decidir, ni despliegues parados."); }
     for l in altas.iter().chain(gh_lineas.iter()) { o += l; o += "\n"; }
     if !avisos.is_empty() { o += &format!("- [aviso] servidores en marcha con avisos (leído en vivo): {}\n", avisos.join("; ")); }
     if !medias.is_empty() { o += &format!("- [media] problemas medios sin decidir: {}\n", medias.join(", ")); }
     if !detras.is_empty() { o += &format!("- [copia vieja] copias locales por detrás de su rama remota (lo analizado y lo que lees es de antes; propón git pull): {}\n", detras.join("; ")); }
+    for l in &sin_cerrar { o += l; }
     if !con_gh { o += "(Sin mirar GitHub.)\n"; }
     o += "\nAprobar un despliegue, fusionar un PR o decidir un cambio lo hace la persona; tú puedes señalárselo o prepararlo.";
+    if !sin_cerrar.is_empty() { o += " Lo sin cerrar díselo al empezar: puedes proponer el commit (respeta el horario de la persona, si lo tiene), pero subir (push), borrar ramas o carpetas y tirar un stash lo decide ella."; }
     Ok(o)
 }
 
@@ -671,7 +680,7 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fichero": {"type": "string"}, "guardar": {"type": "boolean"}}, "required": ["sistema"]}},
         {"name": "importar_trazas", "description": "Tiempos entre piezas desde trazas (OpenTelemetry en JSON o Jaeger): cada tramo se asigna a una pieza (db.system, code.filepath, peer.service, service.name) y cada salto entre piezas distintas queda medido (p50, p95, máximo). Con guardar (por defecto) lo deja como mediciones de conexión; Medir enseña dónde se va el tiempo.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fichero": {"type": "string"}, "guardar": {"type": "boolean"}}, "required": ["sistema", "fichero"]}},
-        {"name": "te_espera", "description": "Lo que solo puede decidir o mirar la persona, en todos sus sistemas: problemas graves, alertas, piezas caídas, cambios sin decidir, despliegues parados esperando aprobación o fallidos y PR listos para revisar (lo mismo que 'Te espera' en Inicio). Úsalo al empezar una sesión. Con github: false no consulta GitHub (más rápido).",
+        {"name": "te_espera", "description": "Lo que solo puede decidir o mirar la persona, en todos sus sistemas: problemas graves, alertas, piezas caídas, cambios sin decidir, despliegues parados esperando aprobación o fallidos, PR listos para revisar y trabajo sin cerrar en sus repositorios: cambios sin commit, commits sin subir, ramas que no están en GitHub y git stash (lo mismo que 'Te espera' en Inicio). Úsalo al empezar una sesión. Con github: false no consulta GitHub (más rápido).",
          "inputSchema": {"type": "object", "properties": {"github": {"type": "boolean"}}}},
         {"name": "novedades", "description": "Qué ha cambiado en cada sistema (o en uno) desde la última vez que el usuario lo miró en PactoCode: piezas nuevas y quitadas, problemas nuevos y cambios por decidir. Úsalo al volver el usuario para contarle o señalarle lo nuevo.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}}}},

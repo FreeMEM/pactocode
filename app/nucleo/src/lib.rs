@@ -10,6 +10,7 @@ pub mod consultas;
 pub mod detectar;
 pub mod trabajo;
 pub mod frescura;
+pub mod pendiente;
 pub mod registro;
 pub mod trazas;
 pub mod django;

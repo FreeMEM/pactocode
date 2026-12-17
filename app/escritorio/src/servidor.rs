@@ -497,6 +497,16 @@ async fn tareas(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     sin_cache(Json(tokio::task::spawn_blocking(move || crate::tareas::lista(&e2)).await.unwrap_or_default()))
 }
 
+/// Trabajo sin cerrar en los repositorios de todos los sistemas: cambios sin commit, commits sin subir, ramas que no
+/// están en GitHub y git stash (nucleo::pendiente). Solo lee git.
+async fn pendiente(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let modelos: Vec<Value> = e.modelos.lock().unwrap().values().cloned().collect();
+    sin_cache(Json(tokio::task::spawn_blocking(move || json!(nucleo::pendiente::todos(&modelos))).await.unwrap_or_default()))
+}
+
 async fn terminales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
         return StatusCode::FORBIDDEN.into_response();
@@ -1082,6 +1092,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/correo/quitar", post(recibir))
         .route("/api/aviso", post(recibir))
         .route("/api/tareas", get(tareas))
+        .route("/api/pendiente", get(pendiente))
         .route("/api/tareas/crear", post(recibir))
         .route("/api/tareas/consola", post(recibir))
         .route("/api/uso", get(uso))
