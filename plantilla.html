@@ -1470,7 +1470,7 @@ function pintarCabecera() {
   [...m.piezas, ...m.conexiones, ...m.datos].forEach(x => { cuenta[x.origen || 'sin dato'] = (cuenta[x.origen || 'sin dato'] || 0) + 1; });
   const total = Object.values(cuenta).reduce((a, b) => a + b, 0);
   $('#que').innerHTML = `<b>${esc(m.sistema.nombre)}.</b> ${esc(m.sistema.que || '')} <span class="calc">${m.piezas.length} piezas, ${m.conexiones.length} conexiones, ${m.recorridos.length} recorridos. De ${total} hechos: ${Object.entries(cuenta).map(([k, v]) => `${v} ${esc(ORIGEN[k] || k)}`).join('; ')}.</span>`;
-  $('#que').innerHTML += avisoFrescura(m) + avisoCopia(m);
+  $('#que').innerHTML += avisoFrescura(m) + avisoCopia(m) + avisoAlDia(m);
   $('#leyenda').innerHTML = `<span><i style="background:var(--cli)"></i>quien lo usa</span><span><i style="background:var(--srv)"></i>servidor</span><span><i style="background:var(--dat)"></i>datos</span><span><i style="background:var(--ext)"></i>fuera</span><span><s></s>llamada</span><span><s style="border-top-style:dashed"></s>cola</span><span>"N dentro": piezas agrupadas; pulsa + para abrirlas o − para plegarlas. Busca con /</span>`;
 }
 
@@ -3553,9 +3553,44 @@ function avisoCopia(m) {
   const faltan = (GH[m.sistema.id].fusionados || []).filter(p => !p.en_copia); if (!faltan.length) return '';
   const total = (GH[m.sistema.id].fusionados || []).length, viejo = faltan[faltan.length - 1], todos = faltan.length === total && total >= 15;
   const fecha = faltan[0].copia ? cuandoGH(faltan[0].copia + 'Z') : '';
-  return `<span class="fresc"><b>Tu copia local va por detrás.</b> ${fecha ? `Su último commit es de ${esc(fecha)} y no` : 'No'} tiene ${todos ? `ninguno de los ${total} últimos PR fusionados en GitHub (puede faltar más)` : faltan.length === 1 ? `un PR fusionado en GitHub (#${viejo.numero}, ${esc(cuandoGH(viejo.cuando))})` : `${faltan.length} PR fusionados en GitHub, el primero ${esc(cuandoGH(viejo.cuando))} (#${viejo.numero})`}: lo analizado y este mapa son de antes. Actualízala (git pull) y vuelve a analizar.</span>`;
+  return `<span class="fresc"><b>Tu copia local va por detrás.</b> ${fecha ? `Su último commit es de ${esc(fecha)} y no` : 'No'} tiene ${todos ? `ninguno de los ${total} últimos PR fusionados en GitHub (puede faltar más)` : faltan.length === 1 ? `un PR fusionado en GitHub (#${viejo.numero}, ${esc(cuandoGH(viejo.cuando))})` : `${faltan.length} PR fusionados en GitHub, el primero ${esc(cuandoGH(viejo.cuando))} (#${viejo.numero})`}: lo analizado y este mapa son de antes.
+    ${S.alDia[m.sistema.id]?.trabajando ? '<button class="b" disabled><span class="giro" aria-hidden="true"></span> Poniendo al día…</button>'
+      : '<button class="b prim" data-act="copia-al-dia" title="git pull solo hacia delante y vuelve a analizar. No toca nada si hay cambios sin guardar, commits propios u otra rama.">Poner al día</button>'}</span>`;
 }
-$('#que').addEventListener('click', e => { if (e.target.closest('[data-act="poner-al-dia"]')) pedirAlDia(); });
+/* El resultado de "Poner al día": lo que trajo y qué piezas hay que repasar, o por qué no se tocó la copia. Se queda
+   hasta que se cierra (el aviso de la copia desaparece en cuanto está al día). */
+S.alDia = {};
+function avisoAlDia(m) {
+  const r = S.alDia[m.sistema.id]; if (!r || r.trabajando) return '';
+  const cerrar = '<button class="b" data-act="al-dia-cerrar" title="Quitar este aviso">Cerrar</button>';
+  if (r.error) return `<span class="fresc"><b>No he puesto al día la copia.</b> ${esc(r.error)} ${cerrar}</span>`;
+  if (!r.commits) return `<span class="fresc"><b>Al día.</b> ${esc(r.texto)} ${cerrar}</span>`;
+  const ps = r.piezas || [];
+  return `<span class="fresc"><b>Copia al día.</b> ${esc(r.texto)}${ps.length ? ` Por repasar, porque sus ficheros cambiaron: ${ps.map(p => `<b>${esc(p.nombre)}</b>`).join(', ')}.
+    <button class="b prim" data-act="al-dia-repasar">Pedir a Claude que ${ps.length === 1 ? 'la' : 'las'} repase</button>` : ' Ningún fichero cambiado sale en el mapa.'} ${cerrar}</span>`;
+}
+async function copiaAlDia() {
+  const m = M(), id = m.sistema.id; if (S.alDia[id]?.trabajando) return;
+  if (!await confirmarAparato(`Poner al día la copia de ${m.sistema.nombre} (git pull, solo hacia delante) y volver a analizarla.`)) return;
+  S.alDia[id] = {trabajando: true}; pintarCabecera();
+  let r;
+  try { const x = await fetch('/api/poner-al-dia', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: id})});
+    r = await x.json().catch(() => ({error: `El servidor respondió ${x.status}.`})); }
+  catch (err) { r = {error: 'No llego al servidor: ' + err.message}; }
+  S.alDia[id] = r;
+  // Lo de GitHub y la frescura se vuelven a mirar con la copia nueva.
+  delete S.fresc[id]; if (r.commits) cargarGH(id, true);
+  toast(r.error ? 'No he tocado la copia: ' + r.error : r.commits ? `Copia al día: ${r.commits} ${r.commits === 1 ? 'commit' : 'commits'} traídos.` : 'Ya estaba al día.');
+  if (S.sis === id && !S.inicio) pintar();
+}
+function repasarAlDia() {
+  const m = M(), r = S.alDia[m.sistema.id]; if (!r?.piezas?.length) return;
+  pedir('estudiar', `He puesto al día la copia de ${m.sistema.nombre} (${r.antes}..${r.despues}, ${r.commits} commits). Repasa en su modelo de PactoCode estas piezas, cuyos ficheros cambiaron: ${r.piezas.map(p => `${p.nombre} (${p.id})`).join(', ')}. Mira qué hacen ahora, sus conexiones y sus fichero:línea, corrige el modelo con cambiar_modelo, y marca como arreglado el hallazgo "${r.hallazgo}".`);
+}
+$('#que').addEventListener('click', e => { if (e.target.closest('[data-act="poner-al-dia"]')) pedirAlDia();
+  else if (e.target.closest('[data-act="copia-al-dia"]')) copiaAlDia();
+  else if (e.target.closest('[data-act="al-dia-repasar"]')) repasarAlDia();
+  else if (e.target.closest('[data-act="al-dia-cerrar"]')) { delete S.alDia[M().sistema.id]; pintarCabecera(); } });
 async function pedirAlDia() {
   const m = M(), v = S.fresc[m.sistema.id]?.v; if (!v) return;
   const lista = [...(v.rotas || []), ...(v.fuera || [])];

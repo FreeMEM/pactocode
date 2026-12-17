@@ -139,26 +139,7 @@ pub fn frescura(m: &Value, hecho: Option<std::time::SystemTime>) -> Option<Value
     };
     let mut mas_nuevo = |f: &Path| (por_fecha && a_fecha(f)) || (!por_fecha && cambio_fuera(f));
     let junto: Vec<PathBuf> = m["sistema"]["fuente"]["junto"].as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect();
-    let resolver = |r: &str| -> Option<PathBuf> {
-        let p = Path::new(r);
-        if p.is_absolute() {
-            return p.exists().then(|| p.to_path_buf());
-        }
-        if let Some(x) = [Some(&ruta), top.as_ref()].into_iter().flatten().map(|b| b.join(r)).find(|x| x.exists()) {
-            return Some(x);
-        }
-        // Citas que llevan delante el nombre del repositorio principal (`sistema.fuente.prefijo`), como las de un
-        // sistema hecho de varios repositorios: "Con3cta-ciudad/src/proxy.js" con la copia en otra carpeta.
-        if let Some(x) = m["sistema"]["fuente"]["prefijo"].as_str().and_then(|p| r.strip_prefix(p)?.strip_prefix('/')).map(|resto| ruta.join(resto)).filter(|x| x.exists()) {
-            return Some(x);
-        }
-        // Código en otro repositorio del mismo sistema (sistema.fuente.junto): la cita empieza por el nombre de su carpeta.
-        junto.iter().find_map(|j| {
-            let n = j.file_name()?.to_str()?;
-            let resto = r.strip_prefix(n)?.strip_prefix('/')?;
-            Some(j.join(resto)).filter(|x| x.exists())
-        })
-    };
+    let resolver = |r: &str| resolver(m, &ruta, top.as_ref(), &junto, r);
     let mut lineas: HashMap<PathBuf, usize> = HashMap::new();
     let (mut total, mut rotas, mut fuera) = (0usize, Vec::new(), Vec::new());
     let mut por_fichero: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -199,6 +180,49 @@ pub fn frescura(m: &Value, hecho: Option<std::time::SystemTime>) -> Option<Value
         "git": top.is_some(),
         "por_fecha": por_fecha && hecho.is_some(),
     }))
+}
+
+/// El fichero de una cita `ruta`, si existe: absoluta, junto a la carpeta del sistema o a la raíz de su repositorio,
+/// con el prefijo del repositorio principal (`sistema.fuente.prefijo`) o en otro repositorio del sistema
+/// (`sistema.fuente.junto`, la cita empieza por el nombre de su carpeta).
+fn resolver(m: &Value, ruta: &Path, top: Option<&PathBuf>, junto: &[PathBuf], r: &str) -> Option<PathBuf> {
+    let p = Path::new(r);
+    if p.is_absolute() {
+        return p.exists().then(|| p.to_path_buf());
+    }
+    if let Some(x) = [Some(ruta), top.map(PathBuf::as_path)].into_iter().flatten().map(|b| b.join(r)).find(|x| x.exists()) {
+        return Some(x);
+    }
+    // Citas que llevan delante el nombre del repositorio principal, como las de un sistema hecho de varios
+    // repositorios: "Con3cta-ciudad/src/proxy.js" con la copia en otra carpeta.
+    if let Some(x) = m["sistema"]["fuente"]["prefijo"].as_str().and_then(|p| r.strip_prefix(p)?.strip_prefix('/')).map(|resto| ruta.join(resto)).filter(|x| x.exists()) {
+        return Some(x);
+    }
+    junto.iter().find_map(|j| {
+        let n = j.file_name()?.to_str()?;
+        let resto = r.strip_prefix(n)?.strip_prefix('/')?;
+        Some(j.join(resto)).filter(|x| x.exists())
+    })
+}
+
+/// Las piezas que citan alguno de estos ficheros (rutas absolutas), con su id y su nombre: las que hay que repasar
+/// después de traer commits que los cambiaron. Sigue las mismas citas que `frescura` (piezas, conexiones, datos,
+/// promesas, hallazgos, recorridos…).
+pub fn piezas_de(m: &Value, ficheros: &[PathBuf]) -> Vec<Value> {
+    let Some(ruta) = m["sistema"]["fuente"]["ruta"].as_str().map(PathBuf::from) else { return Vec::new() };
+    let top = git(&ruta, &["rev-parse", "--show-toplevel"]).map(PathBuf::from);
+    let junto: Vec<PathBuf> = m["sistema"]["fuente"]["junto"].as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect();
+    let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let buscados: BTreeSet<PathBuf> = ficheros.iter().map(|f| canon(f)).collect();
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    for (r, _, ps) in citas(m) {
+        if resolver(m, &ruta, top.as_ref(), &junto, &r).is_some_and(|f| buscados.contains(&canon(&f))) {
+            ids.extend(ps);
+        }
+    }
+    m["piezas"].as_array().into_iter().flatten()
+        .filter(|p| p["id"].as_str().is_some_and(|id| ids.contains(id)))
+        .map(|p| json!({"id": p["id"], "nombre": p["nombre"].as_str().unwrap_or(p["id"].as_str().unwrap_or(""))})).collect()
 }
 
 /// Una frase para la cabecera del mapa, o None si todo está al día (o no se puede saber).

@@ -259,6 +259,46 @@ pub fn analizar(e: &Estado, sis: &str) -> Result<String, String> {
     Ok(t)
 }
 
+/// "Poner al día" desde la pantalla (cuando la copia local va por detrás de su rama remota): solo avanza la copia
+/// (nucleo::aldia, sin mezclar ramas ni tocar cambios sin guardar), vuelve a pasar el análisis automático y apunta un
+/// hallazgo con las piezas que citan ficheros cambiados por esos commits: su descripción es de antes y hay que
+/// repasarla. Lo decide la persona con el botón; Claude no lo usa por su cuenta en repositorios ajenos.
+pub fn poner_al_dia(e: &Estado, sis: &str) -> Result<Value, String> {
+    let f = crate::mcp::fuente(e, sis)?;
+    let m = nucleo::leer(&f).map_err(|err| err.to_string())?;
+    let ruta = m["sistema"]["fuente"]["ruta"].as_str().map(PathBuf::from)
+        .ok_or("Este sistema no dice en qué carpeta está su código (sistema.fuente.ruta).")?;
+    let r = nucleo::aldia::poner_al_dia(&ruta, m["sistema"]["fuente"]["rama"].as_str())?;
+    if r.commits == 0 {
+        return Ok(json!({"commits": 0, "rama": r.rama, "texto": format!("La copia ya estaba al día con su rama remota ({}).", r.rama)}));
+    }
+    // El análisis automático sobre el código nuevo. Si falla, la copia ya avanzó: se dice, sin deshacer nada.
+    let analisis = analizar(e, sis).unwrap_or_else(|err| format!("No pude volver a analizar: {err}"));
+    let mut m = nucleo::leer(&f).map_err(|err| err.to_string())?;
+    let piezas = nucleo::frescura::piezas_de(&m, &r.ficheros);
+    let mut frase = None;
+    if !piezas.is_empty() {
+        let nombres: Vec<&str> = piezas.iter().filter_map(|p| p["nombre"].as_str()).collect();
+        let t = format!("La descripción de {} es de antes de traer {} {} ({}..{}): {}. Hay que repasarla con el código nuevo.",
+            if piezas.len() == 1 { "esta pieza".to_string() } else { format!("estas {} piezas", piezas.len()) },
+            r.commits, if r.commits == 1 { "commit" } else { "commits" }, r.antes, r.despues, nombres.join(", "));
+        let h = json!({"tipo": "documentacion", "gravedad": "baja", "frase": t,
+            "piezas": piezas.iter().map(|p| p["id"].clone()).collect::<Vec<_>>(),
+            "verificado": true, "estado": "abierto", "origen": "traza",
+            "arreglo": "Pide a Claude que las repase: qué hacen, sus conexiones y sus fichero:línea. Cuando esté, márcalo como arreglado."});
+        match m["hallazgos"].as_array_mut() {
+            Some(v) => v.push(h),
+            None => m["hallazgos"] = json!([h]),
+        }
+        crate::mcp::guardar(e, &f, &m)?;
+        frase = Some(t);
+    }
+    let texto = format!("Traídos {} {} a la rama {} ({}..{}), {} {}. {analisis}", r.commits, if r.commits == 1 { "commit" } else { "commits" },
+        r.rama, r.antes, r.despues, r.ficheros.len(), if r.ficheros.len() == 1 { "fichero cambiado" } else { "ficheros cambiados" });
+    Ok(json!({"commits": r.commits, "rama": r.rama, "antes": r.antes, "despues": r.despues, "ficheros": r.ficheros.len(),
+              "piezas": piezas, "hallazgo": frase, "texto": texto}))
+}
+
 /// La carpeta donde vive el modelo de un sistema (sus capturas van en "capturas" dentro de ella).
 pub fn carpeta_de(e: &Estado, sis: &str) -> Option<PathBuf> {
     crate::mcp::fuente(e, sis).ok().and_then(|f| f.parent().map(Path::to_path_buf))
