@@ -7,7 +7,8 @@
   "que": "La herramienta para entender, auditar y diseñar sistemas sin leer código, hablando con Claude. Este modelo es el de PactoCode leyéndose a sí mismo.",
   "fuente": {
    "ruta": "/home/freemem/Projects/pacto/pactocode",
-   "repo": "pacto/pactocode"
+   "repo": "pacto/pactocode",
+   "commit": "44649bf5ba55360ea2aeb351e0ba1bdeb776b1bf"
   }
  },
  "capas": [
@@ -91,7 +92,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 632
+     "linea": 1059
     }
    ],
    "origen": "lectura",
@@ -121,7 +122,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 245
+     "linea": 363
     }
    ],
    "origen": "lectura"
@@ -137,7 +138,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 479
+     "linea": 754
     }
    ],
    "origen": "lectura"
@@ -270,10 +271,14 @@
    "tipo": "ficheros",
    "capa": "datos",
    "nivel": 1,
-   "que": "pactocode/modelos: Fichajes, Visor3d y este.",
+   "que": "pactocode/modelos: AliadaOS (diseño) y este mismo, PactoCode.",
    "codigo": [
     {
-     "ruta": "modelos/ott.json",
+     "ruta": "modelos/aliadaos.json",
+     "linea": 1
+    },
+    {
+     "ruta": "modelos/pactocode.json",
      "linea": 1
     }
    ],
@@ -487,7 +492,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1288
+     "linea": 697
     }
    ],
    "origen": "lectura"
@@ -501,7 +506,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 2328
+     "linea": 3803
     }
    ],
    "origen": "lectura"
@@ -594,7 +599,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 616
+     "linea": 1046
     }
    ],
    "origen": "lectura"
@@ -608,7 +613,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 488
+     "linea": 172
     }
    ]
   },
@@ -724,7 +729,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 150
+     "linea": 312
     }
    ],
    "origen": "lectura"
@@ -737,7 +742,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 150
+     "linea": 312
     }
    ],
    "origen": "lectura"
@@ -750,7 +755,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 150
+     "linea": 262
     }
    ],
    "origen": "lectura"
@@ -763,7 +768,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 125
+     "linea": 290
     }
    ],
    "origen": "lectura"
@@ -841,7 +846,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 473
+     "linea": 748
     }
    ],
    "origen": "lectura"
@@ -854,7 +859,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 230
+     "linea": 459
     }
    ],
    "origen": "lectura"
@@ -906,7 +911,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 452
+     "linea": 712
     }
    ],
    "origen": "lectura"
@@ -982,7 +987,7 @@
    "cumple": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 185
+     "linea": 424
     }
    ],
    "origen": "lectura"
@@ -1137,7 +1142,7 @@
      "lleva": "cita",
      "codigo": {
       "ruta": "plantilla.html",
-      "linea": 441
+      "linea": 697
      }
     },
     {
@@ -1188,7 +1193,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 113
+     "linea": 195
     }
    ],
    "verificado": true,
@@ -1206,7 +1211,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 248
+     "linea": 363
     }
    ],
    "verificado": true,
