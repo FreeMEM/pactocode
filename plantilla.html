@@ -3429,6 +3429,17 @@ function aTamReal(id) {
   const x = TERMS[id]; if (!x || (!x.el.hidden && x.el.offsetWidth)) return;
   const c = tamDe(id); if (c && (x.term.cols !== c[0] || x.term.rows !== c[1])) x.term.resize(c[0], c[1]);
 }
+/* Al conectar llega antes lo que ya había en pantalla, en bruto: es lo último que escribió el programa, no su pantalla
+   entera, y puede venir de otro ancho. La primera vez que la consola se ve con su tamaño de verdad tras cada conexión,
+   el PTY se encoge una columna y vuelve: dos SIGWINCH, y Claude Code (o la shell) se pinta entero otra vez al ancho de
+   ahora, encima de lo repetido. Las esperas dejan llegar la repetición y que los dos cambios no se junten en uno. */
+function repintarCons(ws, term) {
+  setTimeout(() => {
+    if (ws.readyState !== 1 || term.cols < 21) return;
+    ws.send(JSON.stringify({tam: [term.cols - 1, term.rows]}));
+    setTimeout(() => { if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); }, 150);
+  }, 400);
+}
 function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
   const el = document.createElement('div'); el.dataset.term = t.id; $('#cons-area').appendChild(el);
@@ -3437,7 +3448,14 @@ function enchufar(t) {
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const c0 = t.tam || tamArea; if (c0) term.resize(c0[0], c0[1]);
   const x = {term, fit, ws: null, el, tam: null};
-  const tam = x.tam = () => { if (el.hidden || !el.offsetWidth) return aTamReal(t.id); try { fit.fit(); } catch {} tamArea = [term.cols, term.rows]; if (x.ws?.readyState === 1) x.ws.send(JSON.stringify({tam: [term.cols, term.rows]})); };
+  let porRepintar = false;
+  const tam = x.tam = () => {
+    if (el.hidden || !el.offsetWidth) return aTamReal(t.id);
+    try { fit.fit(); } catch {} tamArea = [term.cols, term.rows];
+    if (x.ws?.readyState !== 1) return;
+    x.ws.send(JSON.stringify({tam: [term.cols, term.rows]}));
+    if (porRepintar) { porRepintar = false; repintarCons(x.ws, term); }
+  };
   /* La consola vive en su propio proceso (pactocode --consolas); el WebSocket pasa por el servidor. Si el servidor se
      reinicia (systemctl --user restart pactocode, a menudo desde la propia consola), el WebSocket se cae pero la consola
      sigue: se vuelve a conectar sola. Al conectar, el proceso de las consolas manda antes lo que ya había en pantalla,
@@ -3447,7 +3465,7 @@ function enchufar(t) {
     if (TERMS[t.id] !== x) return;
     const ws = x.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
     let abierta = false;
-    ws.onopen = () => { abierta = true; if (avisada || intento) term.reset(); intento = 0; avisada = false; tam(); };
+    ws.onopen = () => { abierta = true; if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
     ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
     ws.onclose = () => {
       if (TERMS[t.id] !== x || x.ws !== ws) return;
