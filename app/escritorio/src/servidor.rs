@@ -102,11 +102,14 @@ impl Estado {
         self.datos.join("modelos")
     }
 
-    /// Los avisos de las consolas que siguen abiertas, del más antiguo al más nuevo.
+    /// Los avisos de las consolas que siguen abiertas, del más antiguo al más nuevo. Un aviso es de una consola concreta
+    /// (su número y su proceso): si el proceso de las consolas se reinicia, las reabiertas pueden repetir número, y el
+    /// aviso de antes no debe llevar a otra consola ni quedarse en "Te necesita" sin llevar a ninguna.
     pub fn avisos(&self) -> Value {
-        let ids: Vec<u64> = self.terminales.lista().as_array().map(|l| l.iter().filter(|t| t["viva"] == true).filter_map(|t| t["id"].as_u64()).collect()).unwrap_or_default();
+        let vivas: Vec<(u64, Value)> = self.terminales.lista().as_array().map(|l| l.iter().filter(|t| t["viva"] == true).filter_map(|t| Some((t["id"].as_u64()?, t["pid"].clone()))).collect()).unwrap_or_default();
         let mut a = self.avisos.lock().unwrap();
-        a.retain(|id, _| ids.is_empty() || ids.contains(id));
+        // Sin lista (el proceso de las consolas aún no contesta) no se tira nada: vuelve a mirarse cuando conteste.
+        a.retain(|id, x| vivas.is_empty() || vivas.iter().any(|(i, pid)| i == id && (x["pid"].is_null() || &x["pid"] == pid)));
         let mut v: Vec<Value> = a.values().cloned().collect();
         v.sort_by_key(|x| x["t"].as_u64().unwrap_or(0));
         json!(v)
@@ -168,7 +171,7 @@ impl Estado {
     pub fn poner_aviso(&self, id: u64, evento: &str, que: &str) {
         let t = self.terminales.lista().as_array().and_then(|l| l.iter().find(|x| x["id"].as_u64() == Some(id)).cloned()).unwrap_or(Value::Null);
         self.avisos.lock().unwrap().insert(id, json!({"id": id, "evento": evento, "que": que, "t": ts(), "hora": hora(),
-            "titulo": t["titulo"], "sis": t["sis"], "cwd": t["cwd"]}));
+            "titulo": t["titulo"], "sis": t["sis"], "cwd": t["cwd"], "pid": t["pid"]}));
         self.emitir("avisos", &self.avisos());
     }
 
