@@ -8,7 +8,7 @@
 //!
 //! Una consola ejecuta cualquier cosa en esta máquina, así que: solo desde el ordenador (la puerta del móvil la
 //! cierra el filtro de aparatos), solo desde la propia página (Host y Origin de PactoCode, Origin obligatorio en el
-//! WebSocket), solo en carpetas dentro de la carpeta personal y solo "claude" o "shell".
+//! WebSocket), solo en carpetas dentro de la carpeta personal y solo un agente (Claude Code, Codex CLI, Gemini CLI; ver `agente/`) o "shell".
 
 use crate::servidor::Estado;
 use axum::extract::ws::{Message, WebSocket};
@@ -44,18 +44,6 @@ pub fn ejecutable() -> std::io::Result<PathBuf> {
         Some(a) => Ok(PathBuf::from(a)),
         None => std::env::current_exe(),
     }
-}
-
-/// Dónde está `claude`. Un servicio de systemd no lleva el PATH de la persona: se busca en el PATH y en los sitios
-/// donde lo dejan sus instaladores (el suyo, npm, nvm).
-fn buscar_claude() -> Option<PathBuf> {
-    let mut sitios: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    let c = casa();
-    sitios.extend([c.join(".local/bin"), c.join(".claude/local"), c.join(".npm-global/bin"), c.join(".bun/bin"), PathBuf::from("/usr/local/bin")]);
-    let mut nvm: Vec<PathBuf> = std::fs::read_dir(c.join(".nvm/versions/node")).into_iter().flatten().flatten().map(|d| d.path().join("bin")).collect();
-    nvm.sort();
-    sitios.extend(nvm.into_iter().rev());
-    sitios.into_iter().map(|d| d.join("claude")).find(|f| f.is_file())
 }
 
 pub fn socket(datos: &Path) -> PathBuf {
@@ -116,13 +104,106 @@ fn asegurar(e: &Estado) -> Result<(), String> {
 
 /// Pregunta la lista al proceso de las consolas (sin arrancarlo) y avisa a la página si ha cambiado.
 pub fn refrescar(e: &Estado) -> Value {
-    let v = hablar(&e.datos, &json!({"op": "lista"})).ok().filter(Value::is_array).unwrap_or_else(|| json!([]));
+    let mut r = hablar(&e.datos, &json!({"op": "lista"})).ok().filter(Value::is_array);
+    // Solo con respuesta: si el proceso de las consolas no está (la máquina se apagó), lo guardado se queda para reabrirlas.
+    if let Some(l) = &mut r {
+        guardar_abiertas(e, l);
+        // Si su agente trabaja o espera, para la página (de cualquier agente, no solo de Claude Code).
+        for t in l.as_array_mut().unwrap() {
+            if t["viva"] == true {
+                if let Some(es) = estado_consola(e, t) {
+                    t["estado"] = json!(es);
+                }
+            }
+        }
+    }
+    let v = r.unwrap_or_else(|| json!([]));
     let cambia = *e.terminales.ultima.lock().unwrap() != v;
     if cambia {
         *e.terminales.ultima.lock().unwrap() = v.clone();
         e.emitir("terminales", &v);
+        // Las consolas cambiaron: fuera los avisos de las que ya no están (tras reabrirlas, los de antes llevaban a ninguna).
+        if v.as_array().is_some_and(|l| !l.is_empty()) {
+            e.emitir("avisos", &e.avisos());
+        }
     }
     v
+}
+
+/* ---------- Tras un apagón: las consolas vuelven con su sesión ----------
+   `consolas.json` (carpeta de datos) lleva las consolas vivas con lo necesario para reabrirlas: proyecto, programa,
+   título, cuenta, carpeta y, de Claude Code, su sesión (la que deja su barra de estado). Se reescribe mientras el
+   proceso de las consolas contesta; si se apaga la máquina, se queda como estaba y el siguiente arranque las reabre
+   (`reabrir`), Claude Code con `--resume`. Cerrar una consola a mano la quita de la lista. */
+
+fn abiertas_fichero(e: &Estado) -> PathBuf {
+    e.datos.join("consolas.json")
+}
+
+fn leer_abiertas(e: &Estado) -> Vec<Value> {
+    std::fs::read_to_string(abiertas_fichero(e)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn guardar_abiertas(e: &Estado, lista: &Value) {
+    let antes = leer_abiertas(e);
+    let dir = e.datos.join("barras");
+    let l: Vec<Value> = lista.as_array().into_iter().flatten().filter(|t| t["viva"] == true).map(|t| {
+        let id = t["id"].as_u64().unwrap_or(0);
+        let barra: Value = std::fs::read_to_string(dir.join(format!("c{id}.json"))).ok().and_then(|x| serde_json::from_str(&x).ok()).unwrap_or(Value::Null);
+        let previa = antes.iter().find(|x| x["id"].as_u64() == Some(id));
+        // Lo que el agente dice de ese proceso (Claude Code: `sessions/<pid>.json`, con la sesión en curso, que cambia
+        // con /clear o /resume). Si no, la barra de estado (o la sesión que dejaron sus avisos); y una consola recién
+        // reabierta, la que ya se guardó.
+        let viva = crate::agente::de(t["orden"].as_str().unwrap_or("")).zip(t["pid"].as_u64())
+            .and_then(|(a, pid)| a.sesion(pid as u32, t["cuenta"].as_str().unwrap_or("desarrollo")));
+        let (sv, nv) = (viva.as_ref().map(|v| json!(v.id)).unwrap_or(Value::Null), viva.as_ref().map(|v| json!(v.nombre)).unwrap_or(Value::Null));
+        let sesion = [&sv, &barra["sesion"], previa.map(|p| &p["sesion"]).unwrap_or(&Value::Null)].into_iter()
+            .find_map(|v| v.as_str().filter(|s| crate::agente::sesion_valida(s)).map(String::from));
+        let nombre = [&nv, &barra["nombre"], previa.map(|p| &p["nombre"]).unwrap_or(&Value::Null)].into_iter()
+            .find_map(|v| v.as_str().filter(|s| !s.is_empty()).map(String::from));
+        json!({"id": id, "sis": t["sis"], "orden": t["orden"], "titulo": t["titulo"], "cuenta": t["cuenta"], "cwd": t["cwd"], "sesion": sesion, "nombre": nombre})
+    }).collect();
+    if l == antes {
+        return;
+    }
+    let tmp = abiertas_fichero(e).with_extension("json.tmp");
+    if std::fs::write(&tmp, serde_json::to_vec_pretty(&l).unwrap()).is_ok() {
+        let _ = std::fs::rename(&tmp, abiertas_fichero(e));
+    }
+}
+
+/// Al arrancar: si el proceso de las consolas no está y había consolas abiertas, las reabre como estaban. Si ya
+/// está (solo se reinició el servidor), no hace nada: las consolas siguen vivas.
+pub fn reabrir(e: &Arc<Estado>) {
+    if UnixStream::connect(socket(&e.datos)).is_ok() {
+        return;
+    }
+    let antes = leer_abiertas(e);
+    if antes.is_empty() {
+        return;
+    }
+    let mut nuevas = Vec::new();
+    for c in &antes {
+        let (sis, que) = (c["sis"].as_str().unwrap_or(""), c["orden"].as_str().unwrap_or("claude"));
+        let carpeta = c["cwd"].as_str().map(PathBuf::from).filter(|p| p.is_dir());
+        match abrir_con(e, sis, que, carpeta, None, None, Some(c)) {
+            Ok(r) => {
+                let mut n = c.clone();
+                n["id"] = r["id"].clone();
+                if let (Some(viejo), Some(nuevo)) = (c["id"].as_u64(), r["id"].as_u64()) {
+                    crate::tareas::cambiar_consola(e, viejo, nuevo);
+                }
+                nuevas.push(n);
+            }
+            Err(err) => eprintln!("[pactocode] no pude reabrir la consola {}: {err}", c["titulo"].as_str().unwrap_or("")),
+        }
+    }
+    // Con los números nuevos, para que la sesión siga guardada hasta que cada consola pinte su barra.
+    let tmp = abiertas_fichero(e).with_extension("json.tmp");
+    if std::fs::write(&tmp, serde_json::to_vec_pretty(&nuevas).unwrap()).is_ok() {
+        let _ = std::fs::rename(&tmp, abiertas_fichero(e));
+    }
+    refrescar(e);
 }
 
 /// Cada 2 s, por si una consola termina sola (se sale de la shell, Claude Code acaba), y para repartir peticiones.
@@ -165,9 +246,9 @@ fn repartir(e: &Estado, consolas: &Value) {
         let carpeta = p["sis"].as_str().and_then(|s| e.modelos.lock().unwrap().get(s)?["sistema"]["fuente"]["ruta"].as_str().map(String::from))
             .or_else(|| p["carpeta"].as_str().map(String::from));
         let libre = consolas.as_array().into_iter().flatten().find(|t| {
-            t["orden"] == "claude" && t["viva"] == true && !usadas.contains(&t["id"].as_u64())
+            t["orden"] != "shell" && t["viva"] == true && !usadas.contains(&t["id"].as_u64())
                 && toca(carpeta.as_deref(), Path::new(t["cwd"].as_str().unwrap_or("")), pacto.as_deref())
-                && t["pid"].as_u64().and_then(|pid| crate::agentes::sesion_de(pid as u32)).is_some_and(|s| s["estado"] == "esperando")
+                && estado_consola(e, t).as_deref() == Some("esperando")
         });
         let Some(t) = libre else { continue };
         usadas.insert(t["id"].as_u64());
@@ -180,6 +261,20 @@ fn repartir(e: &Estado, consolas: &Value) {
             let _ = hablar(&e.datos, &json!({"op": "escribir", "id": t["id"], "texto": "\r"}));
             e.recogida(&[id], t["pid"].as_u64().unwrap_or(0) as u32);
         }
+    }
+}
+
+/// Si el agente de una consola trabaja o espera: lo que diga el propio agente (Claude Code) o, si no lo dice, lo que
+/// dijo su último aviso (termina o espera: esperando; sigue: trabajando). None si no se sabe.
+pub fn estado_consola(e: &Estado, t: &Value) -> Option<String> {
+    let ag = crate::agente::de(t["orden"].as_str()?)?;
+    if ag.puede().estado {
+        return ag.sesion(t["pid"].as_u64()? as u32, t["cuenta"].as_str().unwrap_or("desarrollo")).map(|s| s.estado);
+    }
+    match e.ultimo_evento(t["id"].as_u64()?)?.as_str() {
+        "termina" | "espera" => Some("esperando".into()),
+        "sigue" => Some("trabajando".into()),
+        _ => None,
     }
 }
 
@@ -219,18 +314,61 @@ fn casa_correo(patron: &str, correo: &str) -> bool {
     match p.strip_prefix('*') { Some(dom) => c.ends_with(dom), None => p == c }
 }
 
-/// Con qué cuenta de Claude Code se abren las consolas de un proyecto, y por qué: la elegida a mano, la de su área
-/// (`~/Projects/areas.md`) o, si no, la misma con la que corre PactoCode.
+/// El agente con que se abren las consolas de un proyecto: el elegido (`cuentas.json`, `agentes`) o Claude Code.
+pub fn agente_elegido(e: &Estado, sis: &str) -> &'static dyn crate::agente::Agente {
+    ajustes(e)["agentes"][sis].as_str().and_then(crate::agente::de).unwrap_or(&crate::agente::Claude)
+}
+
+/// Elige el agente de un proyecto; vacío, vuelve a Claude Code. La cuenta elegida a mano era de otro agente: se olvida.
+pub fn elegir_agente(e: &Estado, sis: &str, id: &str) -> Result<Value, String> {
+    let mut aj = ajustes(e);
+    if !aj["agentes"].is_object() {
+        aj["agentes"] = json!({});
+    }
+    if id.is_empty() || id == "claude" {
+        aj["agentes"].as_object_mut().unwrap().remove(sis);
+    } else if crate::agente::de(id).is_none() {
+        return Err(format!("No conozco el agente \"{id}\"."));
+    } else {
+        aj["agentes"][sis] = json!(id);
+    }
+    if let Some(p) = aj["proyectos"].as_object_mut() {
+        p.remove(sis);
+    }
+    guardar_ajustes(e, &aj)?;
+    Ok(cuenta(e, sis))
+}
+
+/// El correo indicado a mano de una cuenta: las de Claude Code, por su nombre (como siempre); las de otro agente,
+/// "agente:cuenta".
+fn clave_correo(ag: &dyn crate::agente::Agente, cuenta: &str) -> String {
+    if ag.id() == "claude" { cuenta.to_string() } else { format!("{}:{cuenta}", ag.id()) }
+}
+
+/// Con qué agente y qué cuenta se abren las consolas de un proyecto, y por qué.
 pub fn cuenta(e: &Estado, sis: &str) -> Value {
-    let todas = crate::agentes::cuentas();
-    let propia = std::env::var("CLAUDE_CONFIG_DIR").ok().and_then(|d| Path::new(d.trim_end_matches('/')).file_name()?.to_str()?.strip_prefix(".claude-").map(String::from))
-        .unwrap_or_else(|| "desarrollo".into());
+    cuenta_para(e, sis, agente_elegido(e, sis))
+}
+
+/// Con qué cuenta de un agente se abren las consolas de un proyecto, y por qué: la elegida a mano, la de la regla
+/// "dueño en GitHub -> correo", la de su área (`~/Projects/areas.md`, solo Claude Code) o, si no, la misma con la que
+/// corre PactoCode.
+pub fn cuenta_para(e: &Estado, sis: &str, ag: &dyn crate::agente::Agente) -> Value {
+    let todas = ag.cuentas();
+    let claude = ag.id() == "claude";
+    let propia = if claude {
+        std::env::var("CLAUDE_CONFIG_DIR").ok().and_then(|d| Path::new(d.trim_end_matches('/')).file_name()?.to_str()?.strip_prefix(".claude-").map(String::from))
+            .filter(|c| todas.contains(c)).unwrap_or_else(|| "desarrollo".into())
+    } else {
+        "desarrollo".into()
+    };
     let carpeta = if sis.is_empty() { Some(e.carpeta_propia().to_string_lossy().into_owned()) }
         else { e.modelos.lock().unwrap().get(sis).and_then(|m| m["sistema"]["fuente"]["ruta"].as_str().map(String::from)) };
     let aj = ajustes(e);
     let correos: Vec<(String, Option<String>)> = todas.iter()
-        .map(|t| (t.clone(), aj["correos"][t].as_str().filter(|c| c.contains('@')).map(String::from).or_else(|| crate::agentes::correo_de(t)))).collect();
-    let area = carpeta.as_deref().and_then(crate::agentes::cuenta_de_area);
+        .map(|t| (t.clone(), aj["correos"][clave_correo(ag, t)].as_str().filter(|c| c.contains('@')).map(String::from).or_else(|| ag.correo(t)))).collect();
+    // Las áreas reparten cuentas de Claude Code.
+    let area = carpeta.as_deref().filter(|_| claude).and_then(crate::agentes::cuenta_de_area).filter(|(_, c)| todas.contains(c));
     let dueno = carpeta.as_deref().and_then(dueno_github);
     let regla = dueno.as_ref().and_then(|d| aj["reglas"].as_array()?.iter().find(|r| r["github"].as_str().is_some_and(|g| g.eq_ignore_ascii_case(d))).cloned());
     let mut aviso = None;
@@ -239,7 +377,8 @@ pub fn cuenta(e: &Estado, sis: &str) -> Value {
         let patron = r["correo"].as_str().unwrap_or("");
         let validas: Vec<&String> = correos.iter().filter(|(_, c)| c.as_deref().is_some_and(|c| casa_correo(patron, c))).map(|(t, _)| t).collect();
         if validas.is_empty() {
-            aviso = Some(format!("La regla de {} pide una cuenta con el correo {patron} y no hay ninguna en esta máquina. Créala en una shell con CLAUDE_CONFIG_DIR=~/.claude-NOMBRE claude y /login.", r["github"].as_str().unwrap_or("")));
+            aviso = Some(format!("La regla de {} pide una cuenta de {} con el correo {patron} y no hay ninguna en esta máquina. {}",
+                r["github"].as_str().unwrap_or(""), ag.nombre(), ag.como_crear_cuenta()));
             return None;
         }
         Some(area.as_ref().and_then(|(_, a)| validas.iter().find(|t| **t == a)).copied().unwrap_or(validas[0]).clone())
@@ -256,23 +395,66 @@ pub fn cuenta(e: &Estado, sis: &str) -> Value {
         Some(c) => (c.to_string(), "elegida por ti".to_string()),
         None => (ca.clone(), porque_a.clone()),
     };
-    json!({"cuenta": c, "porque": porque, "auto": {"cuenta": ca, "porque": porque_a}, "aviso": aviso, "github": dueno, "reglas": aj["reglas"],
-        "cuentas": correos.iter().map(|(t, co)| json!({"cuenta": t, "correo": co, "a_mano": aj["correos"][t].is_string(),
-            "nivel": crate::agentes::nivel_cuota(t)})).collect::<Vec<_>>()})
+    json!({"agente": ag.id(), "agente_nombre": ag.nombre(), "empresa": ag.empresa(), "agentes": crate::agente::lista(),
+        "cuenta": c, "porque": porque, "auto": {"cuenta": ca, "porque": porque_a}, "aviso": aviso, "github": dueno, "reglas": aj["reglas"],
+        "cuentas": correos.iter().map(|(t, co)| json!({"cuenta": t, "correo": co, "a_mano": aj["correos"][clave_correo(ag, t)].is_string(),
+            "nivel": if claude { json!(crate::agentes::nivel_cuota(t)) } else { json!("SIN") }})).collect::<Vec<_>>()})
 }
 
-/// Elige a mano la cuenta de un proyecto; vacía, vuelve a la automática (regla de GitHub, área o la de PactoCode).
+/// Elige a mano la cuenta de un proyecto (del agente del proyecto); vacía, vuelve a la automática.
 pub fn elegir_cuenta(e: &Estado, sis: &str, c: &str) -> Result<Value, String> {
     let mut aj = ajustes(e);
+    let ag = agente_elegido(e, sis);
     if c.is_empty() {
         aj["proyectos"].as_object_mut().unwrap().remove(sis);
-    } else if !crate::agentes::cuentas().iter().any(|t| t == c) {
-        return Err(format!("No hay ninguna cuenta \"{c}\" en esta máquina."));
+    } else if !ag.cuentas().iter().any(|t| t == c) {
+        return Err(format!("No hay ninguna cuenta \"{c}\" de {} en esta máquina.", ag.nombre()));
     } else {
         aj["proyectos"][sis] = json!(c);
     }
     guardar_ajustes(e, &aj)?;
     Ok(cuenta(e, sis))
+}
+
+/// El gancho de avisos de los agentes, al día en la carpeta de datos (los ganchos de Codex y Gemini lo llaman ahí).
+pub fn script_aviso(e: &Estado) -> Result<PathBuf, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let f = e.datos.join("pactocode-aviso.sh");
+    let texto = include_str!("../avisos/pactocode-aviso.sh");
+    if std::fs::read_to_string(&f).ok().as_deref() != Some(texto) {
+        std::fs::write(&f, texto).map_err(|x| x.to_string())?;
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).map_err(|x| x.to_string())?;
+    }
+    Ok(f)
+}
+
+/// "Conectar" un agente con PactoCode: añadir a su configuración los ganchos de "Te necesita" y, si no se le puede
+/// pasar al lanzarlo, el MCP de PactoCode. Sin `aplicar`, solo dice qué fichero cambiaría y cómo quedaría, para
+/// enseñarlo antes; con `aplicar`, lo escribe (con una copia `.antes-pactocode` del que había).
+pub fn conectar_agente(e: &Estado, id: &str, cuenta: &str, aplicar: bool) -> Result<Value, String> {
+    let ag = crate::agente::de(id).ok_or("No conozco ese agente.")?;
+    if !ag.cuentas().iter().any(|c| c == cuenta) {
+        return Err(format!("No hay ninguna cuenta \"{cuenta}\" de {} en esta máquina.", ag.nombre()));
+    }
+    let exe = ejecutable().map_err(|x| x.to_string())?;
+    let aviso = script_aviso(e)?;
+    let Some((f, nuevo)) = ag.conectar(cuenta, &aviso, &exe) else {
+        return Ok(json!({"hecho": true, "que": format!("{} ya está conectado con PactoCode en esta cuenta.", ag.nombre())}));
+    };
+    let antes = std::fs::read_to_string(&f).ok();
+    if !aplicar {
+        return Ok(json!({"hecho": false, "fichero": f, "antes": antes, "despues": nuevo}));
+    }
+    if let Some(d) = f.parent() {
+        std::fs::create_dir_all(d).map_err(|x| x.to_string())?;
+    }
+    if let Some(a) = &antes {
+        std::fs::write(f.with_extension("json.antes-pactocode"), a).map_err(|x| x.to_string())?;
+    }
+    let tmp = f.with_extension("json.tmp");
+    std::fs::write(&tmp, &nuevo).map_err(|x| x.to_string())?;
+    std::fs::rename(&tmp, &f).map_err(|x| x.to_string())?;
+    Ok(json!({"hecho": true, "fichero": f, "que": format!("{} conectado: avisa a Te necesita{}.", ag.nombre(), if ag.puede().mcp_por_orden { "" } else { " y usa el MCP de PactoCode" })}))
 }
 
 /// Cambia las reglas "dueño en GitHub -> correo de la cuenta" y, si vienen, los correos de las cuentas.
@@ -286,8 +468,12 @@ pub fn cambiar_reglas(e: &Estado, reglas: &Value, correos: &Value) -> Result<Val
     let mut aj = ajustes(e);
     aj["reglas"] = json!(l);
     if let Some(m) = correos.as_object() {
-        let todas = crate::agentes::cuentas();
-        let mut c = serde_json::Map::new();
+        // Las claves válidas: las cuentas de cada agente ("cuenta" para Claude Code, "agente:cuenta" para los demás).
+        let todas: Vec<String> = crate::agente::todos().iter().flat_map(|a| a.cuentas().into_iter().map(|t| clave_correo(*a, &t))).collect();
+        // Solo se cambian los agentes que vienen; los correos de los demás se quedan.
+        let grupo = |k: &str| k.split_once(':').map(|(a, _)| a.to_string()).unwrap_or_default();
+        let vienen: std::collections::HashSet<String> = m.keys().map(|k| grupo(k)).collect();
+        let mut c: serde_json::Map<String, Value> = aj["correos"].as_object().cloned().unwrap_or_default().into_iter().filter(|(k, _)| !vienen.contains(&grupo(k))).collect();
         for (k, v) in m {
             if let Some(v) = v.as_str().map(str::trim).filter(|v| v.contains('@')) {
                 if todas.contains(k) {
@@ -301,13 +487,28 @@ pub fn cambiar_reglas(e: &Estado, reglas: &Value, correos: &Value) -> Result<Val
     Ok(aj["reglas"].clone())
 }
 
-/// Abre una consola. `que`: "claude" (Claude Code conectado a PactoCode) o "shell". `sis`: el proyecto, para la carpeta.
+/// Abre una consola. `que`: un agente ("claude", "codex", "gemini"; "agente" = el del proyecto), conectado a PactoCode, o "shell". `sis`: el proyecto, para la carpeta.
 pub fn abrir(e: &Arc<Estado>, sis: &str, que: &str) -> Result<Value, String> {
     abrir_en(e, sis, que, None, None, None)
 }
 
 /// Como `abrir`, pero en otra carpeta (la de una tarea), con otro título y, para Claude Code, un primer mensaje.
 pub fn abrir_en(e: &Arc<Estado>, sis: &str, que: &str, carpeta: Option<PathBuf>, titulo_dado: Option<String>, primer: Option<String>) -> Result<Value, String> {
+    abrir_con(e, sis, que, carpeta, titulo_dado, primer, None)
+}
+
+/// `vuelta`: una consola guardada en `consolas.json` que se reabre con su título, su cuenta y su sesión.
+fn abrir_con(e: &Arc<Estado>, sis: &str, que: &str, carpeta: Option<PathBuf>, titulo_dado: Option<String>, primer: Option<String>, vuelta: Option<&Value>) -> Result<Value, String> {
+    // El agente: el de la consola (Claude Code, Codex…); "agente", el del proyecto; para una shell, también el del
+    // proyecto, cuya cuenta hereda.
+    let ag = match que {
+        "shell" | "agente" => agente_elegido(e, sis),
+        id => crate::agente::de(id).ok_or("Solo hay consolas de un agente (Claude Code, Codex CLI, Gemini CLI) o de \"shell\".")?,
+    };
+    // La cuenta: la de la consola que vuelve, si sigue en esta máquina; si no, la que toca al proyecto.
+    let cu = vuelta.and_then(|v| v["cuenta"].as_str()).filter(|c| !c.is_empty() && ag.config(c).is_dir()).map(String::from)
+        .unwrap_or_else(|| cuenta_para(e, sis, ag)["cuenta"].as_str().unwrap_or("desarrollo").to_string());
+    let titulo_dado = titulo_dado.or_else(|| vuelta.and_then(|v| v["titulo"].as_str()).map(String::from));
     let (cwd, nombre) = if sis.is_empty() {
         (e.carpeta_propia(), "PactoCode".to_string())
     } else {
@@ -322,37 +523,35 @@ pub fn abrir_en(e: &Arc<Estado>, sis: &str, que: &str, carpeta: Option<PathBuf>,
     if !cwd.starts_with(casa()) || !cwd.is_dir() {
         return Err("Solo se abren consolas en carpetas dentro de tu carpeta personal.".into());
     }
-    let (programa, args): (String, Vec<String>) = match que {
-        "claude" => {
-            let mut a = vec!["-n".to_string(), match &titulo_dado { Some(t) => format!("{t} de {nombre} (desde PactoCode)"), None => format!("{nombre} (desde PactoCode)") }];
-            // Conectada a PactoCode. En la carpeta de Pacto ya lo está por su .mcp.json; fuera, con un fichero aparte.
-            if !std::fs::read_to_string(cwd.join(".mcp.json")).unwrap_or_default().contains("pactocode") {
-                let f = e.datos.join("mcp-pactocode.json");
-                let exe = ejecutable().map_err(|x| x.to_string())?;
-                let conf = json!({"mcpServers": {"pactocode": {"command": exe, "args": ["--mcp"]}}});
-                std::fs::write(&f, serde_json::to_vec_pretty(&conf).unwrap()).map_err(|x| x.to_string())?;
-                a.extend(["--mcp-config".into(), f.to_string_lossy().into_owned()]);
-            }
-            // El primer mensaje va al final, como argumento: Claude Code arranca con él ya escrito y enviado. Detrás de
-            // `--`, porque --mcp-config admite varios ficheros y se lo tragaría como uno más.
-            if let Some(p) = &primer {
-                a.extend(["--".to_string(), p.clone()]);
-            }
-            let claude = buscar_claude().ok_or("No encuentro claude (Claude Code). Instálalo o ponlo en el PATH.")?;
-            (claude.to_string_lossy().into_owned(), a)
-        }
-        "shell" => (std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into()), vec!["-l".into()]),
-        _ => return Err("Solo hay consolas de \"claude\" o de \"shell\".".into()),
+    let que = if que == "agente" { ag.id() } else { que };
+    let (programa, args): (String, Vec<String>) = if que == "shell" {
+        (std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into()), vec!["-l".into()])
+    } else {
+        let n = match (vuelta.and_then(|v| v["nombre"].as_str()), &titulo_dado) {
+            (Some(n), _) => n.to_string(),
+            (None, Some(t)) if vuelta.is_none() => format!("{t} de {nombre} (desde PactoCode)"),
+            _ => format!("{nombre} (desde PactoCode)"),
+        };
+        let programa = ag.programa().ok_or(format!("No encuentro {} en esta máquina. Instálalo o ponlo en el PATH.", ag.nombre()))?;
+        let exe = ejecutable().map_err(|x| x.to_string())?;
+        // La conversación de antes del apagón, si el agente la guardó.
+        let reanudar = vuelta.and_then(|v| v["sesion"].as_str()).filter(|s| ag.puede().reanudar && ag.guardada(&cu, s));
+        let primer = primer.as_deref().filter(|_| ag.puede().primer_mensaje);
+        let args = ag.orden(&crate::agente::Lanzar { cwd: &cwd, nombre: &n, datos: &e.datos, pactocode: &exe, reanudar, primer })?;
+        (programa.to_string_lossy().into_owned(), args)
     };
     asegurar(e)?;
-    let n = refrescar(e).as_array().map(|l| l.iter().filter(|t| t["sis"] == sis && t["orden"] == que).count()).unwrap_or(0);
-    let titulo = titulo_dado.unwrap_or_else(|| format!("{} {}", if que == "claude" { "Claude" } else { "Shell" }, n + 1));
-    // La cuenta: "desarrollo" es ~/.claude (sin CLAUDE_CONFIG_DIR); cualquier otra, ~/.claude-NOMBRE. Vale también
-    // para la shell: un `claude` lanzado desde ella usa esa cuenta.
-    let cu = cuenta(e, sis)["cuenta"].as_str().unwrap_or("desarrollo").to_string();
+    // El número sigue al más alto de las consolas abiertas, no a cuántas hay: tras cerrar "Claude 2" de tres, la
+    // nueva sería otra "Claude 3", y "Te necesita" y las pestañas no sabrían distinguirlas.
+    let base = if que == "shell" { "Shell" } else { ag.nombre().split(' ').next().unwrap_or("Agente") };
+    let n = refrescar(e).as_array().map(|l| l.iter().filter(|t| t["sis"] == sis && t["orden"] == que)
+        .filter_map(|t| t["titulo"].as_str()?.strip_prefix(base)?.trim().parse::<u64>().ok()).max().unwrap_or(0)).unwrap_or(0);
+    let titulo = titulo_dado.unwrap_or_else(|| format!("{base} {}", n + 1));
+    // La cuenta del agente (para Claude Code, CLAUDE_CONFIG_DIR). Vale también para la shell: un agente lanzado desde
+    // ella usa esa cuenta.
     let mut env = json!({"TERM": "xterm-256color", "COLORTERM": "truecolor", "PACTOCODE_PUERTO": e.puerto.to_string()});
-    // La carpeta de claude, delante en el PATH: si es de npm o nvm, necesita el node de al lado.
-    if que == "claude" {
+    // La carpeta del agente, delante en el PATH: si es de npm o nvm, necesita el node de al lado.
+    if que != "shell" {
         if let Some(d) = Path::new(&programa).parent() {
             let resto = std::env::var_os("PATH").unwrap_or_default();
             let todo = std::env::join_paths(std::iter::once(d.to_path_buf()).chain(std::env::split_paths(&resto))).unwrap_or(resto);
@@ -366,10 +565,10 @@ pub fn abrir_en(e: &Arc<Estado>, sis: &str, que: &str, carpeta: Option<PathBuf>,
         env["LC_CTYPE"] = json!("C.UTF-8");
         quitar.push("LC_ALL");
     }
-    if cu == "desarrollo" {
-        quitar.push("CLAUDE_CONFIG_DIR");
-    } else {
-        env["CLAUDE_CONFIG_DIR"] = json!(casa().join(format!(".claude-{cu}")).to_string_lossy());
+    let en = ag.entorno(&cu);
+    quitar.extend(en.quitar.iter().map(String::as_str));
+    for (k, v) in &en.fijar {
+        env[k.as_str()] = json!(v);
     }
     // Un fichero propio de la consola, donde la barra de estado de Claude Code deja su cuenta, modelo, contexto y uso
     // (PACTOCODE_BARRA, ver statusline-command.sh). Su número lo da el proceso de las consolas al abrirla: entonces
@@ -530,8 +729,11 @@ struct Term {
 type Lista = Arc<Mutex<std::collections::BTreeMap<u64, Arc<Term>>>>;
 
 fn ficha(t: &Term) -> Value {
+    // El tamaño de la consola de verdad (columnas, filas): la página pinta a ese tamaño las pestañas que no se ven y lo
+    // que ya había en pantalla al conectar, porque los programas colocan el texto contando con él.
+    let tam = t.maestro.lock().ok().and_then(|m| m.get_size().ok()).map(|s| json!([s.cols, s.rows]));
     json!({"id": t.id, "sis": t.sis, "pid": t.pid, "titulo": t.titulo, "cuenta": t.cuenta, "cwd": t.cwd, "orden": t.orden, "creado": t.creado,
-        "viva": t.viva.load(std::sync::atomic::Ordering::Relaxed)})
+        "viva": t.viva.load(std::sync::atomic::Ordering::Relaxed), "tam": tam})
 }
 
 pub fn demonio(datos: PathBuf) {

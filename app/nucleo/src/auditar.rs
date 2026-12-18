@@ -198,6 +198,10 @@ fn secretos(raiz: &Path, ficheros: &[PathBuf], mapa: &Mapa, git: &mut Git) -> Ve
         }
         let Ok(texto) = fs::read_to_string(f) else { continue };
         for (n, l) in texto.lines().enumerate() {
+            // En Rust las pruebas van en el mismo fichero: desde #[cfg(test)] solo hay valores inventados.
+            if ext == "rs" && l.trim_start().starts_with("#[cfg(test)]") {
+                break;
+            }
             if l.len() > 2000 {
                 continue;
             }
@@ -415,6 +419,23 @@ mod pruebas {
         assert_eq!(s[0]["codigo"][0]["linea"], 2);
         assert_eq!(s[0]["piezas"][0], "app");
         assert!(!s[0].to_string().contains("q8Zr2LmP0vX7tKw9"), "el secreto no debe copiarse");
+    }
+
+    #[test]
+    fn no_mira_las_pruebas_de_rust() {
+        let dir = std::env::temp_dir().join(format!("pactocode-auditar-rs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/lib.rs"), "const C: &str = \"API_KEY = 'q8Zr2LmP0vX7tKw9'\";\n\n#[cfg(test)]\nmod pruebas {\n    const C: &str = \"TOKEN = 'aB3dE5fG7hJ9kL1mN'\";\n}\n").unwrap();
+        fs::write(dir.join("src/solo_pruebas.rs"), "pub fn f() {}\n\n#[cfg(test)]\nmod pruebas {\n    const C: &str = \"API_KEY = 'aB3dE5fG7hJ9kL1mN'\";\n}\n").unwrap();
+        let m = json!({"piezas": [{"id": "src", "tipo": "modulo", "codigo": [{"ruta": "src", "linea": 1}]}], "conexiones": []});
+        let h = auditar(&dir, &m);
+        let _ = fs::remove_dir_all(&dir);
+        let s: Vec<&Value> = h.iter().filter(|x| x["tipo"] == "seguridad").collect();
+        assert_eq!(s.len(), 1, "solo el de fuera de las pruebas: {h:?}");
+        assert_eq!(s[0]["codigo"].as_array().unwrap().len(), 1, "{s:?}");
+        assert_eq!(s[0]["codigo"][0]["ruta"], "src/lib.rs");
+        assert_eq!(s[0]["codigo"][0]["linea"], 1);
     }
 
     #[test]
