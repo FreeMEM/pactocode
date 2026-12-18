@@ -122,6 +122,10 @@ pub fn refrescar(e: &Estado) -> Value {
     if cambia {
         *e.terminales.ultima.lock().unwrap() = v.clone();
         e.emitir("terminales", &v);
+        // Las consolas cambiaron: fuera los avisos de las que ya no están (tras reabrirlas, los de antes llevaban a ninguna).
+        if v.as_array().is_some_and(|l| !l.is_empty()) {
+            e.emitir("avisos", &e.avisos());
+        }
     }
     v
 }
