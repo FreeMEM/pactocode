@@ -70,10 +70,18 @@ fn main() {
             std::env::set_var("PACTOCODE_PROTOTIPO", p);
         }
     }
+    // Y el binario pacto del compilador en Rust que trae el paquete, que se usa antes que el prototipo.
+    let vale = std::env::var_os("PACTOCODE_PACTO").is_some_and(|p| std::path::Path::new(&p).is_file());
+    if !vale {
+        let b = base().join("prototipo/bin/pacto");
+        if b.is_file() {
+            std::env::set_var("PACTOCODE_PACTO", b);
+        }
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let tiene = |f: &str| args.iter().any(|a| a == f);
     if tiene("--ayuda") || tiene("-h") || tiene("--help") {
-        println!("pactocode [--servidor | --mcp | --detectar RUTA [--json] | --medir [RUTA]]\n\nSin opciones abre la ventana. --detectar enseña el esqueleto y los problemas de una carpeta (con --json, el modelo entero); --medir cronometra un PactoCode en marcha y guarda las cifras en su modelo. Variables: PACTOCODE_PUERTO, PACTOCODE_DIR, PACTOCODE_DATOS, PACTOCODE_RAIZ, PACTOCODE_PROTOTIPO.");
+        println!("pactocode [--servidor | --mcp | --detectar RUTA [--json] | --medir [RUTA]]\n\nSin opciones abre la ventana. --detectar enseña el esqueleto y los problemas de una carpeta (con --json, el modelo entero); --medir cronometra un PactoCode en marcha y guarda las cifras en su modelo. Variables: PACTOCODE_PUERTO, PACTOCODE_DIR, PACTOCODE_DATOS, PACTOCODE_RAIZ, PACTOCODE_PROTOTIPO, PACTOCODE_PACTO.");
         return;
     }
     let puerto = std::env::var("PACTOCODE_PUERTO").ok().and_then(|p| p.parse().ok()).unwrap_or(8940);
