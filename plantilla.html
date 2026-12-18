@@ -3401,23 +3401,50 @@ function ponerTema(t) {
 }
 $('#tema').value = document.documentElement.dataset.tema || '';
 $('#tema').addEventListener('change', e => ponerTema(e.target.value));
+/* Las pestañas que no se ven no tienen ancho, y xterm se quedaría en 80×24. Pero el programa de la consola (Claude Code)
+   escribe para el tamaño de la consola de verdad y coloca el texto moviendo el cursor: pintado a otro ancho, sale
+   descolocado y no se arregla al ensancharlo. Así que lo que no se ve, y lo que ya había en pantalla al conectar, se
+   pinta al tamaño real de la consola (el que da su ficha) o, si el proceso de las consolas no lo dice, al último que
+   tuvo una consola a la vista en esta página. */
+let tamArea = null;
+const tamDe = id => (S.cons || []).find(t => t.id === Number(id))?.tam || tamArea;
+function aTamReal(id) {
+  const x = TERMS[id]; if (!x || (!x.el.hidden && x.el.offsetWidth)) return;
+  const c = tamDe(id); if (c && (x.term.cols !== c[0] || x.term.rows !== c[1])) x.term.resize(c[0], c[1]);
+}
 function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
   const el = document.createElement('div'); el.dataset.term = t.id; $('#cons-area').appendChild(el);
   const term = new Terminal({fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", "Symbols Nerd Font Mono", "JetBrains Mono", ui-monospace, monospace', fontSize: 13, cursorBlink: true, scrollback: 5000,
     theme: temaConsola()});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
-  const tam = () => { if (el.hidden || !el.offsetWidth) return; try { fit.fit(); } catch {} if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); };
-  ws.onopen = tam;
+  const c0 = t.tam || tamArea; if (c0) term.resize(c0[0], c0[1]);
+  const x = {term, fit, ws: null, el, tam: null};
+  const tam = x.tam = () => { if (el.hidden || !el.offsetWidth) return aTamReal(t.id); try { fit.fit(); } catch {} tamArea = [term.cols, term.rows]; if (x.ws?.readyState === 1) x.ws.send(JSON.stringify({tam: [term.cols, term.rows]})); };
+  /* La consola vive en su propio proceso (pactocode --consolas); el WebSocket pasa por el servidor. Si el servidor se
+     reinicia (systemctl --user restart pactocode, a menudo desde la propia consola), el WebSocket se cae pero la consola
+     sigue: se vuelve a conectar sola. Al conectar, el proceso de las consolas manda antes lo que ya había en pantalla,
+     así que la pantalla se limpia primero para no verlo dos veces. */
+  let intento = 0, avisada = false;
+  const conectar = () => {
+    if (TERMS[t.id] !== x) return;
+    const ws = x.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
+    let abierta = false;
+    ws.onopen = () => { abierta = true; if (avisada || intento) term.reset(); intento = 0; avisada = false; tam(); };
+    ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
+    ws.onclose = () => {
+      if (TERMS[t.id] !== x || x.ws !== ws) return;
+      if (abierta && !avisada) { term.write('\r\n\x1b[2m[desconectada de PactoCode: reconectando…]\x1b[0m\r\n'); avisada = true; }
+      setTimeout(conectar, Math.min(500 * 2 ** intento++, 5000));
+    };
+  };
   el.addEventListener('focusin', tam);
-  ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
-  ws.onclose = () => { if (TERMS[t.id]) term.write('\r\n\x1b[2m[desconectada de PactoCode]\x1b[0m\r\n'); };
-  const enviar = d => { if (d && ws.readyState === 1) ws.send(JSON.stringify({in: d})); };
+  const enviar = d => { if (d && x.ws?.readyState === 1) x.ws.send(JSON.stringify({in: d})); };
   term.onData(enviar);
   componerAparte(term, el, enviar);
   pegarAparte(term, el, t.id, enviar);
-  return TERMS[t.id] = {term, fit, ws, el, tam};
+  TERMS[t.id] = x; conectar();
+  return x;
 }
 /* ---------- Te necesita: las consolas que esperan a la persona ----------
    Lo avisa el gancho de Claude Code de cada consola (~/.claude/pactocode-aviso.sh): pide un permiso, lleva rato
@@ -3533,7 +3560,7 @@ function pintarCons() {
   if (!act) { Object.values(TERMS).forEach(x => x.el.hidden = true); pintarBarra(); return; }
   cargarXterm().then(() => {
     mias.forEach(t => enchufar(t));
-    Object.entries(TERMS).forEach(([id, x]) => { x.el.hidden = Number(id) !== act; });
+    Object.entries(TERMS).forEach(([id, x]) => { x.el.hidden = Number(id) !== act; aTamReal(id); });
     const x = TERMS[act]; if (x) { requestAnimationFrame(() => { x.tam(); x.term.focus(); }); }
     pintarBarra();
   }).catch(err => toast(err.message));
@@ -4149,7 +4176,7 @@ async function conectar() {
   es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('avisos', ev => { S.avisos = JSON.parse(ev.data); pintarAvisos(); });
   es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
-  es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
+  es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); Object.keys(TERMS).forEach(aTamReal); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   // El estado de cada encargo (en cola, Claude en ello, respondió) sale en casi todos los paneles: se repinta el que esté
   // abierto, salvo mientras escribes en él (una nota, una pregunta), que no se pierda lo escrito.
