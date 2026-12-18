@@ -580,14 +580,29 @@ async fn tareas(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     sin_cache(Json(tokio::task::spawn_blocking(move || crate::tareas::lista(&e2)).await.unwrap_or_default()))
 }
 
+/// "Ciérralo": abre Claude Code en la raíz de un repositorio con trabajo sin cerrar, con el encargo de revisarlo y
+/// proponer cómo cerrarlo (nucleo::pendiente::encargo). Solo vale una raíz que hoy tenga algo pendiente: lo que llega
+/// de la página no elige carpetas a su antojo.
+fn cerrar_pendiente(e: &Arc<Estado>, raiz: &str) -> Result<Value, String> {
+    let modelos: Vec<Value> = e.modelos.lock().unwrap().values().cloned().collect();
+    let p = crate::github::sin_pr(nucleo::pendiente::todos(&modelos)).into_iter().find(|p| p["raiz"].as_str() == Some(raiz))
+        .ok_or("Ese repositorio ya no tiene nada sin cerrar.")?;
+    let sis = p["sistema"].as_str().unwrap_or("").to_string();
+    let c = crate::terminal::abrir_en(e, &sis, "claude", Some(PathBuf::from(raiz)), Some("Ciérralo".into()), Some(nucleo::pendiente::encargo(&p)))?;
+    if let Some(id) = c["id"].as_u64() {
+        e.poner_aviso(id, "espera", "te propondrá cómo cerrar lo pendiente: los commits, tras tu visto bueno");
+    }
+    Ok(c)
+}
+
 /// Trabajo sin cerrar en los repositorios de todos los sistemas: cambios sin commit, commits sin subir, ramas que no
-/// están en GitHub y git stash (nucleo::pendiente). Solo lee git.
+/// están en GitHub, ramas subidas sin PR y git stash (nucleo::pendiente y github::sin_pr). Solo lee git y GitHub.
 async fn pendiente(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
         return StatusCode::FORBIDDEN.into_response();
     }
     let modelos: Vec<Value> = e.modelos.lock().unwrap().values().cloned().collect();
-    sin_cache(Json(tokio::task::spawn_blocking(move || json!(nucleo::pendiente::todos(&modelos))).await.unwrap_or_default()))
+    sin_cache(Json(tokio::task::spawn_blocking(move || json!(crate::github::sin_pr(nucleo::pendiente::todos(&modelos)))).await.unwrap_or_default()))
 }
 
 async fn terminales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
@@ -1118,6 +1133,18 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        "/api/pendiente/cerrar" => {
+            if h.contains_key("x-pactocode-aparato") {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || cerrar_pendiente(&e2, v["raiz"].as_str().unwrap_or("")))
+                .await.unwrap_or_else(|_| Err("Falló al abrir la consola.".into()));
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/terminal/abrir" | "/api/terminal/cerrar" => {
             if h.contains_key("x-pactocode-aparato") {
                 return StatusCode::FORBIDDEN.into_response();
@@ -1198,6 +1225,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/aviso", post(recibir))
         .route("/api/tareas", get(tareas))
         .route("/api/pendiente", get(pendiente))
+        .route("/api/pendiente/cerrar", post(recibir))
         .route("/api/tareas/crear", post(recibir))
         .route("/api/tareas/consola", post(recibir))
         .route("/api/uso", get(uso))

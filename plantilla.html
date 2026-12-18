@@ -94,6 +94,12 @@ a.sis-chip:hover::after{content:"→";font-weight:400}
 .ini-cons{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center}
 .ini-cons .est-c{font-size:12.5px;color:var(--mute)}
 .ini-cons .est-c.trab{color:var(--claude)}
+.ini-prs{display:grid;grid-template-columns:1fr auto;gap:10px 10px;align-items:center}
+.ini-prs .sis-chip{margin-right:4px}
+.ini-prs .va{font-size:12px;font-weight:600;padding:1px 7px;border-radius:99px;white-space:nowrap;border:1px solid var(--line)}
+.ini-prs .va.mal{background:var(--sens);color:#fff;border-color:transparent}
+.ini-prs .va.listo{background:var(--cambia);color:#111;border-color:transparent}
+.ini-prs .bs{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .tema select{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--zona);padding:0 10px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -2195,9 +2201,15 @@ function pintarInicio() {
     const subir = p.ramas.filter(r => !r.sin_remota), solas = p.ramas.filter(r => r.sin_remota);
     for (const r of subir) partes.push(`<code>${esc(r.rama)}</code>: ${pl(r.commits, 'commit', 'commits')} sin subir (${hace(r.edad)})`);
     if (solas.length) partes.push(`${solas.length === 1 ? 'una rama' : `${solas.length} ramas`} que no ${solas.length === 1 ? 'está' : 'están'} en GitHub: ${solas.slice(0, 4).map(r => `<code>${esc(r.rama)}</code> (${pl(r.commits, 'commit', 'commits')})`).join(', ')}${solas.length > 4 ? ` y ${solas.length - 4} más` : ''}`);
+    // Ramas subidas sin PR: se trabaja con PR, y una rama en GitHub sin él no está en la lista de por fusionar.
+    for (const r of p.subidas || []) partes.push(`<code>${esc(r.rama)}</code>: en GitHub sin PR (${pl(r.commits, 'commit', 'commits')} que no ${r.commits === 1 ? 'está' : 'están'} en ${esc(p.principal || 'la rama principal')}, ${hace(r.edad)})`);
     if (p.stashes) partes.push(pl(p.stashes, 'git stash olvidado', 'git stash olvidados'));
     if (!p.con_remoto) partes.push('sin remoto: nada de esto está fuera de esta máquina');
-    items.push([p.olvidado ? 3 : 4, `${ir(p.sistema, 'recorridos')}Ver</button>`, `<b>${esc(p.nombre)}</b> <span class="calc">${esc(p.raiz)}</span>: ${partes.join('; ')}.`, p.olvidado ? 'olvidado' : 'sin cerrar']);
+    // Ciérralo: una consola de Claude Code en el repositorio que lo revisa y propone cómo cerrarlo. Si ya hay una abierta
+    // para él, el botón lleva a ella en vez de abrir otra.
+    const ya = S.cierre?.[p.raiz], viva = ya != null && (S.cons || []).some(c => c.id === ya);
+    const boton = viva ? `<button class="b" data-ir-consola="${ya}">Ir a su consola</button>` : `<button class="b" data-cerrar="${esc(p.raiz)}" title="Abre Claude Code aquí: revisa los cambios y te propone los commits, cada trabajo en su rama y con su PR. Subir, abrir un PR, borrar ramas o tirar un stash, solo si se lo confirmas.">Ciérralo</button>`;
+    items.push([p.olvidado ? 3 : 4, boton, `<a href="#${esc(p.sistema)}/recorridos/m"><b>${esc(p.nombre)}</b></a> <span class="calc">${esc(p.raiz)}</span>: ${partes.join('; ')}.`, p.olvidado ? 'olvidado' : 'sin cerrar']);
   }
   const esq = sis.filter(m => P[m.sistema.id].esqueleto);
   if (esq.length) items.push([4, '', `${esq.length === 1 ? 'Es un esqueleto' : 'Son esqueletos'}, Claude aún no ${esq.length === 1 ? 'lo ha' : 'los ha'} estudiado: ${esq.map(m => `<a href="#${esc(m.sistema.id)}/recorridos/m">${esc(m.sistema.nombre)}</a>`).join(', ')}.`, 'esqueleto']);
@@ -2216,6 +2228,7 @@ function pintarInicio() {
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
       ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div>`;
+  h += tarjetaPRs(sis);
   h += tarjetaClaude();
   h += tarjetaTareas();
   h += tarjetaServidores(sis);
@@ -2252,7 +2265,10 @@ function pintarInicio() {
 $('#inicio').addEventListener('click', e => {
   if (e.target.closest('[data-visto-todo]')) { for (const id of Object.keys(MOD)) VISTO[id] = huella(MOD[id]); guardarVisto(); PREVIO = JSON.parse(JSON.stringify(VISTO)); pintar(); return; }
   const b = e.target.closest('[data-ir-sis]'); if (!b || !MOD[b.dataset.irSis]) return;
-  S.inicio = false; cambiarSistema(b.dataset.irSis); S.lente = b.dataset.irLente || 'recorridos'; pintar(); });
+  S.inicio = false; cambiarSistema(b.dataset.irSis); S.lente = b.dataset.irLente || 'recorridos';
+  // Un PR concreto (PR por fusionar): se abre ya elegido en la lente GitHub.
+  if (b.dataset.irGh) { S.gh = b.dataset.irGh; if (GH[S.sis]?.prs.some(x => ghId(x) === S.gh)) cargarPR(S.sis, S.gh); }
+  pintar(); });
 $('#inicio').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (b && accionReglas(b.dataset.act, b.dataset.id)) { e.stopPropagation(); return; }
   const s2 = e.target.closest('[data-ini-sesion]'); if (!s2) return; e.stopPropagation();
@@ -3435,6 +3451,41 @@ $('#form-tarea').addEventListener('submit', async e => {
     if (v.consola != null) verConsola(v.consola); else pintarCons();
   } catch (x) { $('#msg-tarea').textContent = 'No se pudo: ' + x.message; } finally { $('#ok-tarea').disabled = false; }
 });
+/* PR por fusionar: todos los PR abiertos de los repositorios de todos los proyectos, del más viejo al más nuevo. Se
+   trabaja con PR en vez de subir a la rama principal, y esta es la lista de lo que falta por fusionar. Un PR sale una vez
+   aunque dos sistemas compartan repositorio: en el que más ficheros toca y, si empatan, en el más concreto. Revisar lo
+   abre en la lente GitHub de su sistema (lo que toca en el mapa y "Aprobar"); fusionar siempre lo decide la persona. */
+function comoVaPR(x) {
+  if (x.borrador) return ['borrador', ''];
+  if (x.checks === 'fallan') return ['las pruebas fallan', 'mal'];
+  if (x.checks === 'en curso') return ['pruebas en marcha', ''];
+  if (x.revision === 'CHANGES_REQUESTED') return ['piden cambios', 'mal'];
+  if (x.revision === 'APPROVED') return ['aprobado, falta fusionarlo', 'listo'];
+  return [x.checks === 'sin pruebas' ? 'sin pruebas, espera revisión' : 'pasa las pruebas, espera revisión', 'listo'];
+}
+function prsPorFusionar(sis) {
+  const vistos = {};
+  for (const m of sis) for (const x of GH[m.sistema.id]?.prs || []) {
+    const k = ghId(x), hondo = (m.sistema.fuente?.ruta || '').length, d = vistos[k];
+    if (!d || x.ficheros > d.x.ficheros || (x.ficheros === d.x.ficheros && hondo > d.hondo)) vistos[k] = {x, id: m.sistema.id, hondo};
+  }
+  const l = Object.values(vistos);
+  // Los que comparten ficheros con otro abierto del mismo repositorio: el segundo en fusionarse puede chocar.
+  const rutas = v => new Set(v.x.rutas || []);
+  for (const a of l) a.choca = l.filter(b => b !== a && !b.x.borrador && !a.x.borrador && b.x.repo === a.x.repo && [...rutas(b)].some(r => rutas(a).has(r))).map(b => b.x.numero);
+  return l.sort((a, b) => (a.x.borrador - b.x.borrador) || (a.x.creado || a.x.actualizado || '').localeCompare(b.x.creado || b.x.actualizado || ''));
+}
+function tarjetaPRs(sis) {
+  if (!S.vivo || S.puerta === 'aparato') return '';
+  const l = prsPorFusionar(sis), leyendo = S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : '';
+  const vivos = l.filter(v => !v.x.borrador).length;
+  const fila = ({x, id, choca}) => { const [va, k] = comoVaPR(x);
+    return `<span>${chipSis(id)}<b>${esc(x.repo.split('/').pop())}#${x.numero}</b> ${esc(x.titulo)}<br><span class="va ${k}">${esc(va)}</span> <span class="calc">abierto ${esc(cuandoGH(x.creado || x.actualizado))}${x.autor ? ` por ${esc(x.autor)}` : ''} · ${pl(x.ficheros, 'fichero', 'ficheros')}${choca.length ? ` · comparte ficheros con ${choca.map(n => '#' + n).join(', ')}: el segundo en fusionarse puede chocar` : ''}</span></span>` +
+      `<span class="bs"><button class="b" data-ir-sis="${esc(id)}" data-ir-lente="github" data-ir-gh="${esc(ghId(x))}" title="Lo abre en la lente GitHub: qué toca en el mapa, pedir a Claude que lo revise y aprobarlo">Revisar</button><a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">GitHub</a></span>`; };
+  return `<div class="tarjeta"><h3>PR por fusionar <span class="calc">${vivos}</span></h3>${leyendo}` +
+    (l.length ? `<div class="ini-prs">${l.map(fila).join('')}</div>` : `<p class="calc" style="margin:0">${S.ghTodos ? '' : 'Ningún PR abierto en los repositorios de tus proyectos.'}</p>`) +
+    `<p class="calc" style="margin:8px 0 0">Del más viejo al más nuevo. Fusionar lo decides tú: Revisar lo abre en su lente GitHub, y si lo apruebas allí, Claude lo fusiona con tu permiso.</p></div>`;
+}
 function tarjetaTareas() {
   const l = (S.tareas || []).filter(t => t.estado !== 'sin carpeta'); if (!l.length || S.puerta === 'aparato') return '';
   const est = t => { const a = t.consola != null && avisoDe(t.consola);
@@ -3448,6 +3499,12 @@ function tarjetaTareas() {
 }
 $('#inicio').addEventListener('click', async e => {
   const c = e.target.closest('[data-ir-consola]'); if (c) { e.stopPropagation(); verConsola(Number(c.dataset.irConsola)); return; }
+  const z = e.target.closest('[data-cerrar]'); if (z) { e.stopPropagation(); z.disabled = true;
+    const raiz = z.dataset.cerrar;
+    const v = await fetch('/api/pendiente/cerrar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({raiz})}).then(r => r.json()).catch(() => ({error: 'No se pudo abrir la consola.'}));
+    z.disabled = false; if (v.error) return toast(v.error);
+    (S.cierre ||= {})[raiz] = v.id;
+    S.cons = await (await fetch('/api/terminales')).json(); verConsola(v.id); return; }
   const t = e.target.closest('[data-tarea-consola]'); if (!t) return; e.stopPropagation();
   const [sis, nombre] = t.dataset.tareaConsola.split('|');
   const r = await fetch('/api/tareas/consola', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, nombre})});
