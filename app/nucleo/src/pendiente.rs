@@ -1,5 +1,6 @@
 //! Trabajo sin cerrar: lo que está en tu máquina y no en GitHub. Con muchos proyectos a la vez es fácil olvidar un
-//! cambio sin commit, unos commits sin subir, una rama que nunca llegó a GitHub o un `git stash`. Aquí se cuenta, por
+//! cambio sin commit, unos commits sin subir, una rama que nunca llegó a GitHub, una rama subida a la que nunca se le
+//! abrió su PR (aquí solo las candidatas: si tienen PR lo mira `escritorio::github::sin_pr`) o un `git stash`. Aquí se cuenta, por
 //! repositorio (cada uno una vez aunque varios sistemas lo compartan), en todas sus carpetas de trabajo (`git worktree`,
 //! también las de las tareas). Solo lee: `git worktree list`, `status --porcelain`, `for-each-ref`, `rev-list`, `log`,
 //! `remote` y `stash list`.
@@ -90,16 +91,53 @@ pub fn repo(dir: &Path) -> Option<Value> {
         }
     }
 
+    // Ramas subidas con trabajo que no está en la rama principal de GitHub: candidatas a "en GitHub sin PR" (se trabaja
+    // con PR, no subiendo a la principal). Aquí no se sabe si tienen PR; no cuentan para la edad hasta que se compruebe.
+    let mut subidas = Vec::new();
+    let principal = if con_remoto { rama_principal(&raiz) } else { None };
+    if let Some(pr) = &principal {
+        let corto = pr.split_once('/').map(|x| x.1).unwrap_or(pr);
+        let refs = git(&raiz, &["for-each-ref", "--format=%(refname:short)\t%(upstream:short)\t%(upstream:track)", "refs/heads"]).unwrap_or_default();
+        for l in refs.lines() {
+            let c: Vec<&str> = l.split('\t').collect();
+            let (rama, arriba, pista) = (c[0], c.get(1).copied().unwrap_or(""), c.get(2).copied().unwrap_or(""));
+            if rama == corto || arriba.is_empty() || pista.contains("gone") || arriba == pr.as_str() { continue }
+            let rango = format!("{pr}..{arriba}");
+            let fechas: Vec<u64> = git(&raiz, &["log", "--format=%ct", &rango]).unwrap_or_default().lines().filter_map(|x| x.trim().parse().ok()).collect();
+            if fechas.is_empty() { continue }
+            subidas.push(json!({"rama": rama, "remota": arriba, "commits": fechas.len(), "edad": t0.saturating_sub(*fechas.iter().min().unwrap())}));
+        }
+    }
+
     // git stash: lo que se apartó "un momento".
     let stash = git(&raiz, &["stash", "list", "--format=%ct"]).unwrap_or_default();
     let stashes: Vec<u64> = stash.lines().filter_map(|x| x.trim().parse().ok()).collect();
     if let Some(t) = stashes.iter().min() { viejo = viejo.max(t0.saturating_sub(*t)); }
 
-    if carpetas.is_empty() && ramas.is_empty() && stashes.is_empty() { return None }
+    if carpetas.is_empty() && ramas.is_empty() && stashes.is_empty() && subidas.is_empty() { return None }
+    let principal = principal.map(|p| p.split_once('/').map(|x| x.1.to_string()).unwrap_or(p));
     Some(json!({
         "raiz": raiz, "con_remoto": con_remoto, "carpetas": carpetas, "ramas": ramas, "stashes": stashes.len(),
-        "edad": viejo, "olvidado": viejo > OLVIDO,
+        "subidas": subidas, "principal": principal, "edad_base": viejo, "edad": viejo, "olvidado": viejo > OLVIDO,
     }))
+}
+
+/// La rama principal en el remoto ("origin/main"): la que dice origin/HEAD o, sin ella, origin/main u origin/master.
+fn rama_principal(raiz: &Path) -> Option<String> {
+    if let Some(h) = git(raiz, &["rev-parse", "--abbrev-ref", "origin/HEAD"]).filter(|h| h != "origin/HEAD" && !h.is_empty()) {
+        return Some(h);
+    }
+    ["origin/main", "origin/master"].into_iter().find(|r| git(raiz, &["rev-parse", "--verify", "-q", r]).is_some()).map(String::from)
+}
+
+/// Tras quitar de `subidas` las ramas que ya tienen PR: rehace la edad y dice si al repositorio le queda algo sin cerrar.
+pub fn recontar(p: &mut Value) -> bool {
+    let sub = p["subidas"].as_array().map(|v| v.iter().filter_map(|s| s["edad"].as_u64()).max().unwrap_or(0)).unwrap_or(0);
+    let viejo = p["edad_base"].as_u64().unwrap_or(0).max(sub);
+    p["edad"] = json!(viejo);
+    p["olvidado"] = json!(viejo > OLVIDO);
+    let vacio = |k: &str| p[k].as_array().is_none_or(|v| v.is_empty());
+    !(vacio("carpetas") && vacio("ramas") && vacio("subidas") && p["stashes"].as_u64().unwrap_or(0) == 0)
 }
 
 /// Las carpetas de código de un sistema: su fuente y las que van junto a ella.
@@ -151,13 +189,20 @@ pub fn frase(p: &Value) -> String {
         let que = if r["sin_remota"] == true { "sin rama en GitHub" } else { "sin subir" };
         partes.push(format!("{}: {n} {} {que} (desde {})", r["rama"].as_str().unwrap_or(""), if n == 1 { "commit" } else { "commits" }, hace(r["edad"].as_u64().unwrap_or(0))));
     }
+    let base = p["principal"].as_str().unwrap_or("la rama principal");
+    for r in p["subidas"].as_array().into_iter().flatten() {
+        let n = r["commits"].as_u64().unwrap_or(0);
+        partes.push(format!("{}: en GitHub sin PR ({n} {} que no {} en {base}, desde {})", r["rama"].as_str().unwrap_or(""),
+            if n == 1 { "commit" } else { "commits" }, if n == 1 { "está" } else { "están" }, hace(r["edad"].as_u64().unwrap_or(0))));
+    }
     match p["stashes"].as_u64().unwrap_or(0) { 0 => {} 1 => partes.push("1 git stash".into()), n => partes.push(format!("{n} git stash")) }
     if p["con_remoto"] == false { partes.push("el repositorio no tiene remoto: nada de esto está fuera de esta máquina".into()); }
     format!("{} ({}): {}", p["nombre"].as_str().unwrap_or(""), p["raiz"].as_str().unwrap_or(""), partes.join("; "))
 }
 
 /// El encargo para la consola de Claude Code que abre "Ciérralo": qué hay sin cerrar en ese repositorio y cómo cerrarlo
-/// sin decidir por la persona. Los commits, tras su visto bueno; subir, borrar y tirar, nunca sin preguntar.
+/// sin decidir por la persona. Los commits, tras su visto bueno; subir, borrar y tirar, nunca sin preguntar. Se trabaja
+/// con PR: lo que se sube va en su rama y con su PR, nunca directo a la rama principal; fusionar lo decide la persona.
 pub fn encargo(p: &Value) -> String {
     let otras: Vec<String> = p["carpetas"].as_array().into_iter().flatten().filter(|c| c["principal"] != true)
         .map(|c| format!("{} (rama {})", c["carpeta"].as_str().unwrap_or(""), c["rama"].as_str().unwrap_or(""))).collect();
@@ -167,11 +212,15 @@ pub fn encargo(p: &Value) -> String {
     }
     t += "Qué te pido:\n\
 1. Mira git status, git diff, las ramas y los git stash de arriba (git log de cada rama contra su remota o contra origin). Cuéntame en pocas líneas qué es cada cosa: trabajo a medias, algo listo, pruebas o restos.\n\
-2. Propón cómo cerrarlo: commits agrupados por tema, cada uno con su mensaje; qué ramas subir; qué parece sobrar. No borres nada.\n\
+2. Propón cómo cerrarlo: commits agrupados por tema, cada uno con su mensaje; en qué rama va cada trabajo y qué PR abrir; qué parece sobrar. No borres nada.\n\
 3. Haz los commits cuando te diga que sí. Respeta los ganchos de git: si uno lo impide por horario, no lo saltes; dime a qué hora se podrá.\n\
-4. Subir (push), crear ramas en GitHub, borrar ramas o carpetas y tirar un stash, solo si te lo confirmo uno a uno.\n";
+4. Trabajamos con PR: lo que se sube va en su propia rama (git push -u origin <rama>) y con su PR (gh pr create), nunca directo a la rama principal. Si hay commits sin subir en la principal, propón pasarlos a una rama nueva. Fusionar un PR lo decido yo.\n\
+5. Subir (push), abrir un PR, crear ramas en GitHub, borrar ramas o carpetas y tirar un stash, solo si te lo confirmo uno a uno.\n";
+    if p["subidas"].as_array().is_some_and(|v| !v.is_empty()) {
+        t += "6. Las ramas que están en GitHub sin PR: dime qué lleva cada una y propón abrir su PR (título y descripción) o, si sobra, borrarla.\n";
+    }
     if p["con_remoto"] == false {
-        t += "5. Este repositorio no tiene remoto: todo está solo en esta máquina. Dímelo y propón dónde guardarlo (por ejemplo, un repositorio privado en GitHub), pero no lo crees tú.\n";
+        t += "7. Este repositorio no tiene remoto: todo está solo en esta máquina. Dímelo y propón dónde guardarlo (por ejemplo, un repositorio privado en GitHub), pero no lo crees tú.\n";
     }
     t
 }
@@ -227,7 +276,30 @@ mod pruebas {
         let mut q = p.clone();
         q["nombre"] = json!("X");
         let t = encargo(&q);
-        assert!(t.contains("tarea/x") && t.contains("no lo saltes") && t.contains("uno a uno") && !t.contains("no tiene remoto"), "{t}");
+        assert!(t.contains("tarea/x") && t.contains("no lo saltes") && t.contains("uno a uno") && t.contains("gh pr create") && !t.contains("no tiene remoto"), "{t}");
+        assert!(p["subidas"].as_array().unwrap().is_empty(), "{p}");
+
+        // Una rama subida con trabajo que no está en main: candidata a "en GitHub sin PR". La principal no cuenta.
+        g(&local, &["checkout", "-q", "-b", "arreglo"]);
+        std::fs::write(local.join("d.txt"), "d").unwrap();
+        g(&local, &["add", "d.txt"]);
+        g(&local, &["commit", "-q", "-m", "arreglo"]);
+        g(&local, &["push", "-q", "-u", "origin", "arreglo"]);
+        g(&local, &["checkout", "-q", "main"]);
+        let mut p = repo(&local).unwrap();
+        let sub = p["subidas"].as_array().unwrap();
+        assert_eq!(sub.len(), 1, "{p}");
+        assert_eq!(sub[0]["rama"], "arreglo");
+        // Sale de main con el commit "dos" sin subir: lleva los dos.
+        assert_eq!(sub[0]["commits"], 2);
+        assert_eq!(p["principal"], "main");
+        let mut q = p.clone();
+        q["nombre"] = json!("X");
+        assert!(frase(&q).contains("arreglo: en GitHub sin PR (2 commits que no están en main"), "{}", frase(&q));
+        assert!(encargo(&q).contains("sin PR: dime qué lleva"));
+        // Si ya tiene PR, se quita y lo demás sigue contando.
+        p["subidas"] = json!([]);
+        assert!(recontar(&mut p));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -616,7 +616,7 @@ async fn tareas(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
 /// de la página no elige carpetas a su antojo.
 fn cerrar_pendiente(e: &Arc<Estado>, raiz: &str) -> Result<Value, String> {
     let modelos: Vec<Value> = e.modelos.lock().unwrap().values().cloned().collect();
-    let p = nucleo::pendiente::todos(&modelos).into_iter().find(|p| p["raiz"].as_str() == Some(raiz))
+    let p = crate::github::sin_pr(nucleo::pendiente::todos(&modelos)).into_iter().find(|p| p["raiz"].as_str() == Some(raiz))
         .ok_or("Ese repositorio ya no tiene nada sin cerrar.")?;
     let sis = p["sistema"].as_str().unwrap_or("").to_string();
     let c = crate::terminal::abrir_en(e, &sis, "agente", Some(PathBuf::from(raiz)), Some("Ciérralo".into()), Some(nucleo::pendiente::encargo(&p)))?;
@@ -627,13 +627,13 @@ fn cerrar_pendiente(e: &Arc<Estado>, raiz: &str) -> Result<Value, String> {
 }
 
 /// Trabajo sin cerrar en los repositorios de todos los sistemas: cambios sin commit, commits sin subir, ramas que no
-/// están en GitHub y git stash (nucleo::pendiente). Solo lee git.
+/// están en GitHub, ramas subidas sin PR y git stash (nucleo::pendiente y github::sin_pr). Solo lee git y GitHub.
 async fn pendiente(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
         return StatusCode::FORBIDDEN.into_response();
     }
     let modelos: Vec<Value> = e.modelos.lock().unwrap().values().cloned().collect();
-    sin_cache(Json(tokio::task::spawn_blocking(move || json!(nucleo::pendiente::todos(&modelos))).await.unwrap_or_default()))
+    sin_cache(Json(tokio::task::spawn_blocking(move || json!(crate::github::sin_pr(nucleo::pendiente::todos(&modelos)))).await.unwrap_or_default()))
 }
 
 async fn terminales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
