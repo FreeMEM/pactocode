@@ -553,6 +553,20 @@ pub fn modelo() -> Value {
             "que": q["motivo"], "estado": {"salud": salud, "detalle": format!("{}: {}", q["nivel"].as_str().unwrap_or(""), q["motivo"].as_str().unwrap_or("")), "fuente": "cuota"}, "origen": "traza"}));
         cuotas.push(q);
     }
+    // Cuentas que tienen iniciada la misma sesión (el mismo correo en su .claude.json): son una sola cuota contada varias
+    // veces, y repartir áreas entre ellas no reparte el gasto. Cada cuota lo lleva dicho y sale como hallazgo.
+    let sesiones: Vec<Option<String>> = cuentas.iter().map(|c| correo_de(c).map(|x| x.to_lowercase())).collect();
+    let mut compartidas: Vec<(String, Vec<String>)> = Vec::new();
+    for (i, q) in cuotas.iter_mut().enumerate() {
+        q["sesion"] = json!(sesiones[i]);
+        let Some(se) = &sesiones[i] else { continue };
+        let otras: Vec<String> = cuentas.iter().zip(&sesiones).filter(|(c, s2)| *c != &cuentas[i] && s2.as_deref() == Some(se.as_str())).map(|(c, _)| c.clone()).collect();
+        if otras.is_empty() { continue }
+        q["comparte"] = json!(otras);
+        if !compartidas.iter().any(|(s2, _)| s2 == se) {
+            compartidas.push((se.clone(), cuentas.iter().zip(&sesiones).filter(|(_, s2)| s2.as_deref() == Some(se.as_str())).map(|(c, _)| c.clone()).collect()));
+        }
+    }
     let mut por_area: HashMap<String, usize> = HashMap::new();
     for s in &ss {
         let id = format!("s{}", s.pid);
@@ -635,6 +649,14 @@ pub fn modelo() -> Value {
     }
     let viejas: Vec<String> = piezas.iter().filter(|p| p["agente"]["quieta_min"].as_f64().is_some_and(|q| q > 1440.0) && p["agente"]["papel"] == "trabajo")
         .filter_map(|p| p["id"].as_str().map(String::from)).collect();
+    for (se, cs) in &compartidas {
+        let lista = cs.join(" y ");
+        hallazgos.push(json!({"tipo": "otro", "gravedad": "media",
+            "frase": format!("Las cuentas {lista} tienen iniciada la misma sesión ({se}): son una sola cuota contada {} veces, y repartir áreas o consolas entre ellas no reparte el gasto.", cs.len()),
+            "piezas": cs.iter().map(|c| format!("cuenta-{c}")).collect::<Vec<_>>(), "origen": "traza", "verificado": true,
+            "arreglo": format!("Inicia en cada una la sesión que le toca: en una shell, {} y luego /login con su correo.",
+                cs.iter().map(|c| if c == "desarrollo" { "claude (desarrollo)".to_string() } else { format!("CLAUDE_CONFIG_DIR=~/.claude-{c} claude ({c})") }).collect::<Vec<_>>().join(" o "))}));
+    }
     if !viejas.is_empty() {
         hallazgos.push(json!({"tipo": "otro", "gravedad": "baja", "frase": format!("{} sesiones de trabajo llevan más de un día sin hacer nada: se pueden cerrar.", viejas.len()),
             "piezas": viejas, "origen": "traza", "verificado": true, "arreglo": "Escribe /exit en cada una, o pide al jefe de su área que pase /limpieza."}));
