@@ -181,9 +181,12 @@ html{scroll-padding-top:var(--alto-top,72px)}
 .cons-tab[aria-selected=true]{background:#0d1117;border-color:#0d1117;color:#e6edf3;box-shadow:inset 0 2px 0 var(--claude)}
 .cons-tab[aria-selected=true] .x{color:#9aa4b2}
 .cons-acc{margin-left:auto;display:flex;gap:6px;align-self:center;padding-bottom:6px}
-.cons-acc .b{min-height:32px;font-size:13px;padding:0 12px}
+.cons-acc .b{min-height:32px;font-size:13px;padding:0 12px;white-space:nowrap;flex:none}
 .cons-acc label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
-.cons-acc select{min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);font:inherit;font-size:13px;padding:0 6px;max-width:420px}
+.cons-acc select{min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);font:inherit;font-size:13px;padding:0 6px;max-width:420px;min-width:0}
+/* El agente y la cuenta ceden ancho antes que los botones: cerrados enseñan el comienzo; entero, al abrirlos. */
+.cons-acc select[data-cons-agente]{max-width:170px}
+.cons-acc label{min-width:0;flex:0 1 auto}
 #cons-aviso{font-size:13px;margin:0 0 6px;color:var(--sens)}
 #cons-aviso:empty{display:none}
 .reglas-fila{display:grid;grid-template-columns:1fr auto 1.3fr auto;gap:6px;align-items:center;margin-bottom:6px}
@@ -2122,7 +2125,7 @@ function consolasInicio() {
   if (!S.vivo || S.puerta === 'aparato') return '';
   const vivas = (S.cons || []).filter(t => t.viva).sort((a, b) => (a.sis || '').localeCompare(b.sis || '') || a.id - b.id);
   if (!vivas.length) return `<p class="calc" style="margin:0 0 8px">Ninguna consola abierta. Ábrelas desde cada proyecto (Consolas, abajo).</p>`;
-  const est = t => { if (t.orden !== 'claude') return ['shell', '']; const e = (S.conectadas || []).find(x => x.pid === t.pid)?.estado; return e === 'trabajando' ? ['trabajando', 'trab'] : [e || 'abierta', '']; };
+  const est = t => { if (t.orden === 'shell') return ['shell', '']; const e = estadoCons(t); return e === 'trabajando' ? ['trabajando', 'trab'] : [e || 'abierta', '']; };
   const pet = t => (S.peticiones || []).find(p => p.estado === 'pendiente' && p.recogida?.pid === t.pid);
   return `<h3 style="margin-top:0;font-size:15px">Consolas abiertas <span class="calc">${vivas.length}</span></h3><div class="ini-cons" style="margin-bottom:12px">${vivas.map(t => { const [e, k] = est(t), p = pet(t);
     return `${chipSis(t.sis)}<span><b>${esc(t.titulo)}</b> <span class="est-c ${k}">${k ? '<span class="giro"></span>' : ''}${esc(e)}</span>${p ? `<br><span class="calc">Petición ${p.id}: ${esc((p.texto || '').slice(0, 70))}${(p.texto || '').length > 70 ? '…' : ''}</span>` : ''}</span><button class="b" data-ver-cons="${t.id}">Ver</button>`; }).join('')}</div>`;
@@ -3164,7 +3167,7 @@ function marcarPedidos() {
     }
     if (!b.dataset.pedido) b.dataset.orig = b.innerHTML;
     const c = p.recogida ? null : colaDe(p);
-    const txt = p.recogida ? 'Claude está en ello' : c.veConsolas && !c.cons ? 'Solicitado · falta abrir Claude Code' : c.libres >= c.pos ? 'Solicitado · entregándolo…' : `Solicitado · en cola nº ${c.pos}`;
+    const txt = p.recogida ? 'Claude está en ello' : c.veConsolas && !c.cons ? (fueraDeAqui(p.sis) ? 'Solicitado · el proyecto no está en esta máquina' : 'Solicitado · falta abrir Claude Code') : c.libres >= c.pos ? 'Solicitado · entregándolo…' : `Solicitado · en cola nº ${c.pos}`;
     const html = `<span class="giro"></span>${esc(txt)}`;
     if (b.innerHTML !== html) b.innerHTML = html;
     if (!b.disabled) b.disabled = true;
@@ -3177,14 +3180,19 @@ function marcarPedidos() {
     .observe(document.body, {childList: true, subtree: true}); }
 // La consola que tiene una petición: la de la sesión que la recogió.
 const consDePet = p => p.recogida?.pid ? (S.cons || []).find(t => t.viva && t.pid === p.recogida.pid) : null;
+/* Si el agente de una consola trabaja o espera: lo que dice el servidor (de Claude Code, su sesión; de los demás, su
+   último aviso) o, si no, la sesión conectada con su proceso. */
+const estadoCons = t => t.estado || (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
+/* El agente con que se abren las consolas de un proyecto (Claude Code salvo que se elija otro) y su nombre corto. */
+const agenteDe = sis => { const c = S.cuentaDe[sis] || {}; return {id: c.agente || 'claude', nombre: c.agente_nombre || 'Claude Code', corto: (c.agente_nombre || 'Claude Code').split(' ')[0], empresa: c.empresa || 'Anthropic',
+  puede: (c.agentes || []).find(a => a.id === (c.agente || 'claude'))?.puede || {}}; };
 function colaDe(p) {
   const dir = p.carpeta || MOD[p.sis]?.sistema.fuente?.ruta || '';
   const fila = (S.peticiones || []).filter(x => x.estado === 'pendiente' && !x.recogida && (x.carpeta || MOD[x.sis]?.sistema.fuente?.ruta || '') === dir)
     .sort((a, b) => (a.ts || 0) - (b.ts || 0) || a.id - b.id);
   const toca = cwd => !!dir && !!cwd && (cwd === dir || cwd.startsWith(dir + '/') || dir.startsWith(cwd + '/'));
-  const cons = (S.cons || []).filter(t => t.orden === 'claude' && t.viva && toca(t.cwd));
-  const estado = t => (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
-  const libres = cons.filter(t => estado(t) === 'esperando').length;
+  const cons = (S.cons || []).filter(t => t.orden !== 'shell' && t.viva && toca(t.cwd));
+  const libres = cons.filter(t => estadoCons(t) === 'esperando').length;
   return {pos: fila.findIndex(x => x.id === p.id) + 1, total: fila.length, cons: cons.length, libres, trab: cons.length - libres, dir, sis: p.sis,
     veConsolas: S.puerta !== 'aparato'};
 }
@@ -3242,7 +3250,7 @@ function pintarActividad() {
   const nombres = l => l.slice(0, 2).map(x => x.nombre).join(', ') + (l.length > 2 ? ` y ${l.length - 2} más` : '');
   if (trab.length) { el.className = 'trabaja'; el.innerHTML = `<span class="punto"></span>Trabajando: ${esc(nombres(trab))}`; el.title = 'Sesiones de Claude trabajando ahora: ' + trab.map(x => x.nombre).join(', '); }
   else if (con.length) { el.className = 'espera'; el.innerHTML = `<span class="punto"></span>${pl(con.length, 'sesión conectada', 'sesiones conectadas')}, esperando`; el.title = con.map(x => x.nombre).join(', '); }
-  else { el.className = 'nadie'; el.innerHTML = `<span class="punto"></span>Ninguna sesión de Claude conectada${S.puerta !== 'aparato' ? ' <button class="b" data-act="abrir-claude">Abrir Claude Code</button>' : ''}`; el.title = 'Las peticiones esperan hasta que una sesión de Claude conectada a PactoCode las recoja.'; }
+  else { el.className = 'nadie'; el.innerHTML = `<span class="punto"></span>Ninguna sesión de Claude conectada${S.puerta !== 'aparato' ? ` <button class="b" data-act="abrir-claude">Abrir ${esc(agenteDe(consPagina()).nombre)}</button>` : ''}`; el.title = 'Las peticiones esperan hasta que una sesión de Claude conectada a PactoCode las recoja.'; }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a-lente]'); if (!b) return; parar(); S.lente = b.dataset.aLente; pintar(); });
 document.addEventListener('click', async e => {
@@ -3263,9 +3271,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act="abrir-claude-pet"]'); if (!b) return;
   // La consola se abre en el proyecto de la petición, sin cambiar de página.
   S.consVer = b.dataset.sis || ''; $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false);
-  $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); pintarCons(); abrirCons('claude');
+  $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); pintarCons(); abrirCons('agente');
 });
-$('#claude-act').addEventListener('click', e => { if (e.target.closest('[data-act="abrir-claude"]')) { S.consVer = consPagina(); $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('claude'); } });
+$('#claude-act').addEventListener('click', e => { if (e.target.closest('[data-act="abrir-claude"]')) { S.consVer = consPagina(); $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('agente'); } });
 
 /* ---------- consolas: Claude Code o la shell, en pestañas, cada proyecto con las suyas ---------- */
 const TERMS = {}; S.cons = []; S.consAct = {};
@@ -3473,13 +3481,14 @@ function pintarBarra() {
   const act = S.consAct[consSis()], t = (S.cons || []).find(x => x.id === act);
   if (!t) { el.innerHTML = ''; return; }
   const b = BARRAS[act];
-  if (!b) { el.innerHTML = t.orden === 'claude' ? '<span class="viejo">Los datos de esta sesión (cuenta, modelo, contexto, uso) salen cuando Claude Code pinta su barra de estado: en las consolas abiertas desde ahora.</span>' : ''; return; }
+  if (!b) { el.innerHTML = t.orden === 'claude' ? '<span class="viejo">Los datos de esta sesión (cuenta, modelo, contexto, uso) salen cuando Claude Code pinta su barra de estado: en las consolas abiertas desde ahora.</span>'
+    : t.orden !== 'shell' ? `<span class="viejo">${esc(t.titulo)} · cuenta ${esc(t.cuenta || 'desarrollo')}: este agente no da modelo, contexto ni cuota a PactoCode (sin datos).</span>` : ''; return; }
   const n = v => v == null ? null : Math.round(v), cls = v => v >= 80 ? 'alto' : v >= 50 ? 'medio' : 'ok';
   const rl = b.rl || {}, c5 = n(rl.five_hour?.used_percentage), c7 = n(rl.seven_day?.used_percentage), ctx = n(b.contexto);
   const ancho = s2 => s2 ? enCuanto(s2).replace('en ', '') : '';
   const edad = Date.now() / 1000 - (b.t || 0);
   el.innerHTML = [
-    b.correo && `<span class="s cu" title="Cuenta de Claude Code de esta sesión">${esc(b.correo.split('@')[0])}</span>`,
+    b.correo && `<span class="s cu" title="Cuenta de esta sesión">${esc(b.correo.split('@')[0])}</span>`,
     b.nombre && `<span class="s nom" title="Nombre de la sesión">${esc(b.nombre)}</span>`,
     b.cwd && `<span class="s">${esc(b.cwd.replace(/^\/home\/[^/]+/, '~'))}${b.rama ? ' · ' + esc(b.rama) : ''}</span>`,
     b.modelo && `<span class="s">${esc(b.modelo)}${b.esfuerzo ? ' · eff:' + esc(b.esfuerzo) : ''}</span>`,
@@ -3504,15 +3513,17 @@ function pintarCons() {
   pintarConsProys(sis);
   let act = S.consAct[sis]; if (!mias.some(t => t.id === act)) act = S.consAct[sis] = mias.length ? mias[mias.length - 1].id : null;
   const nom = sis ? (MOD[sis]?.sistema.nombre || sis) : 'Inicio';
-  const puede = !sis || MOD[sis]?.sistema.fuente?.ruta;
-  const etq = t => t.titulo;
+  // Sin carpeta en esta máquina (el proyecto está en otro ordenador, o se movió), no hay dónde abrir una consola.
+  const fuera = !!sis && fueraDeAqui(sis), puede = (!sis || MOD[sis]?.sistema.fuente?.ruta) && !fuera;
+  const etq = t => t.titulo, ag = agenteDe(sis);
   const pestana = t => `<span style="--c:${colorSis(t.sis)}" class="cons-tab ${t.viva ? '' : 'muerta'} ${avisoDe(t.id) ? 'pide' : ''}" role="tab" tabindex="0" aria-selected="${t.id === act}" data-cons="${t.id}" title="${esc(t.cwd)}${t.cuenta ? ' · cuenta ' + esc(t.cuenta) : ''}">${esc(etq(t))}${t.cuenta && (S.cuentaDe[sis]?.cuentas?.length > 1) ? `<span class="calc" style="margin-left:4px">· ${esc(t.cuenta)}</span>` : ''}${t.viva ? '' : ' (terminada)'}<button class="x" data-cons-cerrar="${t.id}" aria-label="Cerrar ${esc(t.titulo)}">×</button></span>`;
   // Con varias carpetas a la vista, las pestañas van en grupos con la etiqueta de su proyecto (que lleva a él).
   $('#cons-tabs').innerHTML = mias.map(pestana).join('')
-    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selCuenta(sis)}<button class="b prim" data-cons-nueva="claude">+ Claude Code</button><button class="b" data-cons-nueva="tarea" title="Claude Code en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
+    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selAgente(sis)}${selCuenta(sis)}<button class="b prim" data-cons-nueva="${esc(ag.id)}">+ ${esc(ag.nombre)}</button><button class="b" data-cons-nueva="tarea" title="${esc(ag.nombre)} en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
   $('#cons-aviso').textContent = puede ? (S.cuentaDe[sis]?.aviso || '') : '';
   $('#cons-vacio').hidden = !!act;
-  $('#cons-vacio').textContent = puede ? `Sin consolas en ${nom}. Abre Claude Code (ya conectado a PactoCode) o una shell, en su carpeta.` : `${nom} no dice dónde está su código: no se puede abrir una consola en su carpeta.`;
+  $('#cons-vacio').textContent = fuera ? `${(MOD[sis].sistema.fuente.ruta || '').replace(/^\/home\/[^/]+/, '~')} no está en esta máquina: aquí no se pueden abrir consolas de ${nom}. Clona el proyecto en esa carpeta o trabaja en él desde el PactoCode del ordenador que lo tiene.`
+    : puede ? `Sin consolas en ${nom}. Abre ${ag.nombre} (ya conectado a PactoCode) o una shell, en su carpeta.` : `${nom} no dice dónde está su código: no se puede abrir una consola en su carpeta.`;
   if (!act) { Object.values(TERMS).forEach(x => x.el.hidden = true); pintarBarra(); return; }
   cargarXterm().then(() => {
     mias.forEach(t => enchufar(t));
@@ -3527,7 +3538,7 @@ function pintarCons() {
 function pintarConsProys(sel) {
   const ids = new Set((S.cons || []).map(t => t.sis || '')); ids.add(consPagina()); ids.add(sel);
   const orden = [...ids].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : nomSisC(a).localeCompare(nomSisC(b))));
-  const estado = t => t.orden !== 'claude' ? 'shell' : (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
+  const estado = t => t.orden === 'shell' ? 'shell' : estadoCons(t);
   $('#cons-proys').innerHTML = orden.map(id => {
     const ts = (S.cons || []).filter(t => (t.sis || '') === id && t.viva), trab = ts.filter(t => estado(t) === 'trabajando').length, esp = ts.filter(t => estado(t) === 'esperando').length;
     return `<button class="cp ${(S.avisos || []).some(x => (x.sis || '') === id) ? 'pide' : ''}" style="--c:${colorSis(id)}" data-cons-grupo="${esc(id)}" aria-current="${id === sel}" title="Ir a ${id ? esc(nomSisC(id)) : 'Inicio'} y a sus consolas (${pl(ts.length, 'consola', 'consolas')})">
@@ -3542,7 +3553,8 @@ $('#cons-proys').addEventListener('click', e => {
   if (id ? S.inicio || S.sis !== id : !S.inicio) { S._consPag = id && MOD[id] ? id : ''; location.hash = destino; }
   pintarCons();
 });
-// Con qué cuenta de Claude Code se abren las consolas de cada proyecto (regla de GitHub, área o elegida a mano).
+// Con qué agente (Claude Code, Codex CLI, Gemini CLI) y qué cuenta suya se abren las consolas de cada proyecto (regla
+// de GitHub, área o elegida a mano).
 S.cuentaDe = {};
 function cargarCuenta(sis, forzar) {
   if (!forzar && S.cuentaDe[sis]) return;
@@ -3557,12 +3569,46 @@ function selCuenta(sis) {
   // La automática dice siempre qué cuenta pondría y por qué, también si ahora hay una elegida a mano. Cerrado, el
   // selector enseña solo la cuenta; el porqué, en la lista y al pasar por encima.
   const a = c.auto || (auto ? {cuenta: c.cuenta, porque: c.porque} : null);
-  const tit = `Cuenta de Claude Code (Anthropic) con que se abren las consolas nuevas de este proyecto: ${c.cuenta} (${c.porque}). No cambia la de git ni la de GitHub. Cada consola abierta lleva su cuenta en la pestaña.`;
-  return `<label>Cuenta de Claude <select data-cons-cuenta title="${esc(tit)}">
+  const ag = agenteDe(sis);
+  const tit = `Cuenta de ${ag.nombre} (${ag.empresa}) con que se abren las consolas nuevas de este proyecto: ${c.cuenta} (${c.porque}). No cambia la de git ni la de GitHub. Cada consola abierta lleva su cuenta en la pestaña.`;
+  return `<label>Cuenta <select data-cons-cuenta title="${esc(tit)}">
     <option value=""${auto ? ' selected' : ''}>${a ? `Automática → ${esc(a.cuenta)} (${esc(a.porque)})` : 'Automática'}</option>
     ${c.cuentas.map(x => `<option value="${esc(x.cuenta)}"${!auto && x.cuenta === c.cuenta ? ' selected' : ''}>${esc(op(x))}</option>`).join('')}</select></label>`;
 }
+/* El agente del proyecto. Los no instalados salen apagados. Uno que no avisa solo ni lleva el MCP al lanzarlo pide
+   "Conectar": enseña qué añade a su configuración antes de escribirlo. */
+function selAgente(sis) {
+  const c = S.cuentaDe[sis]; if (!c?.agentes) return '';
+  const ag = agenteDe(sis);
+  const conectar = ag.id !== 'claude' ? `<button class="b" data-cons-conectar title="Añade a la configuración de ${esc(ag.nombre)} (cuenta ${esc(c.cuenta)}) los avisos de Te necesita${ag.puede.mcp_por_orden ? '' : ' y el MCP de PactoCode'}. Te enseña antes qué cambia.">Conectar…</button>` : '';
+  return `<label>Agente <select data-cons-agente title="El programa que se abre en las consolas nuevas de este proyecto. Todos usan el MCP de PactoCode; lo que alguno no sabe dar (cuota, nombre de sesión) sale como sin datos.">
+    ${c.agentes.map(a => `<option value="${esc(a.id)}"${a.id === ag.id ? ' selected' : ''}${a.instalado ? '' : ' disabled'}>${esc(a.nombre)} · ${esc(a.empresa)}${a.instalado ? '' : ' (no está en esta máquina)'}</option>`).join('')}</select></label>${conectar}`;
+}
+async function conectarAgente(sis) {
+  const c = S.cuentaDe[sis], ag = agenteDe(sis);
+  const pedir = aplicar => fetch('/api/agente/conectar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({agente: ag.id, cuenta: c.cuenta, aplicar})}).then(r => r.json());
+  const v = await pedir(false); if (v.error) return toast(v.error);
+  if (v.hecho) return toast(v.que);
+  let d = $('#dlg-conectar');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dlg-conectar'; d.className = 'dlg-atajos'; document.body.append(d); }
+  d.innerHTML = `<h3 style="margin-top:0">Conectar ${esc(ag.nombre)} con PactoCode</h3>
+    <p>Se cambia <code>${esc(v.fichero.replace(/^\/home\/[^/]+/, '~'))}</code> (cuenta ${esc(c.cuenta)}): sus ganchos avisarán a Te necesita${ag.puede.mcp_por_orden ? '' : ' y usará el MCP de PactoCode'}. Lo que ya tenía se queda; se guarda una copia del fichero de antes.</p>
+    <pre style="max-height:40vh;overflow:auto;font-size:12px">${esc(v.despues)}</pre>
+    <div class="fila"><button class="b prim" data-ok>Conectar</button><button class="b" data-no>Cancelar</button></div>`;
+  d.showModal();
+  d.onclick = async e => {
+    if (e.target.closest('[data-no]') || e.target === d) return d.close();
+    if (!e.target.closest('[data-ok]')) return;
+    const r = await pedir(true); d.close(); toast(r.error || r.que);
+  };
+}
 $('#cons-tabs').addEventListener('change', async e => {
+  if (e.target.matches('[data-cons-agente]')) {
+    const sis = consSis();
+    const r = await fetch('/api/cuenta', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, agente: e.target.value})});
+    const v = await r.json(); if (v.error) return toast(v.error);
+    S.cuentaDe[sis] = v; pintarCons(); return toast(`Las consolas nuevas de este proyecto se abrirán con ${v.agente_nombre}.`);
+  }
   if (!e.target.matches('[data-cons-cuenta]')) return;
   const sis = consSis();
   const r = await fetch('/api/cuenta', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, cuenta: e.target.value})});
@@ -3581,6 +3627,7 @@ async function abrirCons(que) {
 $('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden; $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); leerBarras(); });
 $('#cons-tabs').addEventListener('click', async e => {
   const n = e.target.closest('[data-cons-nueva]'); if (n) return n.dataset.consNueva === 'tarea' ? pedirTarea(consSis()) : abrirCons(n.dataset.consNueva);
+  if (e.target.closest('[data-cons-conectar]')) return conectarAgente(consSis());
   const c = e.target.closest('[data-cons-cerrar]');
   if (c) { e.stopPropagation(); const id = Number(c.dataset.consCerrar); const t = S.cons.find(x => x.id === id);
     if (t?.viva && !confirmarCierre(t)) return;
