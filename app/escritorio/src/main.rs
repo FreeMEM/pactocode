@@ -14,6 +14,7 @@
 
 mod mcp;
 mod agentes;
+mod agente;
 mod github;
 mod medir;
 mod proyectos;

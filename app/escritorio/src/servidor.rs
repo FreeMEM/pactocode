@@ -40,6 +40,9 @@ pub struct Estado {
     pub terminales: crate::terminal::Terminales,
     /// Las consolas que te necesitan (esperan permiso o respuesta, o han terminado): número → aviso. No se guarda.
     pub avisos: Mutex<HashMap<u64, Value>>,
+    /// El último aviso de cada consola (espera, termina, sigue), aunque la persona ya lo haya quitado: dice si su
+    /// agente trabaja o espera cuando el agente no lo dice por sí mismo (`terminal::estado_consola`).
+    pub eventos: Mutex<HashMap<u64, String>>,
     /// Las sesiones de Claude conectadas por MCP: proceso de Claude -> (último latido, carpeta).
     pub latidos: Mutex<HashMap<u32, (u64, String)>>,
     tx: broadcast::Sender<(String, String)>,
@@ -77,6 +80,7 @@ impl Estado {
             aparatos: Default::default(),
             terminales: Default::default(),
             avisos: Default::default(),
+            eventos: Default::default(),
             latidos: Default::default(),
             visto: Mutex::new(visto),
             remoto: AtomicBool::new(false),
@@ -117,13 +121,31 @@ impl Estado {
     /// Lo que manda el gancho de Claude Code de una consola (`pactocode-aviso.sh`): `espera` (pide permiso o lleva
     /// rato esperando), `termina` (acabó su turno) o `sigue` (le han escrito: el aviso se quita). La consola se
     /// reconoce por su fichero de la barra de estado (`PACTOCODE_BARRA`), que es suyo.
-    pub fn aviso(&self, barra: &str, evento: &str, mensaje: &str) -> Result<(), String> {
+    pub fn ultimo_evento(&self, id: u64) -> Option<String> {
+        self.eventos.lock().unwrap().get(&id).cloned()
+    }
+
+    pub fn aviso(&self, barra: &str, evento: &str, mensaje: &str, sesion: &str) -> Result<(), String> {
         let dir = self.datos.join("barras");
         let id = std::fs::read_dir(&dir).map_err(|x| x.to_string())?.flatten().find_map(|d| {
             let n = d.file_name().to_string_lossy().into_owned();
             let id = n.strip_prefix('c')?.strip_suffix(".json")?.parse::<u64>().ok()?;
             (std::fs::read_link(d.path()).ok()?.to_string_lossy() == barra).then_some(id)
         }).ok_or("Esa consola no es de este PactoCode.")?;
+        if !["espera", "termina", "sigue"].contains(&evento) {
+            return Err("Evento desconocido.".into());
+        }
+        self.eventos.lock().unwrap().insert(id, evento.to_string());
+        // La sesión que dicen los ganchos, en la ficha de la consola: así se reabre con ella tras un apagón aunque el
+        // agente no pinte barra de estado (Codex, Gemini). La de Claude Code la reescribe su barra con lo mismo.
+        if crate::agente::sesion_valida(sesion) {
+            let f = std::path::Path::new(barra);
+            let mut v: Value = std::fs::read_to_string(f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+            if v.is_object() && v["sesion"] != sesion {
+                v["sesion"] = json!(sesion);
+                let _ = std::fs::write(f, v.to_string());
+            }
+        }
         if evento == "sigue" {
             self.quitar_aviso(id);
             return Ok(());
@@ -588,7 +610,7 @@ fn cerrar_pendiente(e: &Arc<Estado>, raiz: &str) -> Result<Value, String> {
     let p = nucleo::pendiente::todos(&modelos).into_iter().find(|p| p["raiz"].as_str() == Some(raiz))
         .ok_or("Ese repositorio ya no tiene nada sin cerrar.")?;
     let sis = p["sistema"].as_str().unwrap_or("").to_string();
-    let c = crate::terminal::abrir_en(e, &sis, "claude", Some(PathBuf::from(raiz)), Some("Ciérralo".into()), Some(nucleo::pendiente::encargo(&p)))?;
+    let c = crate::terminal::abrir_en(e, &sis, "agente", Some(PathBuf::from(raiz)), Some("Ciérralo".into()), Some(nucleo::pendiente::encargo(&p)))?;
     if let Some(id) = c["id"].as_u64() {
         e.poner_aviso(id, "espera", "te propondrá cómo cerrar lo pendiente: los commits, tras tu visto bueno");
     }
@@ -1076,12 +1098,16 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             };
         }
-        "/api/cuenta" | "/api/cuentas/reglas" => {
+        "/api/cuenta" | "/api/cuentas/reglas" | "/api/agente/conectar" => {
             if h.contains_key("x-pactocode-aparato") {
                 return StatusCode::FORBIDDEN.into_response();
             }
-            let r = if ruta.path() == "/api/cuenta" {
+            let r = if ruta.path() == "/api/cuenta" && v["agente"].is_string() {
+                crate::terminal::elegir_agente(&e, v["sis"].as_str().unwrap_or(""), v["agente"].as_str().unwrap_or(""))
+            } else if ruta.path() == "/api/cuenta" {
                 crate::terminal::elegir_cuenta(&e, v["sis"].as_str().unwrap_or(""), v["cuenta"].as_str().unwrap_or(""))
+            } else if ruta.path() == "/api/agente/conectar" {
+                crate::terminal::conectar_agente(&e, v["agente"].as_str().unwrap_or(""), v["cuenta"].as_str().unwrap_or(""), v["aplicar"] == true)
             } else {
                 crate::terminal::cambiar_reglas(&e, &v["reglas"], &v["correos"])
             };
@@ -1091,7 +1117,7 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
             };
         }
         "/api/aviso" => {
-            let r = e.aviso(v["barra"].as_str().unwrap_or(""), v["evento"].as_str().unwrap_or(""), v["mensaje"].as_str().unwrap_or(""));
+            let r = e.aviso(v["barra"].as_str().unwrap_or(""), v["evento"].as_str().unwrap_or(""), v["mensaje"].as_str().unwrap_or(""), v["sesion"].as_str().unwrap_or(""));
             return match r {
                 Ok(()) => sin_cache(Json(json!({"ok": true}))),
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
@@ -1151,7 +1177,7 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
             }
             let (e2, abrir) = (e.clone(), ruta.path() == "/api/terminal/abrir");
             let r = tokio::task::spawn_blocking(move || if abrir {
-                crate::terminal::abrir(&e2, v["sis"].as_str().unwrap_or(""), v["que"].as_str().unwrap_or("claude"))
+                crate::terminal::abrir(&e2, v["sis"].as_str().unwrap_or(""), v["que"].as_str().unwrap_or("agente"))
             } else {
                 crate::terminal::cerrar(&e2, v["id"].as_u64().unwrap_or(0))
             }).await.unwrap_or_else(|_| Err("Falló al abrir la consola.".into()));
@@ -1231,6 +1257,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/uso", get(uso))
         .route("/api/cuenta", get(cuenta_get).post(recibir))
         .route("/api/cuentas/reglas", post(recibir))
+        .route("/api/agente/conectar", post(recibir))
         .route("/api/terminal/ws", get(terminal_ws))
         .route("/api/terminal/abrir", post(recibir))
         .route("/api/terminal/cerrar", post(recibir))
@@ -1287,6 +1314,8 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         });
     });
     vigilar_agentes(e.clone());
+    // Las consolas de antes de un apagón, antes de empezar a vigilar (que guardaría la lista vacía).
+    crate::terminal::reabrir(&e);
     crate::terminal::vigilar(e.clone());
     vigilar_pacto(e.clone());
     vigilar(e);
