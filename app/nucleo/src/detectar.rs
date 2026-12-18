@@ -1233,7 +1233,7 @@ pub fn esqueleto(raiz: &Path, id: &str) -> (Value, Proyecto) {
     let usadas: HashSet<&str> = p.piezas.iter().filter_map(|x| x["capa"].as_str()).collect();
     let capas: Vec<Value> = CAPAS.iter().filter(|(c, _)| usadas.contains(c)).map(|(c, n)| json!({"id": c, "nombre": n})).collect();
     let nombre = raiz.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| id.to_string());
-    let que = format!("Esqueleto sacado automáticamente: {}. Aún no tiene recorridos, datos ni promesas: falta que Claude lo estudie.",
+    let que = format!("Esqueleto sacado automáticamente: {}. Aún no tiene recorridos, datos ni promesas: falta que el agente lo estudie.",
         if p.notas.is_empty() { "nada reconocido".to_string() } else { p.notas.join(", ") });
     let m = json!({
         "version": 0,
