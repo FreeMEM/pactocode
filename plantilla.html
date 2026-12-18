@@ -533,10 +533,11 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 .fresc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;padding:8px 10px;border-radius:10px;font-size:14px;background:color-mix(in srgb,var(--cambia) 14%,var(--card));border:1px solid color-mix(in srgb,var(--cambia) 55%,var(--line))}
 .aviso{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--sens) 12%,var(--card));border:1px solid color-mix(in srgb,var(--sens) 50%,var(--line));font-size:14px}
 .calc{font-size:12.5px;color:var(--mute)}
-#toast{position:fixed;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--ink);color:var(--card);padding:10px 12px 12px 16px;border-radius:12px;font-weight:500;box-shadow:0 8px 30px #0005;opacity:0;pointer-events:none;transition:opacity .3s}
+#toast{position:fixed;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--ink);color:var(--card);padding:10px 12px 12px 14px;border-radius:12px;border-left:6px solid var(--claude);font-weight:500;box-shadow:0 8px 30px #0005;opacity:0;pointer-events:none;transition:opacity .3s}
 #toast.ver{opacity:1;pointer-events:auto}
-#toast .t-cab{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;opacity:.7;margin-bottom:4px}
-#toast .t-cab b{flex:1}
+#toast .t-cab{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--card) 25%,transparent)}
+#toast .t-cab b{flex:1;font-size:15px;font-weight:700}
+#toast .t-cab .t-hora{font-size:12px;font-weight:500;opacity:.6}
 #toast .t-x{background:none;border:0;color:inherit;font:inherit;font-size:18px;line-height:1;padding:2px 6px;border-radius:6px;cursor:pointer}
 #toast .t-x:hover,#toast .t-x:focus-visible{background:color-mix(in srgb,var(--card) 18%,transparent)}
 /* mapa */
@@ -671,7 +672,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
     <ol class="lista" id="lista-pets"></ol>
   </div>
 </div>
-<div id="toast" role="status"><div class="t-cab"><b id="toast-de"></b><button type="button" class="t-x" id="toast-x" aria-label="Cerrar el aviso" title="Cerrar">×</button></div><div id="toast-txt"></div></div>
+<div id="toast" role="status"><div class="t-cab"><b id="toast-de"></b><span class="t-hora" id="toast-hora"></span><button type="button" class="t-x" id="toast-x" aria-label="Cerrar el aviso" title="Cerrar">×</button></div><div id="toast-txt"></div></div>
 <script>
 const MODELOS = /*MODELOS*/null;
 let MOD = MODELOS || {};
@@ -4149,7 +4150,7 @@ document.addEventListener('click', e => {
 function toast(t, de) {
   const el = $('#toast');
   de = de || (Date.now() - ultimoClic.t < 15000 ? `Al pulsar «${ultimoClic.que}»` : 'PactoCode');
-  $('#toast-de').textContent = `${de} · ${new Date().toLocaleTimeString('es-ES')}`;
+  $('#toast-de').textContent = de; $('#toast-hora').textContent = new Date().toLocaleTimeString('es-ES');
   $('#toast-txt').textContent = t; el.classList.add('ver');
   // Los cortos ("Copiado", "Conexión quitada.") se leen de un vistazo y se van solos; con el ratón encima, esperan.
   clearTimeout(S._t); if (String(t).length <= 40) S._t = setTimeout(function irse() { if (el.matches(':hover')) S._t = setTimeout(irse, 1000); else cerrarToast(); }, 5000);
