@@ -220,7 +220,17 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
         // fusión no exista en local (fusionado en otra rama, o la copia no se ha traído ese objeto).
         let fecha_local = nucleo::orden("git").arg("-C").arg(&carpeta).env("TZ", "UTC").args(["log", "-1", "--format=%cd", "--date=iso-strict-local"])
             .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().chars().take(19).collect::<String>()).unwrap_or_default();
-        if let Ok(l) = gh(&["pr", "list", "-R", repo, "--state", "merged", "--limit", "15", "--json", "number,title,mergedAt,files,url,mergeCommit"]) {
+        // Solo los fusionados en la rama que sigue la copia (la remota de la rama actual, o la actual si no tiene): un PR
+        // fusionado en otra (devel, mientras la copia sigue main) no le falta, y "Poner al día" no lo traería nunca.
+        let git = |a: &[&str]| nucleo::orden("git").arg("-C").arg(&carpeta).args(a).output().ok()
+            .filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty());
+        let base = git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).and_then(|u| u.split_once('/').map(|(_, r)| r.to_string()))
+            .or_else(|| git(&["branch", "--show-current"]));
+        let mut args = vec!["pr", "list", "-R", repo, "--state", "merged", "--limit", "15", "--json", "number,title,mergedAt,files,url,mergeCommit"];
+        if let Some(b) = &base {
+            args.extend(["--base", b.as_str()]);
+        }
+        if let Ok(l) = gh(&args) {
             for p in l.as_array().into_iter().flatten() {
                 let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
                 if fs.is_empty() { continue }
