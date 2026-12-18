@@ -2197,7 +2197,11 @@ function pintarInicio() {
     if (solas.length) partes.push(`${solas.length === 1 ? 'una rama' : `${solas.length} ramas`} que no ${solas.length === 1 ? 'está' : 'están'} en GitHub: ${solas.slice(0, 4).map(r => `<code>${esc(r.rama)}</code> (${pl(r.commits, 'commit', 'commits')})`).join(', ')}${solas.length > 4 ? ` y ${solas.length - 4} más` : ''}`);
     if (p.stashes) partes.push(pl(p.stashes, 'git stash olvidado', 'git stash olvidados'));
     if (!p.con_remoto) partes.push('sin remoto: nada de esto está fuera de esta máquina');
-    items.push([p.olvidado ? 3 : 4, `${ir(p.sistema, 'recorridos')}Ver</button>`, `<b>${esc(p.nombre)}</b> <span class="calc">${esc(p.raiz)}</span>: ${partes.join('; ')}.`, p.olvidado ? 'olvidado' : 'sin cerrar']);
+    // Ciérralo: una consola de Claude Code en el repositorio que lo revisa y propone cómo cerrarlo. Si ya hay una abierta
+    // para él, el botón lleva a ella en vez de abrir otra.
+    const ya = S.cierre?.[p.raiz], viva = ya != null && (S.cons || []).some(c => c.id === ya);
+    const boton = viva ? `<button class="b" data-ir-consola="${ya}">Ir a su consola</button>` : `<button class="b" data-cerrar="${esc(p.raiz)}" title="Abre Claude Code aquí: revisa los cambios y te propone los commits. Subir, borrar ramas o tirar un stash, solo si se lo confirmas.">Ciérralo</button>`;
+    items.push([p.olvidado ? 3 : 4, boton, `<a href="#${esc(p.sistema)}/recorridos/m"><b>${esc(p.nombre)}</b></a> <span class="calc">${esc(p.raiz)}</span>: ${partes.join('; ')}.`, p.olvidado ? 'olvidado' : 'sin cerrar']);
   }
   const esq = sis.filter(m => P[m.sistema.id].esqueleto);
   if (esq.length) items.push([4, '', `${esq.length === 1 ? 'Es un esqueleto' : 'Son esqueletos'}, Claude aún no ${esq.length === 1 ? 'lo ha' : 'los ha'} estudiado: ${esq.map(m => `<a href="#${esc(m.sistema.id)}/recorridos/m">${esc(m.sistema.nombre)}</a>`).join(', ')}.`, 'esqueleto']);
@@ -3448,6 +3452,12 @@ function tarjetaTareas() {
 }
 $('#inicio').addEventListener('click', async e => {
   const c = e.target.closest('[data-ir-consola]'); if (c) { e.stopPropagation(); verConsola(Number(c.dataset.irConsola)); return; }
+  const z = e.target.closest('[data-cerrar]'); if (z) { e.stopPropagation(); z.disabled = true;
+    const raiz = z.dataset.cerrar;
+    const v = await fetch('/api/pendiente/cerrar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({raiz})}).then(r => r.json()).catch(() => ({error: 'No se pudo abrir la consola.'}));
+    z.disabled = false; if (v.error) return toast(v.error);
+    (S.cierre ||= {})[raiz] = v.id;
+    S.cons = await (await fetch('/api/terminales')).json(); verConsola(v.id); return; }
   const t = e.target.closest('[data-tarea-consola]'); if (!t) return; e.stopPropagation();
   const [sis, nombre] = t.dataset.tareaConsola.split('|');
   const r = await fetch('/api/tareas/consola', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, nombre})});

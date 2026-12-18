@@ -156,6 +156,26 @@ pub fn frase(p: &Value) -> String {
     format!("{} ({}): {}", p["nombre"].as_str().unwrap_or(""), p["raiz"].as_str().unwrap_or(""), partes.join("; "))
 }
 
+/// El encargo para la consola de Claude Code que abre "Ciérralo": qué hay sin cerrar en ese repositorio y cómo cerrarlo
+/// sin decidir por la persona. Los commits, tras su visto bueno; subir, borrar y tirar, nunca sin preguntar.
+pub fn encargo(p: &Value) -> String {
+    let otras: Vec<String> = p["carpetas"].as_array().into_iter().flatten().filter(|c| c["principal"] != true)
+        .map(|c| format!("{} (rama {})", c["carpeta"].as_str().unwrap_or(""), c["rama"].as_str().unwrap_or(""))).collect();
+    let mut t = format!("Ciérralo: hay trabajo sin cerrar en este repositorio. {}.\n\n", frase(p));
+    if !otras.is_empty() {
+        t += &format!("Hay cambios en otras carpetas de trabajo (git worktree) del mismo repositorio: {}. Míralas con git -C.\n\n", otras.join("; "));
+    }
+    t += "Qué te pido:\n\
+1. Mira git status, git diff, las ramas y los git stash de arriba (git log de cada rama contra su remota o contra origin). Cuéntame en pocas líneas qué es cada cosa: trabajo a medias, algo listo, pruebas o restos.\n\
+2. Propón cómo cerrarlo: commits agrupados por tema, cada uno con su mensaje; qué ramas subir; qué parece sobrar. No borres nada.\n\
+3. Haz los commits cuando te diga que sí. Respeta los ganchos de git: si uno lo impide por horario, no lo saltes; dime a qué hora se podrá.\n\
+4. Subir (push), crear ramas en GitHub, borrar ramas o carpetas y tirar un stash, solo si te lo confirmo uno a uno.\n";
+    if p["con_remoto"] == false {
+        t += "5. Este repositorio no tiene remoto: todo está solo en esta máquina. Dímelo y propón dónde guardarlo (por ejemplo, un repositorio privado en GitHub), pero no lo crees tú.\n";
+    }
+    t
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -204,6 +224,10 @@ mod pruebas {
         assert_eq!(p["olvidado"], false);
         let f = frase(&json!({"nombre": "X", "raiz": "/x", "carpetas": p["carpetas"], "ramas": p["ramas"], "stashes": 0}));
         assert!(f.contains("1 fichero sin commit") && f.contains("main: 1 commit sin subir"), "{f}");
+        let mut q = p.clone();
+        q["nombre"] = json!("X");
+        let t = encargo(&q);
+        assert!(t.contains("tarea/x") && t.contains("no lo saltes") && t.contains("uno a uno") && !t.contains("no tiene remoto"), "{t}");
         let _ = std::fs::remove_dir_all(&base);
     }
 }
