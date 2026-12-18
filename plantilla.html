@@ -537,8 +537,8 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 .tarjeta.dec{border-color:var(--on)}
 .aviso-cola.linea{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 8px;border-radius:10px;border:1px solid var(--line);margin-bottom:8px}
 .aviso-cola.linea>span{flex:1}
-.foco-otro{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 8px;border:1px solid var(--claude);border-radius:10px;background:color-mix(in srgb,var(--claude) 8%,var(--card))}
-.foco-otro>span{flex:1;min-width:0}
+#form-dis textarea[aria-invalid=true]{border-color:var(--sens);outline:2px solid var(--sens)}
+#form-dis .falta{margin:6px 0 0;font-size:14px;font-weight:600;color:var(--sens)}
 .aviso-cola{display:flex;flex-direction:column;gap:8px;border-color:var(--claude);background:color-mix(in srgb,var(--claude) 10%,var(--card))}
 .aviso-cola.sin{border-color:var(--sens);background:color-mix(in srgb,var(--sens) 10%,var(--card))}
 .aviso-cola .giro{display:inline-block;vertical-align:-1px}
@@ -1097,7 +1097,7 @@ function marca(m, vis, E) {
     else { const n = {}; [...g.prs, ...g.issues].forEach(x => new Set((x.piezas || []).map(id => mapear(id, vis))).forEach(v => { if (v) n[v] = (n[v] || 0) + 1; }));
       Object.entries(n).forEach(([v, k]) => { mk.etq[v] = pl(k, 'PR o issue', 'PR o issues'); }); }
   }
-  if (S.foco?.piezas && (!S.foco.sis || S.foco.sis === S.sis)) S.foco.piezas.forEach(id => add(mk.p, mapear(id, vis), 'claude'));
+  if (focoDe(S.sis)?.piezas) focoDe(S.sis).piezas.forEach(id => add(mk.p, mapear(id, vis), 'claude'));
   S.recientes.forEach(k => { if (k.includes('>')) { const [a, b] = k.split('>'); add(mk.e, ek(mapear(a, vis), mapear(b, vis)), 'recien'); } else add(mk.p, mapear(k, vis), 'recien'); });
   if (S.sel) add(mk.p, mapear(S.sel, vis), 'sel');
   return mk;
@@ -1528,11 +1528,18 @@ function avisoCola(m) {
   return `<div class="tarjeta aviso-cola"><p style="margin:0"><span class="giro"></span> <b>${n} en cola.</b> Las recogerá la primera de ${pl(c.cons || 0, 'consola', 'consolas')} de ${carpeta} que acabe; no hace falta volver a pedirlas.</p></div>`;
 }
 // Llevar la pantalla a lo que señaló Claude: su proyecto, su pestaña, su recorrido o dato, con sus piezas a la vista.
+/* Lo que señala el agente se guarda por proyecto: con varias sesiones a la vez, lo último de Tachyon pisaba lo de Pacto y
+   salía en su panel. Cada proyecto enseña solo lo suyo; lo de otro proyecto llega como aviso flotante con su nombre. */
+const focoDe = sis => (S.focos || {})[sis];
+// La franja de abajo es de todos los proyectos: lo que no es del que miras lleva delante su nombre.
+function franjaMsg(html, sis) {
+  const otro = sis && MOD[sis] && (sis !== S.sis || S.inicio);
+  $('#franja-msg').innerHTML = (otro ? `<b>En ${esc(MOD[sis].sistema.nombre)}:</b> ` : '') + html;
+}
 function irAlFoco() {
-  const f = S.foco; if (!f) return;
+  const f = focoDe(S.sis); if (!f) return;
   parar();
-  if (f.sis && MOD[f.sis] && f.sis !== S.sis) cambiarSistema(f.sis);
-  S.inicio = false; S.foco = f;
+  S.inicio = false;
   if (f.lente && NLENTE[f.lente]) S.lente = f.lente;
   if (f.nivel && NV[f.nivel]) S.nivel = f.nivel;
   if (f.recorrido) { S.lente = 'recorridos'; S.rec = f.recorrido; S.paso = -1; }
@@ -1546,9 +1553,9 @@ function pintarPanel() {
   const f = {recorridos: panelRecorridos, conversacion: panelConversacion, datos: panelDatos, radio: panelRadio, preguntas: panelPreguntas, cambios: panelCambios,
     auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub}[S.lente];
   let foco = '';
-  if (S.foco?.texto || S.foco?.piezas?.length) { const f = S.foco, otro = f.sis !== S.sis || S.inicio, aqui = !otro && (!f.lente || f.lente === S.lente) && !f.recorrido && !f.dato;
-    if (otro) { const t = String(f.texto || '').replace(/\s+/g, ' '); foco = `<div class="foco-otro"><span><b>El agente, en ${esc(MOD[f.sis]?.sistema.nombre || f.sis)}:</b> ${esc(t.length > 150 ? t.slice(0, 148) + '…' : t)}</span><button class="b" data-act="ver-foco">Verlo</button><button class="cerrar" data-act="cerrar-foco" aria-label="Quitar este aviso">×</button></div>`; }
-    else foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>El agente te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div>
+  const fp = focoDe(S.sis);
+  if (!S.inicio && (fp?.texto || fp?.piezas?.length)) { const f = fp, aqui = (!f.lente || f.lente === S.lente) && !f.recorrido && !f.dato;
+    foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>El agente te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div>
       ${f.texto ? `<p style="margin:0">${enlazarCitas(f.texto, f.sis)}</p>` : ''}${aqui ? '' : `<button class="b prim" data-act="ver-foco">Verlo${f.recorrido ? ' (el recorrido)' : f.lente ? ` (en ${esc(NLENTE[f.lente] || f.lente)})` : ''}</button>`}</div>`; }
   const modo = modoDe(S.lente), sub = modo.lentes.length > 1
     ? `<div class="sublentes seg" role="group" aria-label="${esc(modo.t)}">${modo.lentes.map(l => `<button data-lente="${l}" aria-pressed="${l === S.lente}">${esc(NLENTE[l])}</button>`).join('')}</div>` : '';
@@ -1903,7 +1910,7 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'carga') { pedir('medir', `Busca cuánto aguanta y cuánto tráfico recibe cada pieza de ${M().sistema.nombre} (servidores, bases de datos, cachés, colas, trabajadores). La capacidad, de una prueba de carga o de la configuración (procesos de gunicorn por su tiempo medio, tamaño del pool de la base de datos, límites de la cola); el tráfico, de los registros de acceso (si tienes uno, importar_registro lo saca solo) o del código. Apúntalo con cambiar_modelo en carga de cada pieza (capacidad, trafico, unidad, como, origen, codigo con fichero:línea). No inventes cifras: si solo sabes una, pon esa.`); return; }
   else if (a === 'medir') { pedir('medir', `Mide ${M().sistema.nombre}: si hay registros de acceso o trazas (OpenTelemetry, Jaeger), impórtalos con importar_registro o importar_trazas (pide permiso si son de producción); si no, lanza los recorridos principales o una prueba de carga, cronometra cada conexión y cada recorrido, y apunta las mediciones en PactoCode (de, a o recorrido; p50_ms, p95_ms, muestras, fuente, como, cuando). No inventes cifras: solo lo que midas.`); return; }
   else if (a === 'auditar') { pedir('auditar', `Audita ${M().sistema.nombre} y apunta los problemas en PactoCode como hallazgos (tipo seguridad, flujo, muerto, rendimiento o fiabilidad; gravedad; piezas; fichero:línea; cómo arreglarlo). Comprueba a mano cada uno antes de marcarlo como verificado.`); return; }
-  else if (a === 'cerrar-foco') S.foco = null;
+  else if (a === 'cerrar-foco') { if (S.focos) delete S.focos[S.sis]; }
   else if (a === 'ver-foco') { irAlFoco(); return; }
   else if (a === 'ir-dato') { S.lente = 'datos'; S.dato = id; }
   else if (a === 'ir-rec') { S.lente = 'recorridos'; S.rec = id; S.paso = -1; }
@@ -1952,8 +1959,12 @@ $('#panel').addEventListener('submit', async e => {
     const ok = await disenar({tipo: 'conexion', op: 'poner', valor: {de: S.unir.de, a: S.unir.a, efecto: f.get('efecto'), lleva: String(f.get('lleva') || '').trim()}});
     if (ok) { toast(`${nom(S.unir.de)} → ${nom(S.unir.a)} añadida como diseño.`); S.unir = null; pintar(); } return; }
 });
-$('#panel').addEventListener('click', e => { const b = e.target.closest('[data-idea-dis]'); if (!b) return; const x = S._ideasDis?.[+b.dataset.ideaDis]; if (x) { const t = $('#txt-dis'); t.value = x.pide; t.focus(); } });
-$('#panel').addEventListener('submit', e => { if (e.target.id !== 'form-dis') return; e.preventDefault(); const t = $('#txt-dis').value.trim(); if (!t) return;
+$('#panel').addEventListener('click', e => { const b = e.target.closest('[data-idea-dis]'); if (!b) return; const x = S._ideasDis?.[+b.dataset.ideaDis]; if (x) { const t = $('#txt-dis'); t.value = x.pide; S.disFalta = false; t.removeAttribute('aria-invalid'); $('#dis-falta').hidden = true; t.focus(); } });
+$('#panel').addEventListener('submit', e => { if (e.target.id !== 'form-dis') return; e.preventDefault(); const t = $('#txt-dis').value.trim();
+  // Con el cuadro vacío no se pide nada, pero se dice: antes el botón no hacía nada y parecía roto.
+  // El panel se redibuja a menudo: el aviso vive en S.disFalta para no perderse.
+  if (!t) { S.disFalta = true; const x = $('#txt-dis'); x.setAttribute('aria-invalid', 'true'); $('#dis-falta').hidden = false; x.focus(); return; }
+  S.disFalta = false;
   pedir('disenar', `Diseña esto en el modelo de ${M().sistema.nombre}: "${t}". Añádelo con cambiar_modelo como piezas, conexiones y recorridos con origen diseno (qué hace cada pieza, qué llaves o efectos necesita, dónde iría en el código). Si cambia algo que ya existe, propónlo como un cambio en Revisar. No escribas código todavía.`); $('#txt-dis').value = ''; });
 $('#panel').addEventListener('input', e => { const f = e.target.closest('#form-aprobar'); if (f) f.querySelector('[type=submit]').disabled = e.target.value.trim() !== f.dataset.n;
   const d = e.target.closest('#form-desp'); if (d) d.querySelector('[type=submit]').disabled = d.confirma.value.trim() !== d.confirma.dataset.palabra; });
@@ -3036,7 +3047,8 @@ function panelDisenar(m) {
     .forEach(x => ideas.push({t: x.estado === 'rota' ? 'Cumplir' : 'Asegurar', f: x.frase, pide: `Diseña lo que falta para que se cumpla siempre esta promesa (${x.estado}): "${x.frase}"`}));
   S._ideasDis = ideas;
   h += `<form id="form-dis" class="tarjeta"><label for="txt-dis"><b>Pedir un diseño al agente</b><br><span class="calc">Cuenta qué quieres añadir o cambiar; el agente lo dibuja en el mapa sin escribir código.</span></label>
-    <textarea id="txt-dis" rows="3" placeholder="Por ejemplo: ${esc(ejemplo)}"></textarea>
+    <textarea id="txt-dis" rows="3" placeholder="Por ejemplo: ${esc(ejemplo)}" aria-describedby="dis-falta"${S.disFalta ? ' aria-invalid="true"' : ''} oninput="S.disFalta = false; this.removeAttribute('aria-invalid'); document.getElementById('dis-falta').hidden = true"></textarea>
+    <p id="dis-falta" class="falta" role="alert"${S.disFalta ? '' : ' hidden'}>Escribe qué quieres diseñar${ideas.length ? ' o elige una de las ideas de abajo' : ''}: con el cuadro vacío no hay nada que pedir.</p>
     ${ideas.length ? `<div class="ideas-dis"><span class="calc">O empieza por algo que ya se sabe que falta:</span>${ideas.map((x, i) => `<button class="b" type="button" data-idea-dis="${i}" title="${esc(x.f)}"><b>${esc(x.t)}:</b> ${esc(x.f.length > 80 ? x.f.slice(0, 78) + '…' : x.f)}</button>`).join('')}</div>` : ''}
     <div class="botones"><button class="b prim" type="submit">Pedir al agente que lo diseñe</button></div></form>`;
   // Dibujar a mano: lo que la persona añade queda como diseño, igual que lo que dibuja Claude.
@@ -3115,7 +3127,7 @@ function pintarFranja() {
   // Una petición mía que Claude acaba de terminar: su respuesta, en la franja.
   for (const p of ps) if (S.misPedidos[p.id] === 'pendiente' && p.estado === 'hecha') {
     S.misPedidos[p.id] = 'hecha';
-    $('#franja-msg').innerHTML = 'Hecho: ' + (p.respuesta ? enlazarCitas(p.respuesta, p.sis) : esc(p.texto || ''));
+    franjaMsg('Hecho: ' + (p.respuesta ? enlazarCitas(p.respuesta, p.sis) : esc(p.texto || '')), p.sis);
   }
   $('#n-pets').textContent = pend.length || '';
   $('#btn-pets').classList.toggle('con-cola', pend.length > 0);
@@ -4300,12 +4312,13 @@ async function conectar() {
   es.addEventListener('borrado', ev => { const {id} = JSON.parse(ev.data); delete MOD[id]; if (S.sis === id) S.sis = Object.keys(MOD)[0]; pintar(); });
   es.addEventListener('foco', ev => {
     const f = JSON.parse(ev.data);
-    if (f.texto) $('#franja-msg').innerHTML = enlazarCitas(f.texto, f.sis && MOD[f.sis] ? f.sis : S.sis);
-    // Lo que señala Claude no te cambia de proyecto ni de pestaña: con varias sesiones trabajando, la pantalla saltaba
-    // sola mientras mirabas otra cosa (y al recargar volvías a donde la había dejado Claude). Se avisa, se resaltan sus
-    // piezas si es este proyecto, y "Verlo" lleva allí.
-    S.foco = {...f, sis: f.sis && MOD[f.sis] ? f.sis : S.sis, t: Date.now()};
-    pintar(); if (f.texto) toast(f.texto, 'El agente te señala algo');
+    // Lo que señala el agente no te cambia de proyecto ni de pestaña: con varias sesiones trabajando, la pantalla saltaba
+    // sola mientras mirabas otra cosa. Se guarda en su proyecto (su panel, sus piezas resaltadas y "Verlo"); si es de
+    // otro, el aviso flotante y la franja dicen de cuál.
+    const sis = f.sis && MOD[f.sis] ? f.sis : S.sis;
+    (S.focos ||= {})[sis] = {...f, sis, t: Date.now()};
+    if (f.texto) franjaMsg(enlazarCitas(f.texto, sis), sis);
+    pintar(); if (f.texto) toast(f.texto, sis === S.sis && !S.inicio ? 'El agente te señala algo' : `El agente, en ${MOD[sis]?.sistema.nombre || sis}`);
   });
 }
 
