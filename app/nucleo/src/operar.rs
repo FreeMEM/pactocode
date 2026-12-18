@@ -53,6 +53,8 @@ pub fn cuando(t: &HashMap<String, String>) -> String {
             "monthly" => "cada mes".into(),
             "hourly" => "cada hora".into(),
             _ if c.starts_with("*-*-* ") && hm.is_some() && !c.contains('/') => format!("cada día a las {}", hm.unwrap()),
+            _ if Regex::new(r"^\*-\*-(\d{1,2}) ").unwrap().is_match(c) && hm.is_some() =>
+                format!("el día {} de cada mes a las {}", Regex::new(r"^\*-\*-(\d{1,2})").unwrap().captures(c).unwrap()[1].trim_start_matches('0'), hm.unwrap()),
             _ if (c.contains("-1..7") || c.contains("-01..07")) && hm.is_some() => format!("primer {} de mes a las {}", dia(c), hm.unwrap()),
             _ if c.starts_with("*:") || c.contains("*:0/") => format!("cada hora o menos ({c})"),
             _ => c.to_string(),
@@ -540,6 +542,7 @@ mod tests {
         assert_eq!(cuando(&t("OnUnitActiveSec", "10min")), "cada 10 min");
         assert_eq!(cuando(&t("OnCalendar", "Thu *-*-01..07 05:00:00")), "primer jueves de mes a las 05:00");
         assert_eq!(cuando(&t("OnCalendar", "Sun *-*-* 07:00")), "cada domingo a las 07:00");
+        assert_eq!(cuando(&t("OnCalendar", "*-*-08 06:30:00")), "el día 8 de cada mes a las 06:30");
         assert_eq!(cuando(&t("OnCalendar", "*-*-* 01/3:05:00")), "cada 3 horas desde las 01:05");
     }
 

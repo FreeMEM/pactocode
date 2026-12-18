@@ -34,7 +34,8 @@ Cada hecho dice de dónde sale, en el campo `origen`, para que la interfaz disti
       {"de": "", "a": "", "tipo": "peticion | respuesta | datos | evento | externo | senal",
        "s": "frase simple", "m": "frase media", "av": "detalle técnico", "lleva": "", "codigo": {"ruta": "", "linea": 0}}
   ]}],
-  "cambios": [{"id": "", "titulo": "", "commit": "", "piezas": {}, "conexiones": {}, "datos": {}, "promesas": {}, "recorridos": {}}],
+  "cambios": [{"id": "", "titulo": "", "estado": "propuesto | aplicado | rechazado", "hallazgos": ["frase del problema que arregla"],
+               "commit": "", "piezas": {}, "conexiones": {}, "datos": {}, "promesas": {}, "recorridos": {}}],
   "hallazgos": [{"tipo": "seguridad | flujo | muerto | rendimiento | fiabilidad | documentacion | otro", "gravedad": "alta | media | baja",
                  "frase": "", "piezas": [], "codigo": [], "verificado": false, "arreglo": "", "estado": "abierto | arreglado | aceptado", "auto": false}],
   "mediciones": [{"de": "", "a": "", "pieza": "", "recorrido": "", "p50_ms": 0, "p95_ms": 0, "max_ms": 0, "muestras": 0,
@@ -78,6 +79,9 @@ Efectos: los mismos nombres que en Pacto (`db.read`, `db.write`, `cache.read`, `
 
 Reglas:
 
+- Un cambio lleva `estado`: `propuesto` mientras espera la decisión de la persona en Revisar, `aplicado` cuando ya está en
+  el código y `rechazado` si lo descartó. Si arregla problemas apuntados, `hallazgos` lleva sus frases exactas: Auditar
+  enseña la propuesta junto a cada problema y, al aplicarla, esos problemas se marcan como arreglados.
 - Los ids son cortos y estables: la interfaz los usa para enlazar piezas, datos, recorridos y cambios.
 - Ningún texto lleva HTML: la interfaz lo escapa todo.
 - Un recorrido solo usa piezas que existen en `piezas`.

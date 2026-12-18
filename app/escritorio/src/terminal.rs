@@ -151,6 +151,7 @@ pub fn toca(carpeta: Option<&str>, aqui: &Path, pacto: Option<&Path>) -> bool {
 /// esté esperando, como si la persona las tecleara (los canales de Claude Code pueden estar cerrados por la
 /// organización; esto no depende de ellos). Una por consola y vuelta; la sesión la cierra con resolver_peticion.
 fn repartir(e: &Estado, consolas: &Value) {
+    e.soltar_olvidadas();
     let pend: Vec<Value> = e.peticiones.lock().unwrap().iter()
         .filter(|p| p["estado"] == "pendiente" && p["recogida"].is_null()).cloned().collect();
     if pend.is_empty() {
@@ -315,7 +316,9 @@ pub fn abrir_en(e: &Arc<Estado>, sis: &str, que: &str, carpeta: Option<PathBuf>,
         (PathBuf::from(ruta), m["sistema"]["nombre"].as_str().unwrap_or(sis).to_string())
     };
     let cwd = carpeta.unwrap_or(cwd);
-    let cwd = cwd.canonicalize().map_err(|_| format!("La carpeta {} no existe.", cwd.display()))?;
+    let cwd = cwd.canonicalize().map_err(|_| format!("La carpeta {} no está en esta máquina.", cwd.display()))?;
+    // Un .pacto suelto es un sistema cuya ruta es un fichero: su consola, en la carpeta que lo contiene.
+    let cwd = if cwd.is_file() { cwd.parent().map(Path::to_path_buf).unwrap_or(cwd) } else { cwd };
     if !cwd.starts_with(casa()) || !cwd.is_dir() {
         return Err("Solo se abren consolas en carpetas dentro de tu carpeta personal.".into());
     }
