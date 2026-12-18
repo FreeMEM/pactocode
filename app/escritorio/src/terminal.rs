@@ -256,9 +256,28 @@ pub fn cuenta(e: &Estado, sis: &str) -> Value {
         Some(c) => (c.to_string(), "elegida por ti".to_string()),
         None => (ca.clone(), porque_a.clone()),
     };
-    json!({"cuenta": c, "porque": porque, "auto": {"cuenta": ca, "porque": porque_a}, "aviso": aviso, "github": dueno, "reglas": aj["reglas"],
-        "cuentas": correos.iter().map(|(t, co)| json!({"cuenta": t, "correo": co, "a_mano": aj["correos"][t].is_string(),
+    // La sesión iniciada de verdad en cada cuenta (oauthAccount de su .claude.json): con ella entran sus consolas. Si no es
+    // el correo indicado a mano, o dos cuentas tienen la misma, se dice: el selector no puede prometer otra cosa.
+    let sesiones: Vec<(String, Option<String>)> = todas.iter().map(|t| (t.clone(), crate::agentes::correo_de(t))).collect();
+    let mut avisos = Vec::new();
+    for (t, s) in &sesiones {
+        let Some(s) = s else { continue };
+        if let Some(m) = aj["correos"][t].as_str().filter(|m| m.contains('@') && !m.eq_ignore_ascii_case(s)) {
+            avisos.push(format!("La cuenta {t} tiene iniciada la sesión de {s}, no la de {m}: sus consolas entran como {s}. Para volver a {m}: en una shell, {} y /login con {m}.", orden_login(t)));
+        }
+        if let Some((o, _)) = sesiones.iter().find(|(o, so)| o < t && so.as_deref().is_some_and(|so| so.eq_ignore_ascii_case(s))) {
+            avisos.push(format!("Las cuentas {o} y {t} tienen iniciada la misma sesión, {s}: elegir una u otra no cambia de usuario."));
+        }
+    }
+    json!({"cuenta": c, "porque": porque, "auto": {"cuenta": ca, "porque": porque_a}, "aviso": aviso, "avisos_cuentas": avisos, "github": dueno, "reglas": aj["reglas"],
+        "cuentas": correos.iter().zip(&sesiones).map(|((t, co), (_, se))| json!({"cuenta": t, "correo": co, "sesion": se, "a_mano": aj["correos"][t].is_string(),
+            "distinta": matches!((aj["correos"][t].as_str(), se), (Some(m), Some(s)) if m.contains('@') && !m.eq_ignore_ascii_case(s)),
             "nivel": crate::agentes::nivel_cuota(t)})).collect::<Vec<_>>()})
+}
+
+/// Cómo se inicia sesión en una cuenta desde una shell: "desarrollo" es ~/.claude; las demás, ~/.claude-NOMBRE.
+fn orden_login(cuenta: &str) -> String {
+    if cuenta == "desarrollo" { "claude".into() } else { format!("CLAUDE_CONFIG_DIR=~/.claude-{cuenta} claude") }
 }
 
 /// Elige a mano la cuenta de un proyecto; vacía, vuelve a la automática (regla de GitHub, área o la de PactoCode).
