@@ -155,8 +155,16 @@ html{scroll-padding-top:var(--alto-top,72px)}
    panel de la derecha llega hasta abajo. En Inicio no hay panel: la franja va de lado a lado. */
 @media(min-width:1051px){
   body:not(.en-inicio) #franja{right:calc(var(--ancho-panel,430px) + 7px);border-right:1px solid var(--line)}
-  body:not(.en-inicio) .panel{max-height:calc(100vh - var(--alto-top,72px) - 48px)}
-  body:not(.en-inicio) .tirador.v{height:calc(100vh - var(--alto-top,72px) - 48px)}
+  /* La página mide justo la ventana y no se desplaza: el mapa se desplaza dentro de su caja y el panel dentro de la suya,
+     cada uno con la rueda encima. Si se desplazara la página, el panel (pegado arriba) se iría con ella al pasar del final
+     de su bloque, y la rueda sobre el mapa movería las dos columnas a la vez. Lo de abajo del mapa deja sitio a la franja. */
+  body:not(.en-inicio).con-franja{padding-bottom:0}
+  body:not(.en-inicio) .cuerpo{height:calc(100vh - var(--sobre-cuerpo,120px));min-height:0;overflow:hidden}
+  body:not(.en-inicio) .lienzo{min-height:0;overflow:auto;padding-bottom:calc(var(--alto-franja,0px) + 14px)}
+  /* Con la franja alta, el mapa no se encoge del todo: el lienzo se desplaza para enseñarlo (sin mover el panel). */
+  body:not(.en-inicio) .mapa-caja,body:not(.en-inicio) .mapa-wrap{min-height:300px}
+  body:not(.en-inicio) .panel{min-height:0;max-height:none;position:static}
+  body:not(.en-inicio) .tirador.v{height:auto;position:static}
 }
 .franja-fila{display:flex;align-items:center;gap:12px;padding:6px 12px;min-height:48px}
 .franja-fila .quien{font:600 13px "Space Grotesk",Inter,sans-serif;color:var(--claude);text-transform:uppercase;letter-spacing:.06em}
@@ -212,7 +220,7 @@ body.en-aparato #btn-cons{display:none}
 .pet-hecha{opacity:.75}
 .est.hecha,.est.terminado{background:var(--nuevo);color:#fff}
 .est.pendiente{background:var(--claude);color:#000}
-body.con-franja{padding-bottom:56px}
+body.con-franja{padding-bottom:var(--alto-franja,56px)}
 .cascada{display:flex;flex-direction:column;gap:4px}
 .rango{position:relative;height:10px;border-radius:5px;background:color-mix(in srgb,var(--line) 60%,transparent);margin:4px 0 2px}
 .rango i{position:absolute;top:0;bottom:0;border-radius:5px;min-width:3px}
@@ -3741,7 +3749,7 @@ $('#cons-tabs').addEventListener('click', async e => {
 // Cerrar una consola viva mata lo que corre dentro: se pide en la propia página (sin diálogos del navegador).
 function confirmarCierre(t) { const k = '_cerrar' + t.id; if (S[k] && Date.now() - S[k] < 4000) return true; S[k] = Date.now(); toast(`Pulsa otra vez × en "${t.titulo}" para cerrarla: se termina lo que esté haciendo.`); return false; }
 // La franja crece con las consolas o las peticiones abiertas: la página deja ese hueco abajo para que nada quede tapado.
-new ResizeObserver(() => { const h = $('#franja').hidden ? 0 : $('#franja').offsetHeight; document.body.style.paddingBottom = h ? (h + 8) + 'px' : '';
+new ResizeObserver(() => { const h = $('#franja').hidden ? 0 : $('#franja').offsetHeight; document.documentElement.style.setProperty('--alto-franja', h ? (h + 8) + 'px' : '0px');
   document.documentElement.style.setProperty('--franja', h ? Math.max(0, h - 56) + 'px' : '0px'); }).observe($('#franja'));
 window.addEventListener('resize', () => { const x = TERMS[S.consAct[consSis()]]; if (x && !$('#cons').hidden) x.tam(); });
 /* Tiradores: el ancho del panel de la derecha y el alto de las consolas se cambian arrastrando o con las flechas
@@ -3775,6 +3783,9 @@ tirador($('#tirador-cproys'), {clave: 'pactocode.anchoCproys', prop: '--ancho-cp
   medir: () => $('#cons-proys').getBoundingClientRect().width, despues: ajustarCons});
 // La barra de arriba mide distinto según el ancho (se parte en filas): lo pegado debajo se coloca con su alto real.
 new ResizeObserver(() => document.documentElement.style.setProperty('--alto-top', $('.top').offsetHeight + 'px')).observe($('.top'));
+// Lo que hay encima del mapa y el panel (la barra de arriba y las lentes): en pantalla ancha, el cuerpo llena el resto de la ventana.
+const sobreCuerpo = new ResizeObserver(() => document.documentElement.style.setProperty('--sobre-cuerpo', Math.round($('.cuerpo').getBoundingClientRect().top + scrollY) + 'px'));
+[$('.top'), $('#lentes')].forEach(e => sobreCuerpo.observe(e));
 // La consola se ajusta a su caja siempre que esta cambie (tiradores, franja, panel), no solo al cambiar la ventana.
 new ResizeObserver(ajustarCons).observe($('#cons-area'));
 // Varias ventanas pueden mirar la misma consola y su tamaño lo pone la última que lo pidió: la que vuelve a tener
