@@ -44,6 +44,9 @@ con datos reales usa importar_registro (registros de acceso) e importar_trazas (
 antes de copiar registros de producción. \
 Mantén el modelo al día con cambiar_modelo mientras trabajas, y usa senalar para enseñar al usuario de qué hablas. \
 Aprobar un despliegue, fusionar un PR, reiniciar o restaurar lo decide la persona: tú lo preparas o se lo señalas. \
+Un arreglo o una mejora se propone como cambio (estado \"propuesto\", con hallazgos: las frases exactas de los problemas \
+que arregla) y no se aplica hasta que la persona lo aprueba en Revisar; al aplicarlo, ponle estado \"aplicado\" y marca \
+esos problemas como arreglados. \
 Nunca apliques un cambio que el usuario haya rechazado, y nunca copies el valor de un secreto en el modelo (solo el \
 nombre de la variable y su fichero:línea). Consulta que_mira_el_usuario, que trae también las peticiones que el usuario \
 hace desde la pantalla (por ejemplo, estudiar un proyecto): atiéndelas y ciérralas con resolver_peticion. \
@@ -77,6 +80,9 @@ pub(crate) fn fuente(e: &Estado, sistema: &str) -> Result<PathBuf, String> {
 }
 
 pub(crate) fn guardar(e: &Estado, ruta: &PathBuf, modelo: &Value) -> Result<(), String> {
+    let mut modelo = modelo.clone();
+    cerrar_arreglados(&mut modelo);
+    let modelo = &modelo;
     let errores = nucleo::validar(&nucleo::fusionar(modelo, ruta.parent().unwrap_or(&e.carpeta())));
     if !errores.is_empty() {
         return Err(format!("No se ha guardado nada. Problemas:\n- {}", errores.join("\n- ")));
@@ -86,6 +92,22 @@ pub(crate) fn guardar(e: &Estado, ruta: &PathBuf, modelo: &Value) -> Result<(), 
         e.recargar(true);
     }
     Ok(())
+}
+
+/// Un cambio aplicado cierra los problemas que dice arreglar (`hallazgos`, por su frase): así Auditar no sigue
+/// enseñándolos como abiertos si quien lo aplicó se olvidó de marcarlos.
+pub(crate) fn cerrar_arreglados(m: &mut Value) {
+    let frases: Vec<String> = m["cambios"].as_array().into_iter().flatten().filter(|c| c["estado"] == "aplicado")
+        .flat_map(|c| c["hallazgos"].as_array().cloned().unwrap_or_default()).filter_map(|f| f.as_str().map(String::from)).collect();
+    if frases.is_empty() {
+        return;
+    }
+    for h in m["hallazgos"].as_array_mut().into_iter().flatten() {
+        let abierto = !matches!(h["estado"].as_str(), Some("arreglado") | Some("aceptado"));
+        if abierto && h["frase"].as_str().is_some_and(|f| frases.iter().any(|x| x == f)) {
+            h["estado"] = json!("arreglado");
+        }
+    }
 }
 
 fn ver_sistemas(e: &Estado) -> R {
@@ -408,9 +430,15 @@ fn que_mira(e: &Estado) -> R {
     if let Some(ps) = est["peticiones"].as_array() {
         est["peticiones"] = json!(ps.iter().filter(|p| p["estado"] == "pendiente").collect::<Vec<_>>());
     }
-    // La persona ve en la pantalla que esta sesión ya las tiene.
+    // La persona ve en la pantalla que esta sesión ya las tiene. Solo las de su carpeta: mirar no es recoger lo de
+    // otros proyectos (antes una sesión que solo miraba se quedaba con todas y ninguna consola de su proyecto las recibía).
     if e.remoto() {
-        let ids: Vec<u64> = est["peticiones"].as_array().map(|a| a.iter().filter_map(|p| p["id"].as_u64()).collect()).unwrap_or_default();
+        let padre = std::os::unix::process::parent_id();
+        let aqui = std::fs::read_link(format!("/proc/{padre}/cwd")).ok();
+        let pacto = Some(e.carpeta_propia());
+        let ids: Vec<u64> = est["peticiones"].as_array().map(|a| a.iter()
+            .filter(|p| p["recogida"].is_null() && aqui.as_deref().is_some_and(|d| crate::terminal::toca(p["carpeta"].as_str(), d, pacto.as_deref())))
+            .filter_map(|p| p["id"].as_u64()).collect()).unwrap_or_default();
         if !ids.is_empty() {
             let _ = http(e.puerto, "POST", "/api/recogida", Some(&json!({"ids": ids, "pid": std::os::unix::process::parent_id()})));
         }
@@ -462,7 +490,9 @@ fn te_espera(e: &Estado, a: &Value) -> R {
         }
         for c in lista("cambios") {
             let cid = c["id"].as_str().unwrap_or("");
-            if dec[format!("{id}/{cid}")]["voto"].is_null() {
+            // Solo lo que espera decisión: no lo aplicado ni lo rechazado (ni lo que se tituló "(ya aplicado)").
+            let cerrado = matches!(c["estado"].as_str(), Some("aplicado") | Some("rechazado")) || c["titulo"].as_str().is_some_and(|t| t.trim_end().ends_with("(ya aplicado)"));
+            if !cerrado && dec[format!("{id}/{cid}")]["voto"].is_null() {
                 altas.push(format!("- [decidir] {nombre} ({id}): el cambio {cid} \"{}\" espera su decisión", c["titulo"].as_str().or(c["nombre"].as_str()).unwrap_or("")));
             }
         }
@@ -812,6 +842,16 @@ pub fn bucle(e: Arc<Estado>) {
 #[cfg(test)]
 mod pruebas_cambiar {
     use super::*;
+
+    #[test]
+    fn un_cambio_aplicado_cierra_sus_problemas() {
+        let mut m = json!({"cambios": [{"id": "a", "estado": "aplicado", "hallazgos": ["Uno"]}, {"id": "b", "estado": "propuesto", "hallazgos": ["Dos"]}],
+            "hallazgos": [{"frase": "Uno"}, {"frase": "Dos"}, {"frase": "Tres", "estado": "aceptado"}]});
+        cerrar_arreglados(&mut m);
+        assert_eq!(m["hallazgos"][0]["estado"], "arreglado");
+        assert!(m["hallazgos"][1]["estado"].is_null(), "un cambio solo propuesto no cierra nada");
+        assert_eq!(m["hallazgos"][2]["estado"], "aceptado");
+    }
 
     fn ops(v: Value) -> Value { json!({"operaciones": v}) }
 

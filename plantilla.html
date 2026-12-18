@@ -50,6 +50,7 @@ body.arrastrando-y,body.arrastrando-y *{cursor:row-resize!important;user-select:
 .est.entrega{color:var(--ink);background:color-mix(in srgb,var(--nuevo) 22%,transparent);border:1px solid var(--nuevo)}
 .est.tiene{color:var(--ink);background:color-mix(in srgb,var(--claude) 25%,transparent)}
 .est.sin{color:var(--ink);background:color-mix(in srgb,var(--sens) 22%,transparent)}
+#lista-pets li.pets-titulo{list-style:none;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);padding:10px 0 2px;background:none;border:0}
 #lista-pets li.en-cola{position:relative;padding-left:14px}
 #lista-pets li.en-cola::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:4px;border-radius:2px;
   background:repeating-linear-gradient(180deg,var(--on) 0 6px,transparent 6px 12px);background-size:100% 24px;animation:cinta 1s linear infinite}
@@ -492,6 +493,37 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
 .dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:14px}
 .dl dt{color:var(--mute)}
 .dl dd{margin:0}
+/* Encargos: en qué punto está lo que se le pidió a Claude (un problema, un cambio). Mismos colores en Auditar y Revisar. */
+.est-enc{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;border:1px solid var(--line);background:var(--zona);color:var(--ink)}
+.est-enc.e-por-decidir,.est-enc.e-rehecho{background:color-mix(in srgb,var(--on) 20%,var(--card));border-color:var(--on)}
+.est-enc.e-en-cola,.est-enc.e-en-curso{background:color-mix(in srgb,var(--claude) 18%,var(--card));border-color:var(--claude)}
+.est-enc.e-aplicado{background:color-mix(in srgb,#2e9d5b 20%,var(--card));border-color:#2e9d5b}
+.est-enc.e-rechazado{opacity:.75;text-decoration:line-through}
+.est-enc .giro{width:10px;height:10px}
+.hall .enc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px;border-radius:8px;background:var(--zona)}
+.hall .enc .resp-claude{margin:0}
+.acciones-hall{flex-wrap:wrap;gap:6px}
+.resp-claude{margin:6px 0 0;font-size:13.5px;padding:6px 9px;border-left:3px solid var(--claude);background:color-mix(in srgb,var(--claude) 8%,var(--card));border-radius:0 6px 6px 0}
+.lista-cambios{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.cambio-b{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%}
+.cambio-b>span:first-child{flex:1;min-width:0}
+#lentes .atajos-b{margin-left:auto;border:1px solid var(--line);background:none;color:var(--mute);border-radius:8px;padding:2px 9px;font-size:16px;cursor:pointer;align-self:center}
+#lentes .atajos-b:hover{color:var(--ink);border-color:var(--on)}
+.dlg-atajos{max-width:640px;width:calc(100vw - 32px);border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:18px 20px}
+.dlg-atajos::backdrop{background:#0006}
+.dlg-atajos dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:14px 0 0}
+.dlg-atajos dt{white-space:nowrap}.dlg-atajos dd{margin:0;color:var(--mute)}
+kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--zona)}
+.tarjeta.dec{border-color:var(--on)}
+.aviso-cola.linea{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 8px;border-radius:10px;border:1px solid var(--line);margin-bottom:8px}
+.aviso-cola.linea>span{flex:1}
+.foco-otro{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 8px;border:1px solid var(--claude);border-radius:10px;background:color-mix(in srgb,var(--claude) 8%,var(--card))}
+.foco-otro>span{flex:1;min-width:0}
+.aviso-cola{display:flex;flex-direction:column;gap:8px;border-color:var(--claude);background:color-mix(in srgb,var(--claude) 10%,var(--card))}
+.aviso-cola.sin{border-color:var(--sens);background:color-mix(in srgb,var(--sens) 10%,var(--card))}
+.aviso-cola .giro{display:inline-block;vertical-align:-1px}
+.tarjeta.dec-marcha{border-color:var(--claude)}
+.tarjeta.dec-cerrada{opacity:.92}
 .fresc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;padding:8px 10px;border-radius:10px;font-size:14px;background:color-mix(in srgb,var(--cambia) 14%,var(--card));border:1px solid color-mix(in srgb,var(--cambia) 55%,var(--line))}
 .aviso{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--sens) 12%,var(--card));border:1px solid color-mix(in srgb,var(--sens) 50%,var(--line));font-size:14px}
 .calc{font-size:12.5px;color:var(--mute)}
@@ -625,7 +657,7 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
   </div>
   <div id="pets" hidden>
     <form id="form-pet" class="fila" style="gap:8px"><input id="txt-pet" placeholder="Pídele algo a Claude sobre este sistema…" autocomplete="off"><button class="b prim">Pedir</button></form>
-    <p class="calc" style="margin:0">Si abriste Claude Code con el canal de PactoCode (<code>claude --dangerously-load-development-channels server:pactocode</code>), cada petición le llega sola al momento. Si no, dile: "atiende las peticiones de PactoCode".</p>
+    <p class="calc" style="margin:0">Cada petición la escribe PactoCode solo en una consola de Claude Code de la carpeta de su proyecto que esté esperando, una tras otra. Si no hay ninguna abierta, se queda en cola hasta que la abras (o la retires).</p>
     <ol class="lista" id="lista-pets"></ol>
   </div>
 </div>
@@ -637,6 +669,12 @@ const NV = {s: 1, m: 2, a: 3};
 const S = {pl: {}, sis: null, nivel: 'm', lente: 'recorridos', sel: null, rec: null, paso: -1, play: null, dato: null,
   radio: {p: null, modo: 'ataque', rol: null}, preg: {id: null, arg: ''}, cambio: {id: null, vista: 'despues'},
   decision: {}, foco: null, recientes: new Set(), vivo: false, pendiente: null, pedidos: {}, ultima: {}, hall: null, tipoHall: null, pant: null, zona: null};
+// El problema elegido se recuerda por su frase, no por su posición: mientras miras, Claude añade o cierra problemas y
+// la lista cambia; con la posición, el mapa acababa señalando otro problema (o ninguno).
+{ let frase = null;
+  Object.defineProperty(S, 'hall', {enumerable: true,
+    get() { if (frase == null) return null; const i = (MOD[S.sis]?.hallazgos || []).findIndex(h => h.frase === frase); return i >= 0 ? i : null; },
+    set(i) { frase = i == null ? null : (MOD[S.sis]?.hallazgos?.[i]?.frase ?? null); }}); }
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const M = () => MOD[S.sis];
@@ -659,6 +697,11 @@ const ESCRIBE = /write|push|send|run/;
 
 function prep(m) {
   for (const k of ['capas', 'piezas', 'conexiones', 'datos', 'promesas', 'roles', 'recorridos', 'cambios', 'hallazgos', 'mediciones', 'pantallas', 'tareas', 'alertas']) m[k] ||= [];
+  // Lo que viene tal cual de la configuración, en palabras: plantillas de Grafana/Prometheus ({{ $labels.instance }}
+  // → ‹instance›) y calendarios de systemd del día del mes (*-*-08 06:30:00 → el día 8 de cada mes a las 06:30).
+  const plantilla = v => typeof v === 'string' ? v.replace(/\{\{\s*\$labels\.(\w+)\s*\}\}/g, '‹$1›').replace(/\{\{\s*\$value\s*\}\}/g, '‹valor›') : v;
+  m.alertas.forEach(a => { for (const k of Object.keys(a)) a[k] = plantilla(a[k]); });
+  m.tareas.forEach(t => { const x = /^\*-\*-0?(\d{1,2}) (\d{1,2}):(\d{2})(?::\d{2})?$/.exec(t.cuando || ''); if (x) t.cuando = `el día ${x[1]} de cada mes a las ${x[2].padStart(2, '0')}:${x[3]}`; });
   m.by = {}; m.hijos = {}; m.datoBy = {};
   m.piezas.forEach(p => { m.by[p.id] = p; });
   m.piezas.forEach(p => { if (p.padre) (m.hijos[p.padre] ||= []).push(p.id); });
@@ -1029,7 +1072,7 @@ function marca(m, vis, E) {
     else { const n = {}; [...g.prs, ...g.issues].forEach(x => new Set((x.piezas || []).map(id => mapear(id, vis))).forEach(v => { if (v) n[v] = (n[v] || 0) + 1; }));
       Object.entries(n).forEach(([v, k]) => { mk.etq[v] = pl(k, 'PR o issue', 'PR o issues'); }); }
   }
-  if (S.foco?.piezas) S.foco.piezas.forEach(id => add(mk.p, mapear(id, vis), 'claude'));
+  if (S.foco?.piezas && (!S.foco.sis || S.foco.sis === S.sis)) S.foco.piezas.forEach(id => add(mk.p, mapear(id, vis), 'claude'));
   S.recientes.forEach(k => { if (k.includes('>')) { const [a, b] = k.split('>'); add(mk.e, ek(mapear(a, vis), mapear(b, vis)), 'recien'); } else add(mk.p, mapear(k, vis), 'recien'); });
   if (S.sel) add(mk.p, mapear(S.sel, vis), 'sel');
   return mk;
@@ -1396,9 +1439,12 @@ function panelCambios(m) {
   const r = m.recorridos.find(x => x.id === ch.recorrido);
   const dec = S.decision[ch.id];
   let h = `<div><h2>Revisar cambio</h2><p class="ayuda">Qué cambia en el comportamiento, no en el texto.</p></div>
-  ${m.cambios.length > 1 ? `<div class="botones">${m.cambios.map(c => `<button class="b" aria-pressed="${c.id === ch.id}" data-act="cambio" data-id="${esc(c.id)}">${esc(c.titulo)}</button>`).join('')}</div>` : ''}
-  <div class="tarjeta"><h3>${esc(ch.titulo)}</h3><p class="calc">${esc(ch.ref || '')}${ch.tamano ? ' · ' + esc(ch.tamano) : ''}</p><p style="margin:0">${esc(ch.resumen || '')}</p>
+  ${m.cambios.length > 1 ? `<div class="lista-cambios" role="list">${ordenCambios(m).map(c => `<button class="b cambio-b" role="listitem" aria-pressed="${c.id === ch.id}" data-act="cambio" data-id="${esc(c.id)}"><span>${esc(c.titulo.replace(/\s*\(ya aplicado\)\s*$/, ''))}</span>${chipCambio(estadoCambio(m, c))}</button>`).join('')}</div>` : ''}
+  <div class="tarjeta"><div class="fila" style="justify-content:space-between;align-items:flex-start"><h3 style="margin:0">${esc(ch.titulo.replace(/\s*\(ya aplicado\)\s*$/, ''))}</h3>${chipCambio(estadoCambio(m, ch))}</div>
+  ${(ch.hallazgos || []).length ? `<p class="calc" style="margin:4px 0">Arregla: ${ch.hallazgos.map(f => { const i = m.hallazgos.findIndex(h => h.frase === f); return i >= 0 ? `<button class="cita" data-irhall="${i}">${esc(f.length > 90 ? f.slice(0, 88) + '…' : f)}</button>` : esc(f); }).join(' · ')}</p>` : ''}
+  <p class="calc">${esc(ch.ref || '')}${ch.tamano ? ' · ' + esc(ch.tamano) : ''}</p><p style="margin:0">${esc(ch.resumen || '')}</p>
   <div class="seg" role="group" aria-label="Ver el mapa"><button aria-pressed="${S.cambio.vista === 'antes'}" data-act="vista" data-id="antes">Antes</button><button aria-pressed="${S.cambio.vista === 'despues'}" data-act="vista" data-id="despues">Después</button></div></div>`;
+  h += decisionCambio(m, ch, dec);
   if (nuevasP.length || nuevasC.length || nuevosD.length) h += `<div><h3>Qué aparece</h3><ul class="lista">
     ${nuevasP.map(p => `<li><span class="est nuevo">pieza</span> ${esc(p.nombre)}</li>`).join('')}
     ${nuevasC.map(c => `<li><span class="est nuevo">conexión</span> ${esc(nom(c.de))} ${esc(VERBO[c.efecto] || c.efecto)} ${esc(nom(c.a))}</li>`).join('')}
@@ -1413,27 +1459,78 @@ function panelCambios(m) {
       <div><p class="calc">Antes</p><ol>${antes.map(st => `<li>${esc(st.s || st.m)}</li>`).join('')}</ol></div>
       <div><p class="calc">Después</p><ol>${despues.map(st => `<li class="${st.nuevo_en === ch.id ? 'nuevo' : ''}">${esc(st.s || st.m)}</li>`).join('')}</ol></div></div></div>`;
   }
-  h += `<div class="tarjeta"><h3>Tu decisión</h3>
-    <div class="botones"><button class="b" aria-pressed="${dec?.voto === 'aprobar'}" data-act="voto" data-id="aprobar">Aprobar</button><button class="b" aria-pressed="${dec?.voto === 'cambios'}" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" aria-pressed="${dec?.voto === 'rechazar'}" data-act="voto" data-id="rechazar">Rechazar</button></div>
-    <label><span class="calc">Nota para la IA</span><textarea data-act="nota" placeholder="Por ejemplo: que la puerta delegada también respete el interruptor.">${esc(dec?.nota || '')}</textarea></label>
-    <p class="calc">${dec?.voto ? ({aprobar: 'Aprobado. Se lo has pedido a Claude: una consola de Claude Code de este proyecto lo aplicará. Síguelo en Peticiones.', cambios: 'Has pedido cambios: Claude rehará la propuesta con tu nota. Síguelo en Peticiones.', rechazar: 'Rechazado: Claude no lo aplicará.'}[dec.voto] || '')
-      : 'Nada se aplica sin tu decisión. Aprobar le pide a Claude que lo aplique; Pedir cambios le pasa tu nota para que rehaga la propuesta; Rechazar lo descarta. Escribe la nota antes de pulsar.'}</p></div>`;
   return h;
 }
 
+// Primero lo que espera tu decisión; luego lo que está en marcha; al final lo cerrado (aplicado o rechazado).
+function ordenCambios(m) {
+  const o = {'por-decidir': 0, rehecho: 0, 'en-cola': 1, 'en-curso': 1, aprobado: 2, aplicado: 3, rechazado: 4};
+  return m.cambios.map((c, i) => ({c, i, k: o[estadoCambio(m, c).k] ?? 2})).sort((a, b) => a.k - b.k || a.i - b.i).map(x => x.c);
+}
+/* Tu decisión, según en qué punto está el cambio: por decidir (los tres botones), en marcha (qué hace Claude, sin poder
+   pedirlo otra vez), aplicado o rechazado (cerrado). */
+function decisionCambio(m, ch, dec) {
+  const e = estadoCambio(m, ch), resp = respuestaDe(e.p), nota = dec?.nota ? `<p class="calc" style="margin:0">Tu nota: ${esc(dec.nota)}</p>` : '';
+  const sigue = e.p?.estado === 'pendiente' ? (() => { const c = e.p.recogida ? null : colaDe(e.p);
+    return `<p style="margin:0">${e.p.recogida ? `La tiene ${esc(e.p.recogida.por)}.` : fraseCola(e.p, c)}</p>${consDePet(e.p) ? `<button class="b" data-ver-cons="${consDePet(e.p).id}">Ver su consola</button>` : ''}`; })() : '';
+  if (e.k === 'aplicado') return `<div class="tarjeta dec dec-cerrada"><h3>Aplicado</h3><p style="margin:0">Este cambio ya está en el código.</p>${resp}</div>`;
+  if (e.k === 'rechazado') return `<div class="tarjeta dec dec-cerrada"><h3>Rechazado</h3><p style="margin:0">Claude no lo aplicará.</p>${nota}${resp}
+    <button class="b" data-act="redecidir">Volver a decidir</button></div>`;
+  if (e.bloquea) return `<div class="tarjeta dec dec-marcha"><div class="fila" style="justify-content:space-between"><h3 style="margin:0">Tu decisión: ${esc({aprobar: 'aprobado', cambios: 'pedir cambios'}[dec?.voto] || dec?.voto || '')}</h3>${chipCambio(e)}</div>
+    ${sigue}${nota}${resp}${e.k === 'aprobado' && e.p?.estado === 'hecha' ? '<p class="calc" style="margin:0">Cuando Claude lo marque como aplicado, pasará a Aplicado.</p>' : ''}</div>`;
+  return `<div class="tarjeta dec"><h3>Tu decisión</h3>${e.k === 'rehecho' ? `<p style="margin:0">Claude rehízo la propuesta con tu nota. Míralo otra vez y decide.</p>${resp}` : ''}
+    <label><span class="calc">Nota para Claude (opcional para aprobar o rechazar; obligatoria para pedir cambios)</span><textarea data-act="nota" placeholder="Por ejemplo: que la puerta delegada también respete el interruptor.">${esc(dec?.nota || '')}</textarea></label>
+    <div class="botones"><button class="b prim" data-act="voto" data-id="aprobar">Aprobar y que Claude lo aplique</button><button class="b" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" data-act="voto" data-id="rechazar">Rechazar</button></div>
+    <p class="calc" style="margin:0">Nada se aplica sin tu decisión. Al aprobar, una consola de Claude Code de este proyecto lo aplica y el botón no deja pedirlo dos veces.</p></div>`;
+}
+/* Lo pedido en este proyecto que aún nadie ha recogido, arriba del panel y en cualquier modo: si no hay consola de
+   Claude Code en su carpeta, nunca se hará; se dice y se ofrece abrirla. */
+function avisoCola(m) {
+  if (!S.vivo) return '';
+  const pend = (S.peticiones || []).filter(p => p.estado === 'pendiente' && p.sis === m.sistema.id && !p.recogida);
+  if (!pend.length) return '';
+  const c = colaDe(pend[0]), carpeta = esc(c.dir.replace(/^\/home\/[^/]+/, '~') || 'la carpeta de PactoCode'), n = pl(pend.length, 'petición', 'peticiones');
+  // Fuera de Auditar y Revisar (donde se piden los arreglos), una línea: que no tape lo que se está mirando.
+  if (!['auditar', 'cambios'].includes(S.lente)) {
+    const que = c.veConsolas && !c.cons ? (fueraDeAqui(m.sistema.id) ? 'el proyecto no está en esta máquina' : 'no hay consola de Claude Code que las recoja') : c.libres ? '' : 'en cola';
+    return que ? `<div class="aviso-cola linea ${c.veConsolas && !c.cons ? 'sin' : ''}"><span><b>${n} sin empezar</b> · ${que}</span><button class="b" data-a-lente="auditar">Ver</button></div>` : '';
+  }
+  if (c.veConsolas && !c.cons && fueraDeAqui(m.sistema.id)) return `<div class="tarjeta aviso-cola sin"><p style="margin:0"><b>${n} sin empezar.</b> ${fraseFuera(carpeta, pend.length)}</p>
+    <button class="b" data-retirar-sis="${esc(m.sistema.id)}">Retirar ${pend.length === 1 ? 'la petición' : `las ${pend.length}`}</button></div>`;
+  if (c.veConsolas && !c.cons) return `<div class="tarjeta aviso-cola sin"><p style="margin:0"><b>${n} sin empezar.</b> No hay ninguna consola de Claude Code abierta en ${carpeta}, así que nadie ${pend.length === 1 ? 'la' : 'las'} recoge.</p>
+    ${botonClaudePet(m.sistema.id, `Abrir Claude Code en ${carpeta}`, true)}</div>`;
+  if (c.libres) return '';
+  return `<div class="tarjeta aviso-cola"><p style="margin:0"><span class="giro"></span> <b>${n} en cola.</b> Las recogerá la primera de ${pl(c.cons || 0, 'consola', 'consolas')} de ${carpeta} que acabe; no hace falta volver a pedirlas.</p></div>`;
+}
+// Llevar la pantalla a lo que señaló Claude: su proyecto, su pestaña, su recorrido o dato, con sus piezas a la vista.
+function irAlFoco() {
+  const f = S.foco; if (!f) return;
+  parar();
+  if (f.sis && MOD[f.sis] && f.sis !== S.sis) cambiarSistema(f.sis);
+  S.inicio = false; S.foco = f;
+  if (f.lente && NLENTE[f.lente]) S.lente = f.lente;
+  if (f.nivel && NV[f.nivel]) S.nivel = f.nivel;
+  if (f.recorrido) { S.lente = 'recorridos'; S.rec = f.recorrido; S.paso = -1; }
+  if (f.dato) { S.lente = 'datos'; S.dato = f.dato; }
+  if (f.piezas?.length && M()) { const ov = plegado(); f.piezas.forEach(id => anc(id).forEach(a => { ov[a] = true; })); }
+  pintar(); if (f.recorrido && f.reproducir) reproducir();
+}
 function pintarPanel() {
   const m = M();
   const card = S.sel && !['radio'].includes(S.lente) ? tarjetaPieza(m) : '';
   const f = {recorridos: panelRecorridos, conversacion: panelConversacion, datos: panelDatos, radio: panelRadio, preguntas: panelPreguntas, cambios: panelCambios,
     auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub}[S.lente];
   let foco = '';
-  if (S.foco?.texto) foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>Claude te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div><p style="margin:0">${esc(S.foco.texto)}</p></div>`;
+  if (S.foco?.texto || S.foco?.piezas?.length) { const f = S.foco, otro = f.sis !== S.sis || S.inicio, aqui = !otro && (!f.lente || f.lente === S.lente) && !f.recorrido && !f.dato;
+    if (otro) { const t = String(f.texto || '').replace(/\s+/g, ' '); foco = `<div class="foco-otro"><span><b>Claude, en ${esc(MOD[f.sis]?.sistema.nombre || f.sis)}:</b> ${esc(t.length > 150 ? t.slice(0, 148) + '…' : t)}</span><button class="b" data-act="ver-foco">Verlo</button><button class="cerrar" data-act="cerrar-foco" aria-label="Quitar este aviso">×</button></div>`; }
+    else foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>Claude te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div>
+      ${f.texto ? `<p style="margin:0">${enlazarCitas(f.texto, f.sis)}</p>` : ''}${aqui ? '' : `<button class="b prim" data-act="ver-foco">Verlo${f.recorrido ? ' (el recorrido)' : f.lente ? ` (en ${esc(NLENTE[f.lente] || f.lente)})` : ''}</button>`}</div>`; }
   const modo = modoDe(S.lente), sub = modo.lentes.length > 1
     ? `<div class="sublentes seg" role="group" aria-label="${esc(modo.t)}">${modo.lentes.map(l => `<button data-lente="${l}" aria-pressed="${l === S.lente}">${esc(NLENTE[l])}</button>`).join('')}</div>` : '';
   // Al redibujar (llega un modelo nuevo cada poco) no se pierde lo que la persona está escribiendo ni dónde está.
   const campos = [...$('#panel').querySelectorAll('input[name], textarea, input[id], select[name]')].filter(x => x.type !== 'checkbox')
     .filter(x => x.name || x.id).map(x => ({k: (x.closest('form')?.id || '') + '|' + (x.name || x.id), v: x.value, foco: x === document.activeElement, sel: [x.selectionStart, x.selectionEnd]}));
-  $('#panel').innerHTML = foco + tarjetaEsqueleto(m) + sub + card + f(m);
+  $('#panel').innerHTML = foco + avisoCola(m) + tarjetaEsqueleto(m) + sub + card + f(m);
   for (const c of campos) {
     const [fid, n] = c.k.split('|');
     const x = $('#panel').querySelector(`${fid ? '#' + CSS.escape(fid) + ' ' : ''}[name="${CSS.escape(n)}"], ${fid ? '#' + CSS.escape(fid) + ' ' : ''}#${CSS.escape(n)}`);
@@ -1461,10 +1558,10 @@ function pintarCabecera() {
   $('#btn-abrir').hidden = $('#btn-mapa').hidden = !S.vivo;
   document.querySelectorAll('#niveles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.nivel === S.nivel));
   const actual = modoDe(S.lente).id;
-  $('#lentes').innerHTML = MODOS.filter(x => x.id !== 'agentes').map(x => {
+  $('#lentes').innerHTML = MODOS.filter(x => x.id !== 'agentes').map((x, i) => {
     const n = x.cuenta ? x.cuenta(m) : null;
-    return `<button role="tab" data-modo="${x.id}" aria-selected="${x.id === actual}" class="${x.pronto ? 'pronto' : ''}" title="${esc(x.d)}">${esc(x.t)}${n && n.n ? `<span class="n ${n.alta ? 'alta' : ''}">${n.n}</span>` : ''}</button>`;
-  }).join('');
+    return `<button role="tab" data-modo="${x.id}" aria-selected="${x.id === actual}" class="${x.pronto ? 'pronto' : ''}" title="${esc(x.d)} (Alt+${i + 1}; Ctrl+AvPág, la siguiente)">${esc(x.t)}${n && n.n ? `<span class="n ${n.alta ? 'alta' : ''}">${n.n}</span>` : ''}</button>`;
+  }).join('') + '<button class="atajos-b" data-atajos title="Atajos de teclado (?)" aria-label="Atajos de teclado">⌨</button>';
   if (enAgentes) { $('#que').innerHTML = `<b>${esc(m.sistema.nombre)}.</b> ${esc(m.sistema.que || '')}`; $('#leyenda').innerHTML = ''; return; }
   const cuenta = {};
   [...m.piezas, ...m.conexiones, ...m.datos].forEach(x => { cuenta[x.origen || 'sin dato'] = (cuenta[x.origen || 'sin dato'] || 0) + 1; });
@@ -1522,7 +1619,7 @@ $('#sistemas').addEventListener('change', e => { if (!e.target.value) { S.inicio
   cambiarSistema(e.target.value); });
 function cambiarSistema(id) { if (!MOD[id]) return; parar(); S.inicio = false; S.sis = id; S.sel = S.rec = S.dato = null; S.paso = -1; S.radio = {p: null, modo: 'ataque', rol: null}; S.preg = {id: null, arg: ''}; S.cambio = {id: null, vista: 'despues'}; S.zoom = null; S.hall = null; S.tipoHall = null; S.pant = null; S.zona = null; S.alerta = S.tarea = S.areaAl = S.gh = S.fase = null; S.unir = null; S.nuevaPieza = false; S.soloDisp = false; if (!S.rec) S.rec = M().recorridos[0]?.id || null; pintar(); }
 $('#niveles').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.nivel = b.dataset.nivel; S.paso = -1; pintar(); });
-$('#lentes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; parar(); const md = MODOS.find(x => x.id === b.dataset.modo);
+$('#lentes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.atajos != null) { verAtajos(); return; } parar(); const md = MODOS.find(x => x.id === b.dataset.modo);
   if (md.id === 'agentes' && MOD.agentes && S.sis !== 'agentes') cambiarSistema('agentes');
   S.lente = S.ultima[md.id] || md.lentes[0]; pintar(); });
 $('#panel').addEventListener('click', e => { const b = e.target.closest('[data-irhall]'); if (!b) return; parar(); S.hall = +b.dataset.irhall; S.lente = MODOS.find(x => x.id === 'auditar').lentes[0]; pintar(); });
@@ -1709,17 +1806,21 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'preg') { S.preg = {id: S.preg.id === id ? null : id, arg: ''}; }
   else if (a === 'vista') S.cambio.vista = id;
   else if (a === 'cambio') S.cambio.id = id;
+  else if (a === 'redecidir') { const ch = S.cambio.id; S.decision[ch] = {...(S.decision[ch] || {}), voto: null}; enviar('/api/decision', {sis: S.sis, cambio: ch, ...S.decision[ch]}); }
   else if (a === 'voto') { const ch = S.cambio.id;
+    // Ya decidido y en marcha (o aplicado): no se vuelve a pedir. El botón ya sale apagado; esto es por si acaso.
+    const e0 = estadoCambio(M(), M().cambios.find(c => c.id === ch) || {id: ch});
+    if (e0.bloquea) { toast(e0.t + ': no hace falta pedirlo otra vez.'); return; }
     // Votar no se queda en un apunte: se le pide a Claude que lo haga (aplicar, rehacer con la nota o dejarlo),
     // como petición del proyecto; la recoge sola una consola de Claude Code de su carpeta y se sigue en Peticiones.
     const nota = ($('textarea[data-act="nota"]')?.value || '').trim();
     if (id === 'cambios' && !nota) { toast('Escribe en la nota qué quieres que cambie y vuelve a pulsar "Pedir cambios".'); $('textarea[data-act="nota"]')?.focus(); return; }
     const x = M().cambios.find(c => c.id === ch), tit = `"${x?.titulo || ch}" (cambio ${ch})`, conNota = nota ? ` Mi nota: ${nota}` : '';
-    const encargo = {aprobar: `He aprobado en Revisar el cambio ${tit}. Aplícalo tal como está propuesto, comprueba sus promesas y, cuando esté hecho, márcalo como aplicado en el modelo con cambiar_modelo.${conNota}`,
-      cambios: `He pedido cambios en Revisar para la propuesta ${tit}. Rehaz la propuesta en el modelo según mi nota, sin aplicarla todavía.${conNota}`,
-      rechazar: `He rechazado en Revisar el cambio ${tit}. No lo apliques; márcalo como rechazado en el modelo con cambiar_modelo.${conNota}`}[id];
+    const encargo = {aprobar: `He aprobado en Revisar el cambio ${tit}. Aplícalo tal como está propuesto, comprueba sus promesas y, cuando esté hecho, ponle estado "aplicado" con cambiar_modelo y marca como arreglados los problemas que nombra en hallazgos.${conNota}`,
+      cambios: `He pedido cambios en Revisar para la propuesta ${tit}. Rehaz la propuesta en el modelo según mi nota (mismo id, estado "propuesto"), sin aplicarla todavía.${conNota}`,
+      rechazar: `He rechazado en Revisar el cambio ${tit}. No lo apliques; ponle estado "rechazado" con cambiar_modelo.${conNota}`}[id];
     const hecho = () => { S.decision[ch] = {...(S.decision[ch] || {}), nota, voto: id}; enviar('/api/decision', {sis: S.sis, cambio: ch, ...S.decision[ch]});
-      if (encargo) pedir(id === 'aprobar' ? 'aplicar' : id === 'cambios' ? 'rehacer' : 'rechazado', encargo);
+      if (encargo) pedir(id === 'aprobar' ? 'aplicar' : id === 'cambios' ? 'rehacer' : 'rechazado', encargo, 'cambio:' + ch);
       toast({aprobar: 'Aprobado: se lo he pedido a Claude. Lo verás en Peticiones.', cambios: 'Pedido a Claude que rehaga la propuesta con tu nota.', rechazar: 'Rechazado: Claude lo sabrá y no lo aplicará.'}[id] || 'Guardado.');
       pintar(); };
     if (id === 'aprobar' && S.puerta === 'aparato') { confirmarAparato('Aprobar este cambio: Claude lo aplicará.').then(ok => { if (ok) hecho(); }); return; }
@@ -1748,7 +1849,7 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'dis-quitar-con') { const c = M().conexiones[+id]; if (!c || c.origen !== 'diseno') return;
     disenar({tipo: 'conexion', op: 'quitar', valor: {de: c.de, a: c.a, efecto: c.efecto}}).then(ok => { if (ok) { toast('Conexión quitada.'); pintar(); } }); return; }
   else if (a === 'dis-quitar') { disenar({tipo: 'pieza', op: 'quitar', valor: {id}}).then(ok => { if (ok) { S.sel = null; toast('Borrador quitado.'); pintar(); } }); return; }
-  else if (a === 'construir-pieza') { const p = M().by[id]; pedir('construir', `Construye "${p.nombre}" de ${M().sistema.nombre} (${p.que}). Primero propón el cambio en Revisar (qué ficheros, qué firmas, qué efectos y llaves); cuando lo apruebe, escríbelo y quita origen diseno de lo que ya exista.`); return; }
+  else if (a === 'construir-pieza') { const p = M().by[id]; pedir('construir', `Construye "${p.nombre}" de ${M().sistema.nombre} (${p.que}). Primero propón el cambio en Revisar (cambiar_modelo, tipo cambio, estado "propuesto": qué ficheros, qué firmas, qué efectos y llaves) sin tocar el código; cuando lo apruebe, escríbelo, ponle estado "aplicado" y quita origen diseno de lo que ya exista.`); return; }
   else if (a === 'discutir-pieza') { const p = M().by[id]; pedir('disenar', `Dame dos o tres alternativas para "${p.nombre}" de ${M().sistema.nombre} (${p.que}), con sus ventajas, riesgos y qué cambia en el mapa. Dibuja la que recomiendes como cambio en Revisar.`); return; }
   else if (a === 'gh-recargar') { cargarGH(S.sis, true); return; }
   else if (a === 'gh-revisar') { const x = GH[S.sis]?.prs.find(y => ghId(y) === id); pedir('github', `Revisa el pull request ${id} ("${x?.titulo}"). Usa la herramienta impacto con las piezas que toca (${(x?.piezas || []).join(', ') || 'mira sus ficheros'}) y crea un cambio en el modelo de ${M().sistema.nombre} (tipo cambio, con pr: "${id}") con el antes y el después, lo que puede romper y qué probar. No lo fusiones ni comentes en GitHub: decido yo en Revisar.`); return; }
@@ -1768,7 +1869,7 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'desp-no') { S.desp = null; pintar(); return; }
   else if (a === 'hall-issue') { S.issueHall = +id; pintar(); return; }
   else if (a === 'hall-issue-no') { S.issueHall = null; pintar(); return; }
-  else if (a === 'arreglar') { const x = M().hallazgos[+id]; pedir('arreglar', `Arregla este problema de ${M().sistema.nombre}: "${x.frase}" (${(x.codigo || []).map(c => c.ruta + ':' + c.linea).join(', ')}). Compruébalo primero; si es real, propón el cambio como un cambio en Revisar antes de tocar el código, y marca el problema como arreglado cuando esté hecho.`); return; }
+  else if (a === 'arreglar') { const x = M().hallazgos[+id]; pedir('arreglar', `Arregla este problema de ${M().sistema.nombre}: "${x.frase}" (${(x.codigo || []).map(c => c.ruta + ':' + c.linea).join(', ')}). Compruébalo primero. Si no es real, márcalo como aceptado o quítalo y dime por qué. Si es real, propón el arreglo como un cambio en Revisar (cambiar_modelo, tipo cambio, estado "propuesto", con hallazgos: [la frase exacta del problema]) y no toques el código: lo aplicarás cuando lo apruebe en Revisar. Cierra esta petición diciendo qué propones.`); return; }
   else if (a === 'pantallas') { pedir('pantallas', `Captura las pantallas principales de ${M().sistema.nombre} con el navegador (guardar_captura), crea una pantalla por cada una con sus zonas pulsables (caja en % de la imagen, qué hace, recorrido y piezas) y únelas a los recorridos.`); return; }
   else if (a === 'cobertura-claude') { pedir('operar', `Revisa los huecos de cobertura de ${M().sistema.nombre} que enseña Operar → Estado ("Qué cubre cada máquina"): contenedores sin registros, sin alertas, fuera del inventario o del mapa. Mira en el código de la infraestructura (y en Ansible, si lo hay) si de verdad faltan o si se configuran en otro sitio, solo leyendo. Apunta como hallazgo (cambiar_modelo, tipo hallazgo, con fichero:línea) lo que de verdad falte, y dime qué no has podido comprobar. No toques ninguna máquina.`); return; }
   else if (a === 'alertas-unir') { const sin = M().alertas.filter(x => !x.piezas?.length && !x.alcance); pedir('operar', `Une a sus piezas estas ${sin.length} alertas de ${M().sistema.nombre} que no nombran ninguna: ${sin.map(x => x.id).join(', ')}. Lee su expresión y la documentación de la infraestructura para saber qué vigila cada una. Si una métrica pertenece a una pieza, ponle a esa pieza un alias con el nombre de la métrica (cambiar_modelo, ajustar pieza, alias) y vuelve a analizar; si no hay prueba de a quién pertenece, déjala sin unir y dímelo. No inventes.`); return; }
@@ -1778,6 +1879,7 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'medir') { pedir('medir', `Mide ${M().sistema.nombre}: si hay registros de acceso o trazas (OpenTelemetry, Jaeger), impórtalos con importar_registro o importar_trazas (pide permiso si son de producción); si no, lanza los recorridos principales o una prueba de carga, cronometra cada conexión y cada recorrido, y apunta las mediciones en PactoCode (de, a o recorrido; p50_ms, p95_ms, muestras, fuente, como, cuando). No inventes cifras: solo lo que midas.`); return; }
   else if (a === 'auditar') { pedir('auditar', `Audita ${M().sistema.nombre} y apunta los problemas en PactoCode como hallazgos (tipo seguridad, flujo, muerto, rendimiento o fiabilidad; gravedad; piezas; fichero:línea; cómo arreglarlo). Comprueba a mano cada uno antes de marcarlo como verificado.`); return; }
   else if (a === 'cerrar-foco') S.foco = null;
+  else if (a === 'ver-foco') { irAlFoco(); return; }
   else if (a === 'ir-dato') { S.lente = 'datos'; S.dato = id; }
   else if (a === 'ir-rec') { S.lente = 'recorridos'; S.rec = id; S.paso = -1; }
   pintar();
@@ -1892,7 +1994,7 @@ function tarjetaClaude() {
       ${barraUso('Sesión actual (5 h)', c.cinco_h)}${barraUso('Semana', c.semana)}
       <span class="calc">${c.leido ? `Leído ${esc(hace(Date.now() / 1000 - c.leido))}` : 'Ninguna sesión de esta cuenta ha pintado aún su barra de estado.'}</span></div>`).join('');
   const ses = (MOD.agentes?.piezas || []).filter(p => p.agente && p.tipo !== 'subagente').sort((x, y) => (y.agente.tokens?.dia || 0) - (x.agente.tokens?.dia || 0));
-  const filas = ses.slice(0, 10).map(p => `<li data-ini-sesion="${esc(p.id)}" title="${consDeSesion(p.id) ? 'Abrir su consola' : 'Verla en el mapa de agentes'}"><span><b>${esc(p.nombre)}</b> <span class="calc">${esc(p.agente.carpeta || '')}</span></span>
+  const filas = ses.slice(0, 10).map(p => `<li data-ini-sesion="${esc(p.id)}" title="${consDeSesion(p.id) ? 'Abrir su consola' : 'Verla en el mapa de agentes'}"><span><b>${esc(nombreSesion(p))}</b> <span class="calc">${esc(p.agente.carpeta || '')}</span></span>
       <span>${estado(p.agente.estado === 'trabajando' ? 'trabajando' : p.agente.estado)}</span><span class="calc">${esc(p.agente.cuenta)}</span><span class="calc">${p.agente.tokens ? tk(p.agente.tokens.dia) + ' / 24 h' : ''}</span></li>`).join('');
   return `<div class="tarjeta" style="margin-top:18px"><div class="fila"><h3>Claude en esta máquina</h3>${MOD.agentes ? '<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver el mapa de agentes</button>' : ''}</div>
     ${us.length ? `<div class="uso-cuentas">${cuentas}</div>` : '<p class="calc" style="margin:0">Leyendo el uso de las cuentas…</p>'}
@@ -1934,7 +2036,7 @@ function organizarProyectos(sis) {
 }
 /* ---------- Inicio: lo que espera a la persona en todos los sistemas ---------- */
 function pendientesDe(m) {
-  const h = abiertos(m), dec = m.cambios.filter(c => !S.decision[c.id]?.voto);
+  const h = abiertos(m), dec = porDecidir(m);
   const al = m.alertas.filter(a => a.estado === 'disparada'), caidas = m.piezas.filter(p => !['agente', 'subagente', 'cuenta'].includes(p.tipo) && ['caida', 'parada'].includes(p.estado?.salud));
   return {alta: h.filter(x => x.gravedad === 'alta'), media: h.filter(x => x.gravedad === 'media'), h, dec, al, caidas,
     dis: m.piezas.filter(p => p.origen === 'diseno').length, prs: GH[m.sistema.id]?.prs?.length || 0,
@@ -2054,6 +2156,12 @@ function pintarInicio() {
     p.alta.forEach(x => items.push([0, `${ir(id, 'auditar')}Ver</button>`, `<b>${esc(n)}</b>: ${esc(x.frase)}`, 'grave']));
     if (p.al.length) items.push([1, `${ir(id, 'alertas')}Ver</button>`, `<b>${esc(n)}</b>: ${pl(p.al.length, 'alerta disparada', 'alertas disparadas')}`, 'alerta']);
     if (p.caidas.length) items.push([1, `${ir(id, 'operar')}Ver</button>`, `<b>${esc(n)}</b>: ${p.caidas.map(x => esc(x.nombre)).join(', ')} sin responder`, 'caída']);
+    // Lo pedido que nunca empezará: no hay ninguna consola de Claude Code en su carpeta.
+    { const sin = S.vivo && S.puerta !== 'aparato' ? (S.peticiones || []).filter(x => x.estado === 'pendiente' && x.sis === id && !x.recogida) : [];
+      const dir = esc((m.sistema.fuente?.ruta || '').replace(/^\/home\/[^/]+/, '~')), cuantas = pl(sin.length, 'petición tuya no ha empezado', 'peticiones tuyas no han empezado');
+      if (sin.length && !colaDe(sin[0]).cons) items.push(fueraDeAqui(id)
+        ? [3, `<button class="b" data-retirar-sis="${esc(id)}">Retirar</button>`, `<b>${esc(n)}</b>: ${cuantas}: ${fraseFuera(dir, sin.length)}`, 'otra máquina']
+        : [1, botonClaudePet(id, 'Abrir Claude Code'), `<b>${esc(n)}</b>: ${cuantas}: no hay ninguna consola de Claude Code abierta en ${dir}`, 'sin consola']); }
     if (p.dec.length) items.push([2, `${ir(id, 'cambios')}Decidir</button>`, `<b>${esc(n)}</b>: ${pl(p.dec.length, 'cambio espera', 'cambios esperan')} tu decisión`, 'decidir']);
     const listos = p.listos.filter(x => { const k = `${x.repo}#${x.numero}`; if (prVisto.has(k) || dueno[k]?.id !== id) return false; prVisto.add(k); return true; });
     // Hasta dos, cada uno con su título; más, una fila por sistema con los números.
@@ -2185,7 +2293,7 @@ const MODOS = [
   {id: 'disenar', t: 'Diseñar', lentes: ['disenar'], d: 'Proponer piezas y conexiones nuevas, ver el plan de construcción y mandar construir.',
     cuenta: m => ({n: m.piezas.filter(p => p.origen === 'diseno').length})},
   {id: 'revisar', t: 'Revisar', lentes: ['cambios', 'github'], d: 'Cambios propuestos por la IA y pull requests de GitHub: antes y después, y tu decisión.',
-    cuenta: m => ({n: m.cambios.filter(c => !S.decision[c.id]?.voto).length + (GH[S.sis]?.prs.length || 0)})},
+    cuenta: m => ({n: porDecidir(m).length + (GH[S.sis]?.prs.length || 0)})},
   {id: 'operar', t: 'Operar', lentes: ['operar', 'alertas', 'tareas'], d: 'Máquinas, contenedores, copias, alertas y tareas programadas.',
     cuenta: m => { const d = m.alertas.filter(a => a.estado === 'disparada'); const c = m.piezas.filter(p => !['agente', 'subagente', 'cuenta'].includes(p.tipo) && ['caida', 'parada'].includes(p.estado?.salud));
       return (m.alertas.length || m.tareas.length || m.piezas.some(p => p.estado)) ? {n: d.length + c.length, alta: d.length + c.length > 0} : {n: 0}; }},
@@ -2242,18 +2350,33 @@ function panelAuditar(m) {
   if (S.vivo && m.sistema.fuente?.ruta && !GH[S.sis]) cargarGH(S.sis);
   const fusion = x => (x.codigo || []).length > 3 ? [] : (GH[S.sis]?.fusionados || []).filter(p => !p.en_copia && (x.codigo || []).some(c => (p.rutas || []).includes(c.ruta)));
   const lineaFusion = x => { const ps = fusion(x); return ps.length ? `<span class="calc" style="color:light-dark(#8a4b00,#ffb86b)">${ps.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.numero}</a>`).join(', ')} ${ps.length === 1 ? 'cambió' : 'cambiaron'} este código (fusionado ${esc(cuandoGH(ps[0].cuando))}) y tu copia local aún no lo tiene: puede estar arreglado. Actualiza la copia y vuelve a analizar, o márcalo si ya lo sabes.</span>` : ''; };
-  h += lista.map(({x, i}) => `<div class="hall" role="button" tabindex="0" data-hall="${i}" aria-pressed="${S.hall === i}">
+  h += lista.map(({x, i}) => tarjetaHall(m, x, i, lineaFusion)).join('');
+  if (S.vivo) h += botonesAuditar(m);
+  return h + cerradosAuditar(m);
+}
+/* Un problema: qué es, en qué punto está (propuesta en Revisar, pedido a Claude, lo que respondió) y qué puedes hacer,
+   siempre a la vista. "Detalles" abre el código, cómo arreglarlo y las acciones de cerrar (arreglado, aceptado, issue). */
+function tarjetaHall(m, x, i, lineaFusion) {
+  const abierto = S.hall === i, p = petHall(m, x), cs = cambiosDeHall(m, x);
+  const vivo = cs.find(c => !['aplicado', 'rechazado'].includes(estadoCambio(m, c).k));
+  let enc = '';
+  if (vivo) { const e = estadoCambio(m, vivo), decidir = ['por-decidir', 'rehecho'].includes(e.k);
+    enc = `<div class="enc">${chipCambio(e)}<span>Propuesta de arreglo: <b>${esc(vivo.titulo)}</b></span>
+      <button class="b ${decidir ? 'prim' : ''}" data-ircambio="${esc(vivo.id)}">${decidir ? 'Revisar y decidir' : 'Ver en Revisar'}</button></div>`; }
+  else if (p?.estado === 'hecha') enc = `<div class="enc">${respuestaDe(p)}</div>`;
+  const pedir = S.vivo && !vivo ? `<button class="b prim" data-act="arreglar" data-id="${i}" title="Claude lo comprueba y propone el arreglo en Revisar; no toca el código hasta que lo apruebes.">${p?.estado === 'hecha' ? 'Volver a pedir que lo arregle' : 'Pedir a Claude que lo arregle'}</button>` : '';
+  return `<div class="hall" role="button" tabindex="0" data-hall="${i}" aria-pressed="${abierto}" aria-expanded="${abierto}">
     <div class="fila">${estado(x.gravedad || 'sin gravedad')}<span class="calc">${esc(TIPOH[x.tipo] || x.tipo || '')}</span></div>
     <span>${esc(x.frase)}</span>
     ${x.piezas?.length ? `<div class="pzs">${x.piezas.map(id => `<span class="chip">${esc(nom(id))}</span>`).join('')}</div>` : ''}
     ${x.issue ? `<a class="calc" href="${esc(x.issue)}" target="_blank" rel="noopener">Issue en GitHub</a>` : ''}
     ${lineaFusion(x)}
     <span class="calc">${x.origen === 'firma' ? 'Lo dice el comprobador de Pacto: es seguro' : (x.verificado ? 'Comprobado a mano' : 'Sin comprobar a mano') + (x.origen ? ' · ' + esc(ORIGEN[x.origen] || x.origen) : '')}</span>
-    ${S.hall === i ? refs(x.codigo, 'Código') + (x.arreglo ? `<p class="ayuda" style="margin:0"><b>Cómo arreglarlo:</b> ${esc(x.arreglo)}</p>` : '')
-      + (S.vivo ? `<div class="fila" style="flex-wrap:wrap;gap:6px"><button class="b prim" data-act="arreglar" data-id="${i}">Pedir a Claude que lo arregle</button><button class="b" data-hest="arreglado" data-id="${i}">Ya está arreglado</button><button class="b" data-hest="aceptado" data-id="${i}">Lo acepto así</button>${m.sistema.fuente?.ruta && !x.issue ? `<button class="b" data-act="hall-issue" data-id="${i}">Crear una issue</button>` : ''}</div>` + issueHallazgo(m, x, i) : '') : ''}
-  </div>`).join('');
-  if (S.vivo) h += botonesAuditar(m);
-  return h + cerradosAuditar(m);
+    ${enc}
+    <div class="fila acciones-hall">${pedir}<button class="b" data-hall-det="${i}" aria-expanded="${abierto}">${abierto ? 'Menos' : 'Detalles y más acciones'}</button></div>
+    ${abierto ? refs(x.codigo, 'Código') + (x.arreglo ? `<p class="ayuda" style="margin:0"><b>Cómo arreglarlo:</b> ${esc(x.arreglo)}</p>` : '')
+      + (S.vivo ? `<div class="fila" style="flex-wrap:wrap;gap:6px"><button class="b" data-hest="arreglado" data-id="${i}" title="Ya no pasa: sale de la lista y queda en Arreglados.">Ya está arreglado</button><button class="b" data-hest="aceptado" data-id="${i}" title="Es así a propósito o no compensa: deja de contar como abierto.">Lo acepto así</button>${m.sistema.fuente?.ruta && !x.issue ? `<button class="b" data-act="hall-issue" data-id="${i}">Crear una issue</button>` : ''}</div>` + issueHallazgo(m, x, i) : '') : ''}
+  </div>`;
 }
 function botonesAuditar(m) {
   return `<div class="fila" style="flex-wrap:wrap;gap:8px">${m.sistema.fuente?.ruta ? '<button class="b" data-act="analizar">Analizar de nuevo</button>' : ''}<button class="b" data-act="auditar">Pedir a Claude que audite a fondo</button></div>
@@ -2770,7 +2893,7 @@ function panelAgentes(m) {
     const max = gasto[0].agente.tokens.dia, total = gasto.reduce((a2, p) => a2 + p.agente.tokens.dia, 0);
     h += `<div class="tarjeta"><h3>Quién gasta <span class="calc">${tk(total)} tokens en 24 h</span></h3>
       <ul class="lista">${gasto.slice(0, 8).map(p => { const t = p.agente.tokens;
-        return `<li data-sesion="${esc(p.id)}" style="cursor:pointer"><div class="fila"><b>${esc(p.nombre)}</b><span class="calc">${tk(t.dia)} · ${Math.round(100 * t.dia / total)} %${t.hora ? ` · ${tk(t.hora)} esta hora` : ''}</span></div>
+        return `<li data-sesion="${esc(p.id)}" style="cursor:pointer"><div class="fila"><b>${esc(nombreSesion(p))}</b><span class="calc">${tk(t.dia)} · ${Math.round(100 * t.dia / total)} %${t.hora ? ` · ${tk(t.hora)} esta hora` : ''}</span></div>
           <div class="cuota-barra" aria-hidden="true"><div style="width:${(100 * t.dia / max).toFixed(1)}%;background:var(--srv)"></div></div>
           <span class="calc">cuenta ${esc(p.agente.cuenta)}${t.subagentes ? ` · ${pl(t.subagentes, 'subagente', 'subagentes')}` : ''} · ${esc(p.agente.estado)}</span></li>`; }).join('')}</ul>
       <p class="calc" style="margin:0">Tokens nuevos de cada sesión y sus subagentes, contados de su transcripción (sin la caché que se relee, que cuesta mucho menos). Sirve para comparar sesiones; el porcentaje de la cuota lo da la barra de arriba.</p>
@@ -2782,13 +2905,13 @@ function panelAgentes(m) {
   const orden = k => k.startsWith('Jefes') ? 0 : k.startsWith('Vigías') ? 1 : k === 'Sin área' ? 3 : 2;
   for (const [g, ps] of Object.entries(grupos).sort((x, y) => orden(x[0]) - orden(y[0]))) {
     h += `<div><h3>${esc(g)} <span class="calc">${ps.length}</span></h3><ul class="lista">${ps.sort((x, y) => (x.agente.quieta_min ?? 0) - (y.agente.quieta_min ?? 0)).map(p => `<li data-sesion="${esc(p.id)}" style="cursor:pointer;${S.sel === p.id ? 'outline:2px solid var(--on);border-radius:8px' : ''}">
-      <div class="fila"><b>${esc(p.nombre)}</b>${estado(p.agente.estado === 'trabajando' ? 'trabajando' : p.agente.estado)}</div>
+      <div class="fila"><b>${esc(nombreSesion(p))}</b>${estado(p.agente.estado === 'trabajando' ? 'trabajando' : p.agente.estado)}</div>
       <span class="calc">${esc(p.agente.carpeta || '')}${p.agente.rama ? ' · ' + esc(p.agente.rama) : ''} · cuenta ${esc(p.agente.cuenta)} · última actividad ${esc(p.agente.ultima)}</span>
       ${p.agente.tokens ? `<span class="calc">Gasto: ${tk(p.agente.tokens.dia)} tokens en 24 h, ${tk(p.agente.tokens.hora)} en la última hora${p.agente.tokens.subagentes ? ` · ${pl(p.agente.tokens.subagentes, 'subagente', 'subagentes')}` : ''}</span>` : ''}
       ${p.agente.pide && S.nivel !== 's' ? `<span class="ayuda">Lo último que se le pidió: ${esc(p.agente.pide)}</span>` : ''}
       ${subsDe(a, p.id)}
-      ${consDeSesion(p.id) ? `<span class="calc">Abierta en una consola de PactoCode.</span>` : ''}
-      ${S.sel === p.id && S.vivo ? `<div class="botones">${consDeSesion(p.id) ? `<button class="b prim" data-act="sesion-consola" data-id="${esc(p.id)}">Abrir su consola</button>` : ''}<button class="b" data-act="sesion-pregunta" data-id="${esc(p.id)}">Pedir a Claude que le pregunte cómo va</button><button class="b" data-act="sesion-cerrar" data-id="${esc(p.id)}">Proponer cerrarla</button></div>` : ''}</li>`).join('')}</ul></div>`;
+      ${consDeSesion(p.id) && !(S.sel === p.id && S.vivo) ? `<div class="botones"><button class="b" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button></div>` : ''}
+      ${S.sel === p.id && S.vivo ? `<div class="botones">${consDeSesion(p.id) ? `<button class="b prim" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button>` : ''}<button class="b" data-act="sesion-pregunta" data-id="${esc(p.id)}">Pedir a Claude que le pregunte cómo va</button><button class="b" data-act="sesion-cerrar" data-id="${esc(p.id)}">Proponer cerrarla</button></div>` : ''}</li>`).join('')}</ul></div>`;
   }
   return h;
 }
@@ -2926,6 +3049,8 @@ $('#panel').addEventListener('click', e => {
   const he = e.target.closest('[data-hest]');
   if (he) { const x = M().hallazgos[+he.dataset.id]; marcarHallazgo(x, he.dataset.hest); return; }
   const t = e.target.closest('[data-tipoh]'); if (t) { S.tipoHall = t.dataset.tipoh || null; S.hall = null; pintar(); return; }
+  const det = e.target.closest('[data-hall-det]'); if (det) { const i = +det.dataset.hallDet; S.hall = S.hall === i ? null : i; pintar(); return; }
+  const irc = e.target.closest('[data-ircambio]'); if (irc) { parar(); S.lente = 'cambios'; S.cambio = {id: irc.dataset.ircambio, vista: 'despues'}; pintar(); $('#panel').scrollTop = 0; return; }
   const h = e.target.closest('[data-hall]'); if (h && !e.target.closest('details, [data-act], button, form, a')) { const i = +h.dataset.hall; S.hall = S.hall === i ? null : i; pintar(); }
 });
 
@@ -2960,23 +3085,66 @@ function pintarFranja() {
   $('#n-pets').textContent = pend.length || '';
   $('#btn-pets').classList.toggle('con-cola', pend.length > 0);
   marcarPedidos();
-  $('#lista-pets').innerHTML = ps.slice().reverse().slice(0, 30).map(p => {
+  // Primero lo que está sin terminar, por orden de llegada (el de la cola); luego lo hecho, lo último arriba.
+  const unaPet = p => {
     const c = p.estado === 'pendiente' && !p.recogida ? colaDe(p) : null;
     return `<li class="${p.estado === 'hecha' ? 'pet-hecha' : c ? 'en-cola' : ''}">
     <div class="fila"><b>${esc(p.texto || p.tipo || '')}</b>${p.estado === 'hecha' ? estado('hecha') : p.recogida ? `<span class="est tiene"><span class="giro"></span>trabajando en ella: ${esc(p.recogida.por)}</span>${consDePet(p) ? ` <button class="b" data-ver-cons="${consDePet(p).id}">Ver su consola</button>` : ''}` : chipCola(c)}</div>
     ${c ? `<span class="ayuda">${fraseCola(p, c)}</span>` : ''}
-    <span class="ayuda">${chipSis(p.sis)} · ${esc(cuandoT(p.ts, p.hora))}${p.respuesta ? ' · Claude: ' + enlazarCitas(p.respuesta, p.sis) : ''}</span></li>`;
-  }).join('') || '<li class="calc">Ninguna todavía.</li>';
+    <span class="ayuda">${chipSis(p.sis)} · ${esc(cuandoT(p.ts, p.hora))}${p.respuesta ? ' · Claude: ' + enlazarCitas(p.respuesta, p.sis) : ''}${c ? ` <button class="b" data-retirar="${p.id}" title="Quitarla de la cola: nadie la ha empezado">Retirar</button>` : ''}</span></li>`;
+  };
+  const hechas = ps.filter(p => p.estado === 'hecha').slice().reverse().slice(0, 25);
+  $('#lista-pets').innerHTML = (pend.length ? `<li class="pets-titulo">Sin terminar · ${pend.length}</li>` + pend.map(unaPet).join('') : '')
+    + (hechas.length ? `<li class="pets-titulo">Hechas</li>` + hechas.map(unaPet).join('') : '')
+    || '<li class="calc">Ninguna todavía.</li>';
 }
 /* La cola. Cada petición sin recoger la escribe PactoCode (cada 2 s) en una consola de Claude Code de su carpeta que
    esté esperando, una por consola y por orden de llegada (terminal.rs, repartir). Aquí se cuenta su puesto entre las
    de su carpeta y cuántas consolas de esa carpeta hay, libres o trabajando. */
 /* Los botones que piden algo a Claude no dejan pedirlo otra vez: mientras la petición siga pendiente dicen en qué va
    (en cola y su puesto, entregándola, o Claude en ello), con un giro. Se mira cada vez que la página cambia. */
-const ACTS_PIDEN = new Set(['arreglar', 'estudiar', 'auditar', 'carga', 'medir', 'pantallas', 'estado', 'alerta-claude', 'operar-accion', 'cobertura-claude', 'alertas-unir']);
+/* ---------- Encargos: qué pasa con lo que se le pide a Claude ----------
+   Cada botón que pide algo deja una petición con su ref (qué botón, sobre qué). Con ella se sabe, en cualquier pantalla y
+   tras recargar, si está en cola, si Claude está en ello o qué respondió; y el botón no deja pedirlo otra vez. */
+function petDe(sis, ref) {
+  const ps = (S.peticiones || []).filter(p => p.sis === sis && p.ref === ref);
+  return ps.find(p => p.estado === 'pendiente') || ps.sort((a, b) => (b.ts || 0) - (a.ts || 0))[0] || null;
+}
+const refHall = x => 'arreglar:' + x.frase;
+const refCambio = ch => 'cambio:' + ch.id;
+// La petición de arreglar un problema (también las de antes, sin ref: se reconocen por la frase entre comillas).
+function petHall(m, x) {
+  return petDe(m.sistema.id, refHall(x)) || [...(S.peticiones || [])].reverse().find(p => p.sis === m.sistema.id && !p.ref && p.tipo === 'arreglar' && p.texto?.includes(`"${x.frase}"`)) || null;
+}
+// Los cambios propuestos para un problema: los que lo nombran en `hallazgos` (lo pone Claude al proponerlos).
+const cambiosDeHall = (m, x) => m.cambios.filter(c => (c.hallazgos || []).includes(x.frase));
+const aplicado = ch => ch.estado === 'aplicado' || /\(ya aplicado\)\s*$/.test(ch.titulo || '');
+/* El estado de un cambio, juntando lo que dice el modelo (`estado`, que pone Claude), tu decisión y la petición que
+   salió de ella. k: por-decidir, en-cola, en-curso, aplicado, rechazado, rehecho, aprobado. */
+function estadoCambio(m, ch) {
+  const dec = S.decision[ch.id], p = petDe(m.sistema.id, refCambio(ch));
+  if (aplicado(ch)) return {k: 'aplicado', t: 'Aplicado', bloquea: true};
+  if (ch.estado === 'rechazado' || dec?.voto === 'rechazar') return {k: 'rechazado', t: 'Rechazado', bloquea: true, p};
+  if (p?.estado === 'pendiente') return {k: p.recogida ? 'en-curso' : 'en-cola', bloquea: true, p,
+    t: dec?.voto === 'cambios' ? (p.recogida ? 'Claude lo está rehaciendo' : 'Rehacer · en cola') : (p.recogida ? 'Claude lo está aplicando' : 'Aprobado · en cola')};
+  // Claude rehízo la propuesta con tu nota: vuelve a estar por decidir.
+  if (dec?.voto === 'cambios' && p?.estado === 'hecha') return {k: 'rehecho', t: 'Propuesta rehecha: vuelve a decidir', p};
+  if (dec?.voto === 'aprobar') return {k: 'aprobado', t: p?.estado === 'hecha' ? 'Aprobado · Claude respondió' : 'Aprobado', bloquea: true, p};
+  if (dec?.voto === 'cambios') return {k: 'en-cola', t: 'Pediste cambios', bloquea: true, p};
+  return {k: 'por-decidir', t: 'Por decidir'};
+}
+// Lo que espera tu decisión en Revisar (no lo aplicado, rechazado o ya en marcha).
+const porDecidir = m => m.cambios.filter(c => ['por-decidir', 'rehecho'].includes(estadoCambio(m, c).k));
+const chipCambio = e => `<span class="est-enc e-${e.k}">${['en-cola', 'en-curso'].includes(e.k) ? '<span class="giro"></span>' : ''}${esc(e.t)}</span>`;
+// Lo que respondió Claude a una petición hecha, en una línea (con fecha).
+const respuestaDe = p => p?.estado === 'hecha' && p.respuesta ? `<p class="resp-claude"><b>Claude respondió ${esc(aLas(p.ts_resuelta, p.resuelta))}:</b> ${enlazarCitas(p.respuesta, p.sis)}</p>` : '';
+
+const ACTS_PIDEN = new Set(['arreglar', 'estudiar', 'auditar', 'carga', 'medir', 'pantallas', 'estado', 'alerta-claude', 'operar-accion', 'cobertura-claude', 'alertas-unir',
+  'construir-pieza', 'construir-fase', 'discutir-pieza', 'gh-revisar', 'gh-issue', 'ysi-claude', 'sesion-pregunta', 'poner-al-dia', 'al-dia-repasar']);
 function claveBoton(b) {
   const a = b.dataset.act; if (!ACTS_PIDEN.has(a)) return null;
   if (a === 'arreglar') { const x = M()?.hallazgos?.[+b.dataset.id]; return x ? 'arreglar:' + x.frase : null; }
+  if (a === 'voto') return null;   // Revisar pinta su propio estado (estadoCambio)
   return a + ':' + (b.dataset.id ?? '');
 }
 function marcarPedidos() {
@@ -3013,18 +3181,30 @@ function colaDe(p) {
   const cons = (S.cons || []).filter(t => t.orden === 'claude' && t.viva && toca(t.cwd));
   const estado = t => (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
   const libres = cons.filter(t => estado(t) === 'esperando').length;
-  return {pos: fila.findIndex(x => x.id === p.id) + 1, total: fila.length, cons: cons.length, libres, trab: cons.length - libres, dir,
+  return {pos: fila.findIndex(x => x.id === p.id) + 1, total: fila.length, cons: cons.length, libres, trab: cons.length - libres, dir, sis: p.sis,
     veConsolas: S.puerta !== 'aparato'};
 }
+/* El botón que abre Claude Code en la carpeta de un sistema para que recoja sus peticiones. Si esa carpeta no está en
+   esta máquina (el proyecto se abrió en otra, o se movió), el botón no podría funcionar: se dice por qué. */
+function botonClaudePet(id, texto, prim) {
+  if ((S.sinCarpeta || []).includes(id)) { const r = (MOD[id]?.sistema.fuente?.ruta || '').replace(/^\/home\/[^/]+/, '~');
+    return `<span class="calc" title="Clona el proyecto en ${esc(r)} o abre el proyecto desde su carpeta en esta máquina">${esc(r)} no está en esta máquina</span>`; }
+  return `<button class="b${prim ? ' prim' : ''}" data-act="abrir-claude-pet" data-sis="${esc(id)}">${texto}</button>`;
+}
 function chipCola(c) {
-  if (c.veConsolas && !c.cons) return `<span class="est sin">sin consola de Claude Code que la recoja</span>`;
+  if (c.veConsolas && !c.cons) return `<span class="est sin">${fueraDeAqui(c.sis) ? 'el proyecto no está en esta máquina' : 'sin consola de Claude Code que la recoja'}</span>`;
   if (c.libres >= c.pos) return `<span class="est entrega"><span class="giro"></span>entregándola a una consola libre…</span>`;
   const puestos = c.total <= 8 ? `<span class="cola-puestos" aria-hidden="true">${Array.from({length: c.total}, (_, i) => `<i class="${i + 1 === c.pos ? 'yo' : ''}"></i>`).join('')}</span>` : '';
   return `<span class="est cola" title="Puesto ${c.pos} de ${c.total} en la cola de esta carpeta"><span class="giro"></span>en cola<span class="n">${c.pos}</span></span>${puestos}`;
 }
+// La carpeta del proyecto no está en esta máquina (se abrió en otra): aquí no la puede hacer ninguna consola.
+const fueraDeAqui = sis => (S.sinCarpeta || []).includes(sis);
+const fraseFuera = (carpeta, n = 1) => n === 1 ? `${carpeta} no está en esta máquina, así que aquí no la puede hacer ninguna consola. Hazla desde el PactoCode del ordenador que tiene el proyecto, o retírala.`
+  : `${carpeta} no está en esta máquina, así que aquí no las puede hacer ninguna consola. Hazlas desde el PactoCode del ordenador que tiene el proyecto, o retíralas.`;
 function fraseCola(p, c) {
   const carpeta = esc(c.dir.replace(/^\/home\/[^/]+/, '~'));
-  if (c.veConsolas && !c.cons) return `No hay ninguna consola de Claude Code abierta en ${carpeta}: ábrela y la recogerá sola. <button class="b" data-act="abrir-claude-pet" data-sis="${esc(p.sis || '')}">Abrir Claude Code aquí</button>`;
+  if (c.veConsolas && !c.cons && fueraDeAqui(p.sis)) return fraseFuera(carpeta);
+  if (c.veConsolas && !c.cons) return `No hay ninguna consola de Claude Code abierta en ${carpeta}: ábrela y la recogerá sola. ${botonClaudePet(p.sis || '', 'Abrir Claude Code aquí')}`;
   if (c.libres >= c.pos) return 'Hay una consola esperando: le llega en un par de segundos.';
   const delante = c.pos - 1 - c.libres;
   const quien = c.cons ? `${pl(c.trab, 'consola trabajando', 'consolas trabajando')} en ${carpeta}` : 'las sesiones de Claude';
@@ -3060,7 +3240,22 @@ function pintarActividad() {
   else if (con.length) { el.className = 'espera'; el.innerHTML = `<span class="punto"></span>${pl(con.length, 'sesión conectada', 'sesiones conectadas')}, esperando`; el.title = con.map(x => x.nombre).join(', '); }
   else { el.className = 'nadie'; el.innerHTML = `<span class="punto"></span>Ninguna sesión de Claude conectada${S.puerta !== 'aparato' ? ' <button class="b" data-act="abrir-claude">Abrir Claude Code</button>' : ''}`; el.title = 'Las peticiones esperan hasta que una sesión de Claude conectada a PactoCode las recoja.'; }
 }
-$('#lista-pets').addEventListener('click', e => {
+document.addEventListener('click', e => { const b = e.target.closest('[data-a-lente]'); if (!b) return; parar(); S.lente = b.dataset.aLente; pintar(); });
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-retirar-sis]'); if (!t) return;
+  const ids = (S.peticiones || []).filter(p => p.estado === 'pendiente' && !p.recogida && p.sis === t.dataset.retirarSis).map(p => p.id);
+  if (!ids.length || !confirm(`¿Retirar ${pl(ids.length, 'petición', 'peticiones')} de ${MOD[t.dataset.retirarSis]?.sistema.nombre || t.dataset.retirarSis}? Nadie las ha empezado; se quitan de la cola.`)) return;
+  t.disabled = true;
+  for (const id of ids) await fetch('/api/retirar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id})}).catch(() => {});
+  toast(`${pl(ids.length, 'petición retirada', 'peticiones retiradas')}.`);
+});
+document.addEventListener('click', async e => {
+  const r = e.target.closest('[data-retirar]'); if (!r) return; r.disabled = true;
+  const v = await (await fetch('/api/retirar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: +r.dataset.retirar})})).json().catch(() => ({error: 'No se pudo retirar.'}));
+  if (v.error) { r.disabled = false; return toast(v.error); }
+  toast('Petición retirada: ya no está en la cola.');
+});
+document.addEventListener('click', e => {
   const b = e.target.closest('[data-act="abrir-claude-pet"]'); if (!b) return;
   // La consola se abre en el proyecto de la petición, sin cambiar de página.
   S.consVer = b.dataset.sis || ''; $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false);
@@ -3098,6 +3293,8 @@ function verConsola(id) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-ver-cons]'); if (b) { e.preventDefault(); verConsola(Number(b.dataset.verCons)); } });
 const consDe = sis => (S.cons || []).filter(t => (t.sis || '') === sis);
 const consDeSesion = id => (S.cons || []).find(t => t.viva && 's' + t.pid === id);
+// Varias sesiones se llaman igual ("PactoCode (desde PactoCode)"): la de una consola lleva además el nombre de su pestaña.
+const nombreSesion = p => { const t = consDeSesion(p.id); return t?.titulo ? `${p.nombre} · ${t.titulo}` : p.nombre; };
 let xtermListo = null;
 function cargarXterm() {
   if (window.Terminal && window.FitAddon) return Promise.resolve();
@@ -3494,10 +3691,15 @@ $('#inicio').addEventListener('click', async e => {
   if (q) { await fetch('/api/aparatos/quitar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: q.dataset.quitarAparato})}); toast('Aparato quitado: ya no entra.'); return; }
   if (e.target.closest('[data-act="vincular-movil"]')) vincularMovil();
 });
-async function pedir(tipo, texto) {
+document.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b) { S._pulsado = b; S._pulsadoT = Date.now(); } }, true);
+// Un formulario enviado con Intro también "pulsa" su botón.
+document.addEventListener('submit', e => { const b = e.submitter || e.target.querySelector('button:not([type=button])'); if (b) { S._pulsado = b; S._pulsadoT = Date.now(); } }, true);
+const ultimoBoton = () => (S._pulsado && Date.now() - S._pulsadoT < 3000 && S._pulsado.isConnected ? S._pulsado : null) || (document.activeElement?.tagName === 'BUTTON' ? document.activeElement : null);
+async function pedir(tipo, texto, refDada) {
   // Qué botón lo pide: con eso el botón se queda en "Solicitado" mientras la petición siga pendiente.
-  const boton = document.activeElement?.closest?.('button[data-act]');
-  const ref = boton ? claveBoton(boton) : null;
+  // El último botón pulsado (no el que tiene el foco: WebKit no enfoca un botón al pulsarlo).
+  const boton = ultimoBoton()?.closest('button[data-act]') || null;
+  const ref = refDada || (boton ? claveBoton(boton) : null);
   if (['construir', 'arreglar'].includes(tipo) && !(await confirmarAparato(tipo === 'construir' ? 'Mandar construir a Claude: cambiará el código.' : 'Pedir a Claude que lo arregle: cambiará el código.'))) return;
   const m = M();
   // La misma petición ya pendiente: no se duplica; se dice dónde está.
@@ -3519,7 +3721,7 @@ async function pedir(tipo, texto) {
 // Lo que se acaba de pedir: el botón pulsado lo dice y la franja sigue la petición hasta que Claude responde.
 S.misPedidos = {};
 function avisarPedido(id, texto) {
-  const b = document.activeElement;
+  const b = ultimoBoton();
   if (b?.tagName === 'BUTTON' && !b.closest('#franja') && !b.dataset.act) { b.textContent = 'Pedido a Claude ✓'; b.disabled = true; }
   if (id != null) S.misPedidos[id] = 'pendiente';
   const ss = sesionesClaude() || [];
@@ -3817,7 +4019,16 @@ $('#sug-abrir').addEventListener('click', e => { const dd = e.target.closest('[d
 $('#form-abrir').addEventListener('submit', e => { if (e.submitter?.value === 'abrir') { e.preventDefault(); abrirRuta($('#ruta-abrir').value); } });
 
 /* ---------- enlace (#sistema/lente/nivel) ---------- */
-function guardarHash() { const h = S.inicio ? '#inicio' : `#${S.sis}/${S.lente}/${S.nivel}`; if (location.hash !== h) history.replaceState(null, '', h); }
+function guardarHash() { const h = S.inicio ? '#inicio' : `#${S.sis}/${S.lente}/${S.nivel}`; if (location.hash !== h) history.replaceState(null, '', h);
+  // Lo elegido (el problema, el cambio, el recorrido) sobrevive a recargar la pestaña; cada pestaña, lo suyo.
+  if (!S.inicio && M()) try { sessionStorage.setItem('pactocode.eleccion', JSON.stringify({sis: S.sis, hall: S.hall != null ? M().hallazgos[S.hall]?.frase : null, cambio: S.cambio?.id || null, rec: S.rec})); } catch {} }
+function recuperarEleccion() {
+  let e; try { e = JSON.parse(sessionStorage.getItem('pactocode.eleccion') || 'null'); } catch {}
+  const m = M(); if (!e || !m || e.sis !== S.sis) return;
+  if (e.hall) { const i = m.hallazgos.findIndex(h => h.frase === e.hall); if (i >= 0) S.hall = i; }
+  if (e.cambio && m.cambios.some(c => c.id === e.cambio)) S.cambio = {id: e.cambio, vista: 'despues'};
+  if (e.rec && m.recorridos.some(r => r.id === e.rec)) S.rec = e.rec;
+}
 function leerHash() {
   const [sis, lente, nivel] = location.hash.slice(1).split('/');
   S.inicio = sis === 'inicio' || !location.hash;
@@ -3858,6 +4069,7 @@ async function conectar() {
   if (!r.ok) return;
   const datos = await r.json(); MOD = {}; Object.values(datos).forEach(m => { MOD[m.sistema.id] = prep(m); });
   leerHash(); if (!S.sis || !MOD[S.sis]) S.sis = Object.keys(MOD)[0];
+  recuperarEleccion();
   if (!S.rec && M()) S.rec = M().recorridos[0]?.id || null;
   pintar();
   const es = new EventSource('/api/eventos'); const pill = $('#vivo');
@@ -3865,7 +4077,7 @@ async function conectar() {
     $('#franja').hidden = false; document.body.classList.add('con-franja');
     // Lo pintado antes de conectar no tenía los botones de Claude ni GitHub: se repinta al conectar.
     if (!antes) pintar();
-    fetch('/api/estado').then(r => r.json()).then(v => { S.peticiones = v.peticiones || []; S.puerta = v.puerta || 'ordenador'; S.aparatos = v.aparatos || []; S.puertaAparatos = v.puerta_aparatos || null;
+    fetch('/api/estado').then(r => r.json()).then(v => { S.peticiones = v.peticiones || []; S.puerta = v.puerta || 'ordenador'; S.aparatos = v.aparatos || []; S.puertaAparatos = v.puerta_aparatos || null; S.sinCarpeta = v.sin_carpeta || [];
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
       document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarFranja(); pintarActividad();
       fetch('/api/avisos').then(r => r.json()).then(l => { S.avisos = l; pintarAvisos(); }).catch(() => {});
@@ -3876,7 +4088,10 @@ async function conectar() {
   es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
-  es.addEventListener('peticiones', ev => { S.peticiones = JSON.parse(ev.data); pintarFranja(); if (S.inicio) pintarInicio(); else if (['github', 'auditar'].includes(S.lente)) pintarPanel(); });
+  // El estado de cada encargo (en cola, Claude en ello, respondió) sale en casi todos los paneles: se repinta el que esté
+  // abierto, salvo mientras escribes en él (una nota, una pregunta), que no se pierda lo escrito.
+  es.addEventListener('peticiones', ev => { S.peticiones = JSON.parse(ev.data); pintarFranja(); if (S.inicio) return pintarInicio();
+    const a = document.activeElement; if (!(a && $('#panel')?.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) pintarPanel(); });
   es.onerror = () => { S.vivo = false; pill.className = 'vivo off'; pill.textContent = 'Sin conexión'; $('#btn-abrir').hidden = true; $('#btn-mapa').hidden = true; $('#btn-correo').hidden = true; };
   es.addEventListener('modelo', ev => {
     const m = prep(JSON.parse(ev.data)); const id = m.sistema.id; const viejo = MOD[id];
@@ -3896,17 +4111,65 @@ async function conectar() {
   es.addEventListener('foco', ev => {
     const f = JSON.parse(ev.data);
     if (f.texto) $('#franja-msg').innerHTML = enlazarCitas(f.texto, f.sis && MOD[f.sis] ? f.sis : S.sis);
-    if (f.sis && MOD[f.sis]) S.sis = f.sis;
-    if (f.lente) S.lente = f.lente;
-    if (f.nivel && NV[f.nivel]) S.nivel = f.nivel;
-    if (f.recorrido) { S.lente = 'recorridos'; S.rec = f.recorrido; S.paso = -1; }
-    if (f.dato) { S.lente = 'datos'; S.dato = f.dato; }
-    // Lo que Claude señala tiene que verse: abre los grupos que lo esconden.
-    if (f.piezas?.length && M()) { const ov = plegado(); f.piezas.forEach(id => anc(id).forEach(a => { ov[a] = true; })); }
-    S.foco = f; pintar(); if (f.texto) toast('Claude: ' + f.texto);
-    if (f.recorrido && f.reproducir) reproducir();
+    // Lo que señala Claude no te cambia de proyecto ni de pestaña: con varias sesiones trabajando, la pantalla saltaba
+    // sola mientras mirabas otra cosa (y al recargar volvías a donde la había dejado Claude). Se avisa, se resaltan sus
+    // piezas si es este proyecto, y "Verlo" lleva allí.
+    S.foco = {...f, sis: f.sis && MOD[f.sis] ? f.sis : S.sis, t: Date.now()};
+    pintar(); if (f.texto) toast('Claude: ' + f.texto);
   });
 }
+
+/* ---------- Atajos de teclado ----------
+   Ctrl+RePág / Ctrl+AvPág (o Alt, que el navegador no se queda): pestaña anterior o siguiente (Entender, Preguntar…);
+   con Mayúsculas, la sublente (Recorridos, Conversación…). Dentro de las consolas, la consola anterior o siguiente,
+   como en un terminal. Alt+1…7: esa pestaña; Alt+Inicio: Inicio. ?: esta lista. Se escuchan en captura, antes que
+   xterm (que si no mandaría la tecla a la consola). */
+function irModo(paso) {
+  if (S.inicio || S.sis === 'agentes') return;
+  const ms = MODOS.filter(x => x.id !== 'agentes'), i = ms.indexOf(modoDe(S.lente));
+  const md = ms[(i + paso + ms.length) % ms.length];
+  parar(); S.lente = S.ultima[md.id] || md.lentes[0]; pintar();
+  document.querySelector(`#lentes [data-modo="${md.id}"]`)?.focus({preventScroll: true});
+}
+function irSub(paso) {
+  if (S.inicio) return;
+  const ls = modoDe(S.lente).lentes; if (ls.length < 2) return;
+  parar(); S.lente = ls[(ls.indexOf(S.lente) + paso + ls.length) % ls.length]; S.ultima[modoDe(S.lente).id] = S.lente; pintar();
+}
+function irConsola(paso) {
+  const sis = consSis(), mias = (S.cons || []).filter(t => (t.sis || '') === sis); if (mias.length < 2) return false;
+  const i = mias.findIndex(t => t.id === S.consAct[sis]), t = mias[(i + paso + mias.length) % mias.length];
+  S.consAct[sis] = t.id; pintarCons(); setTimeout(() => TERMS[t.id]?.term?.focus(), 30); return true;
+}
+const ATAJOS = [['Ctrl+AvPág · Ctrl+RePág', 'Pestaña siguiente o anterior (Entender, Preguntar, Auditar…). También con Alt.'],
+  ['Ctrl+Mayús+AvPág · Ctrl+Mayús+RePág', 'Dentro de la pestaña: Recorridos, Conversación, Pantallas… También con Alt.'],
+  ['Ctrl+AvPág dentro de una consola', 'Consola siguiente o anterior del proyecto.'], ['Alt+1 … Alt+7', 'Ir a esa pestaña.'],
+  ['Alt+Inicio', 'Ir a Inicio.'], ['/', 'Buscar piezas, recorridos, datos y problemas.'], ['← →', 'Paso anterior o siguiente de un recorrido.'],
+  ['Esc', 'Cerrar lo que esté abierto.'], ['?', 'Esta lista.']];
+function verAtajos() {
+  let d = $('#dlg-atajos');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dlg-atajos'; d.className = 'dlg-atajos'; document.body.append(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-cerrar]')) d.close(); }); }
+  d.innerHTML = `<div class="fila" style="justify-content:space-between"><h3 style="margin:0">Atajos de teclado</h3><button class="cerrar" data-cerrar aria-label="Cerrar">×</button></div>
+    <dl>${ATAJOS.map(([k, t]) => `<dt>${k.split(' · ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd>`).join('')}</dl>`;
+  d.showModal();
+}
+document.addEventListener('keydown', e => {
+  const pag = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? -1 : 0;
+  if (pag && (e.ctrlKey || e.altKey) && !e.metaKey) {
+    if (e.ctrlKey && !e.shiftKey && e.target.closest?.('#cons-area') && irConsola(pag)) { e.preventDefault(); e.stopPropagation(); return; }
+    e.preventDefault(); e.stopPropagation();
+    if (e.shiftKey) irSub(pag); else irModo(pag);
+    return;
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-7]$/.test(e.code)) {
+    const ms = MODOS.filter(x => x.id !== 'agentes'), md = ms[+e.code.slice(5) - 1];
+    if (md && !S.inicio && S.sis !== 'agentes') { e.preventDefault(); e.stopPropagation(); parar(); S.lente = S.ultima[md.id] || md.lentes[0]; pintar(); }
+    return;
+  }
+  if (e.altKey && e.key === 'Home') { e.preventDefault(); location.hash = '#inicio'; return; }
+  if (e.key === '?' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.target.closest?.('#cons-area, .xterm')) { e.preventDefault(); verAtajos(); }
+}, true);
 
 leerHash();
 if (!S.sis) S.sis = Object.keys(MOD)[0];

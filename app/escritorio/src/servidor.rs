@@ -160,6 +160,14 @@ impl Estado {
     }
 
     pub fn pedir(&self, mut p: Value) -> u64 {
+        // Lo mismo ya pedido y sin hacer (mismo sistema y mismo botón, `ref`): no se duplica, aunque se pida desde
+        // otra ventana o desde el móvil. Se devuelve la que ya hay.
+        if let Some(r) = p["ref"].as_str().filter(|r| !r.is_empty()) {
+            let ps = self.peticiones.lock().unwrap();
+            if let Some(x) = ps.iter().find(|x| x["estado"] == "pendiente" && x["ref"].as_str() == Some(r) && x["sis"] == p["sis"]) {
+                return x["id"].as_u64().unwrap_or(0);
+            }
+        }
         let n = self.siguiente.fetch_add(1, Ordering::Relaxed);
         p["id"] = json!(n);
         p["estado"] = json!("pendiente");
@@ -189,6 +197,21 @@ impl Estado {
         self.guardar_estado();
         self.emitir("peticiones", &json!(*self.peticiones.lock().unwrap()));
         self.emitir("foco", &json!({"texto": respuesta, "sis": sis}));
+        Ok(())
+    }
+
+    /// Retira una petición que nadie ha empezado (la persona cambió de idea, o es de un proyecto que ya no abre).
+    /// Una que ya tiene Claude no se retira: está trabajando en ella.
+    pub fn retirar(&self, id: u64) -> Result<(), String> {
+        {
+            let mut ps = self.peticiones.lock().unwrap();
+            let i = ps.iter().position(|p| p["id"] == id).ok_or(format!("No hay ninguna petición {id}."))?;
+            if ps[i]["estado"] != "pendiente" { return Err("Esa petición ya está hecha.".into()); }
+            if !ps[i]["recogida"].is_null() { return Err("Claude ya está trabajando en ella; pídele en su consola que la deje.".into()); }
+            ps.remove(i);
+        }
+        self.guardar_estado();
+        self.emitir("peticiones", &json!(*self.peticiones.lock().unwrap()));
         Ok(())
     }
 
@@ -234,13 +257,73 @@ impl Estado {
         json!(v)
     }
 
+    /// ¿Es esta petición de la carpeta en la que trabaja la sesión `pid`? Por el directorio de trabajo del proceso; la
+    /// carpeta de la petición, la suya o (las viejas) la del modelo de su sistema. Si no se puede saber, sí.
+    fn es_de_su_carpeta(&self, p: &Value, pid: u32) -> bool {
+        let Ok(aqui) = std::fs::read_link(format!("/proc/{pid}/cwd")) else { return true };
+        let carpeta = p["carpeta"].as_str().map(String::from)
+            .or_else(|| p["sis"].as_str().and_then(|s| self.modelos.lock().unwrap().get(s)?["sistema"]["fuente"]["ruta"].as_str().map(String::from)));
+        crate::terminal::toca(carpeta.as_deref(), &aqui, Some(&self.carpeta_propia()))
+    }
+
+    /// Las peticiones recogidas que nadie va a terminar vuelven a la cola, para que el reparto se las dé a otra consola:
+    /// la sesión que las tenía ya no existe, o lleva más de 15 minutos esperando sin cerrarlas (las acabó sin llamar a
+    /// resolver_peticion, o solo las miró). Se mira como mucho cada 30 s.
+    pub fn soltar_olvidadas(&self) {
+        static ULTIMA: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+        {
+            let mut u = ULTIMA.lock().unwrap();
+            if u.is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+                return;
+            }
+            *u = Some(std::time::Instant::now());
+        }
+        let recogidas: Vec<(u64, u64, f64)> = self.peticiones.lock().unwrap().iter()
+            .filter(|p| p["estado"] == "pendiente" && !p["recogida"].is_null())
+            .filter_map(|p| Some((p["id"].as_u64()?, p["recogida"]["pid"].as_u64()?, p["recogida"]["ts"].as_f64().unwrap_or(0.0)))).collect();
+        if recogidas.is_empty() {
+            return;
+        }
+        let ahora = ts() as f64;
+        let mut estado: HashMap<u64, Option<String>> = HashMap::new();
+        let soltar: Vec<u64> = recogidas.into_iter().filter(|(_, pid, t)| {
+            let est = estado.entry(*pid).or_insert_with(|| crate::agentes::sesion_de(*pid as u32).and_then(|s| s["estado"].as_str().map(String::from)));
+            match est.as_deref() {
+                None => true,
+                Some("esperando") => ahora - t > 900.0,
+                Some(_) => false,
+            }
+        }).map(|(id, _, _)| id).collect();
+        // Y las que se quedó una sesión de otra carpeta (antes de que recogida lo mirara): no las va a hacer.
+        let ajenas: Vec<u64> = self.peticiones.lock().unwrap().iter()
+            .filter(|p| p["estado"] == "pendiente" && p["recogida"]["pid"].as_u64().is_some_and(|pid| !self.es_de_su_carpeta(p, pid as u32)))
+            .filter_map(|p| p["id"].as_u64()).collect();
+        let soltar: Vec<u64> = soltar.into_iter().chain(ajenas).collect::<HashSet<_>>().into_iter().collect();
+        if soltar.is_empty() {
+            return;
+        }
+        {
+            let mut ps = self.peticiones.lock().unwrap();
+            for p in ps.iter_mut().filter(|p| p["id"].as_u64().is_some_and(|i| soltar.contains(&i))) {
+                // Se recuerda quién la tuvo, para decirlo en la pantalla.
+                p["soltada"] = json!({"por": p["recogida"]["por"].clone(), "ts": ts()});
+                p["recogida"] = Value::Null;
+            }
+        }
+        eprintln!("[pactocode] vuelven a la cola las peticiones {soltar:?}: su sesión ya no está o no las cerró");
+        self.guardar_estado();
+        self.emitir("peticiones", &json!(*self.peticiones.lock().unwrap()));
+    }
+
     /// Una sesión de Claude ha recogido estas peticiones (las leyó con que_mira_el_usuario o le llegaron por el canal).
     pub fn recogida(&self, ids: &[u64], pid: u32) {
         let por = crate::agentes::sesion_de(pid).and_then(|s| s["nombre"].as_str().map(String::from)).unwrap_or_else(|| "una sesión de Claude".into());
         let mut cambia = false;
         {
             let mut ps = self.peticiones.lock().unwrap();
-            for p in ps.iter_mut().filter(|p| p["estado"] == "pendiente" && p["id"].as_u64().is_some_and(|i| ids.contains(&i))) {
+            // Solo las de la carpeta donde trabaja esa sesión: una sesión de otro proyecto que solo mira las peticiones
+            // (que_mira_el_usuario, también desde un servidor MCP de una versión anterior) no se las queda.
+            for p in ps.iter_mut().filter(|p| p["estado"] == "pendiente" && p["id"].as_u64().is_some_and(|i| ids.contains(&i)) && self.es_de_su_carpeta(p, pid)) {
                 if p["recogida"]["pid"].as_u64() != Some(pid as u64) {
                     p["recogida"] = json!({"por": por, "pid": pid, "ts": ts()});
                     cambia = true;
@@ -591,6 +674,12 @@ async fn estado(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !h.contains_key("x-pactocode-aparato") {
         v["aparatos"] = crate::aparatos::publica(&crate::aparatos::lista(&e));
         v["puerta_aparatos"] = json!(std::env::var("PACTOCODE_REMOTO").ok());
+        // Los sistemas cuya carpeta no está en esta máquina (abiertos en otra, o movidos): en ellos no se abren
+        // consolas, y la página lo dice en vez de ofrecer un botón que no puede funcionar.
+        let sin: Vec<String> = e.modelos.lock().unwrap().iter()
+            .filter(|(_, m)| m["sistema"]["fuente"]["ruta"].as_str().is_some_and(|r| !std::path::Path::new(r).exists()))
+            .map(|(id, _)| id.clone()).collect();
+        v["sin_carpeta"] = json!(sin);
     }
     sin_cache(Json(v))
 }
@@ -931,6 +1020,12 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        "/api/retirar" => {
+            return match e.retirar(v["id"].as_u64().unwrap_or(0)) {
+                Ok(()) => sin_cache(Json(json!({"ok": true}))),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/foco" => e.emitir("foco", &v),
         "/api/peticion" => {
             let n = e.pedir(v);
@@ -1124,6 +1219,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/latido", post(recibir))
         .route("/api/recogida", post(recibir))
         .route("/api/resolver", post(recibir))
+        .route("/api/retirar", post(recibir))
         .route("/api/hallazgo", post(recibir))
         .route("/api/proyecto", post(recibir))
         .route("/api/disenar", post(recibir))
