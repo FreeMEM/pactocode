@@ -229,7 +229,7 @@ impl Estado {
             let mut ps = self.peticiones.lock().unwrap();
             let i = ps.iter().position(|p| p["id"] == id).ok_or(format!("No hay ninguna petición {id}."))?;
             if ps[i]["estado"] != "pendiente" { return Err("Esa petición ya está hecha.".into()); }
-            if !ps[i]["recogida"].is_null() { return Err("Claude ya está trabajando en ella; pídele en su consola que la deje.".into()); }
+            if !ps[i]["recogida"].is_null() { return Err("El agente ya está trabajando en ella; pídele en su consola que la deje.".into()); }
             ps.remove(i);
         }
         self.guardar_estado();
@@ -339,7 +339,7 @@ impl Estado {
 
     /// Una sesión de Claude ha recogido estas peticiones (las leyó con que_mira_el_usuario o le llegaron por el canal).
     pub fn recogida(&self, ids: &[u64], pid: u32) {
-        let por = crate::agentes::sesion_de(pid).and_then(|s| s["nombre"].as_str().map(String::from)).unwrap_or_else(|| "una sesión de Claude".into());
+        let por = crate::agentes::sesion_de(pid).and_then(|s| s["nombre"].as_str().map(String::from)).unwrap_or_else(|| "un agente".into());
         let mut cambia = false;
         {
             let mut ps = self.peticiones.lock().unwrap();
