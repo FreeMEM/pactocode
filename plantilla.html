@@ -533,8 +533,12 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 .fresc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;padding:8px 10px;border-radius:10px;font-size:14px;background:color-mix(in srgb,var(--cambia) 14%,var(--card));border:1px solid color-mix(in srgb,var(--cambia) 55%,var(--line))}
 .aviso{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--sens) 12%,var(--card));border:1px solid color-mix(in srgb,var(--sens) 50%,var(--line));font-size:14px}
 .calc{font-size:12.5px;color:var(--mute)}
-#toast{position:fixed;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--ink);color:var(--card);padding:12px 16px;border-radius:12px;font-weight:500;box-shadow:0 8px 30px #0005;opacity:0;pointer-events:none;transition:opacity .3s}
-#toast.ver{opacity:1}
+#toast{position:fixed;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--ink);color:var(--card);padding:10px 12px 12px 16px;border-radius:12px;font-weight:500;box-shadow:0 8px 30px #0005;opacity:0;pointer-events:none;transition:opacity .3s}
+#toast.ver{opacity:1;pointer-events:auto}
+#toast .t-cab{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;opacity:.7;margin-bottom:4px}
+#toast .t-cab b{flex:1}
+#toast .t-x{background:none;border:0;color:inherit;font:inherit;font-size:18px;line-height:1;padding:2px 6px;border-radius:6px;cursor:pointer}
+#toast .t-x:hover,#toast .t-x:focus-visible{background:color-mix(in srgb,var(--card) 18%,transparent)}
 /* mapa */
 .capa{font:600 12px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;fill:var(--mute)}
 .pz{cursor:pointer}
@@ -667,7 +671,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
     <ol class="lista" id="lista-pets"></ol>
   </div>
 </div>
-<div id="toast" role="status"></div>
+<div id="toast" role="status"><div class="t-cab"><b id="toast-de"></b><button type="button" class="t-x" id="toast-x" aria-label="Cerrar el aviso" title="Cerrar">×</button></div><div id="toast-txt"></div></div>
 <script>
 const MODELOS = /*MODELOS*/null;
 let MOD = MODELOS || {};
@@ -3371,8 +3375,8 @@ function pegarAparte(term, el, id, enviar) {
   const subir = async blob => {
     try {
       const r = await fetch(`/api/terminal/imagen?id=${id}`, {method: 'POST', headers: {'Content-Type': blob.type}, body: blob});
-      if (!r.ok) toast((await r.json().catch(() => ({}))).error || `No se pudo pegar la imagen (${r.status}).`);
-    } catch { toast('No se pudo pegar la imagen.'); }
+      if (!r.ok) toast((await r.json().catch(() => ({}))).error || `No se pudo pegar la imagen (${r.status}).`, 'Consola: pegar imagen');
+    } catch { toast('No se pudo pegar la imagen.', 'Consola: pegar imagen'); }
     term.focus();
   };
   el.addEventListener('paste', async ev => {
@@ -3563,7 +3567,7 @@ function pintarCons() {
     Object.entries(TERMS).forEach(([id, x]) => { x.el.hidden = Number(id) !== act; aTamReal(id); });
     const x = TERMS[act]; if (x) { requestAnimationFrame(() => { x.tam(); x.term.focus(); }); }
     pintarBarra();
-  }).catch(err => toast(err.message));
+  }).catch(err => toast(err.message, 'Consolas'));
 }
 /* La columna de proyectos: los que tienen consolas, más el de la página (para abrir la primera) y el que se ve. Cada
    uno con su color, cuántas tiene y si alguna trabaja o espera. Un clic lleva a la vez a su mapa y a sus consolas
@@ -4133,7 +4137,26 @@ addEventListener('hashchange', () => { leerHash(); pintar(); });
 addEventListener('resize', () => { clearTimeout(S._rz); S._rz = setTimeout(dibujar, 150); });
 
 /* ---------- en vivo con PactoCode ---------- */
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('ver'); clearTimeout(S._t); S._t = setTimeout(() => el.classList.remove('ver'), 4200); }
+/* El aviso flotante largo se queda hasta que la persona lo cierra (× o Escape): en 4 s no daba tiempo a leerlo. La cabecera
+   dice de dónde viene: lo que lo manda sin que se haya pulsado nada (el agente, un modelo con problemas) lo dice al
+   llamar; si no, es la respuesta al último botón pulsado, que se nombra. */
+let ultimoClic = {t: 0, que: ''};
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('button, a, summary, [role=tab]'); if (!b || b.id === 'toast-x') return;
+  const que = (b.getAttribute('aria-label') || b.textContent || b.title || '').trim().replace(/\s+/g, ' ');
+  if (que) ultimoClic = {t: Date.now(), que: que.length > 50 ? que.slice(0, 49) + '…' : que};
+}, true);
+function toast(t, de) {
+  const el = $('#toast');
+  de = de || (Date.now() - ultimoClic.t < 15000 ? `Al pulsar «${ultimoClic.que}»` : 'PactoCode');
+  $('#toast-de').textContent = `${de} · ${new Date().toLocaleTimeString('es-ES')}`;
+  $('#toast-txt').textContent = t; el.classList.add('ver');
+  // Los cortos ("Copiado", "Conexión quitada.") se leen de un vistazo y se van solos; con el ratón encima, esperan.
+  clearTimeout(S._t); if (String(t).length <= 40) S._t = setTimeout(function irse() { if (el.matches(':hover')) S._t = setTimeout(irse, 1000); else cerrarToast(); }, 5000);
+}
+const cerrarToast = () => { clearTimeout(S._t); $('#toast').classList.remove('ver'); };
+$('#toast-x').addEventListener('click', cerrarToast);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#toast').classList.contains('ver') && !document.querySelector('dialog[open]') && !e.target.closest?.('.xterm')) cerrarToast(); });
 function enviar(url, cuerpo) { if (!S.vivo) return; fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)}).catch(() => {}); }
 function avisarSeleccion() {
   if (!S.vivo) return;
@@ -4192,11 +4215,11 @@ async function conectar() {
     if (id === S.sis) { S.recientes = recientes(viejo, m); clearTimeout(S._rec); S._rec = setTimeout(() => { S.recientes = new Set(); pintar(); }, 2800); }
     if (id === S.sis && S.sel && !m.by[S.sel]) S.sel = null;
     if (S.pendiente === id) { S.pendiente = null; cambiarSistema(id); }
-    pintar(); if (!viejo) toast(`Abierto: ${m.sistema.nombre}`);
+    pintar(); if (!viejo) toast(`Abierto: ${m.sistema.nombre}`, 'Proyecto abierto');
   });
   es.addEventListener('visto', ev => { VISTO = mezclaVisto(VISTO, JSON.parse(ev.data)); try { localStorage.setItem(VISTO_K, JSON.stringify(VISTO)); } catch {} });
   es.addEventListener('recarga', () => location.reload());
-  es.addEventListener('errores', ev => { const e = JSON.parse(ev.data); const f = Object.keys(e)[0]; if (f) toast(`${f} tiene ${e[f].length} problema${e[f].length > 1 ? 's' : ''}; enseño la última versión buena.`); });
+  es.addEventListener('errores', ev => { const e = JSON.parse(ev.data); const f = Object.keys(e)[0]; if (f) toast(`${f} tiene ${e[f].length} problema${e[f].length > 1 ? 's' : ''}; enseño la última versión buena.`, 'Modelo con problemas'); });
   es.addEventListener('borrado', ev => { const {id} = JSON.parse(ev.data); delete MOD[id]; if (S.sis === id) S.sis = Object.keys(MOD)[0]; pintar(); });
   es.addEventListener('foco', ev => {
     const f = JSON.parse(ev.data);
@@ -4205,7 +4228,7 @@ async function conectar() {
     // sola mientras mirabas otra cosa (y al recargar volvías a donde la había dejado Claude). Se avisa, se resaltan sus
     // piezas si es este proyecto, y "Verlo" lleva allí.
     S.foco = {...f, sis: f.sis && MOD[f.sis] ? f.sis : S.sis, t: Date.now()};
-    pintar(); if (f.texto) toast('El agente: ' + f.texto);
+    pintar(); if (f.texto) toast(f.texto, 'El agente te señala algo');
   });
 }
 
