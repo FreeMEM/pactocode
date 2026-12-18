@@ -164,6 +164,9 @@ html{scroll-padding-top:var(--alto-top,72px)}
 #claude-act button{min-height:28px;padding:0 10px;font-size:13px}
 @keyframes latir{0%,100%{transform:scale(.7);opacity:.55}50%{transform:scale(1.15);opacity:1}}
 @media (prefers-reduced-motion:reduce){#claude-act.trabaja .punto{animation:none}}
+/* En un móvil la fila no cabe: los botones de Consolas y Peticiones quedan enteros; el estado y el mensaje ceden y se cortan. */
+@media(max-width:600px){.franja-fila{gap:8px;padding:6px 8px}.franja-fila .quien{display:none}.franja-fila>.b{flex:none}
+  #claude-act{min-width:0;flex:0 1 auto;overflow:hidden}#franja-msg{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
 #franja-msg{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 #btn-pets{min-height:36px}
 #btn-pets .n{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--claude);color:#000;font-size:12px;line-height:20px}
@@ -3582,7 +3585,7 @@ function selAgente(sis) {
   const ag = agenteDe(sis);
   const conectar = ag.id !== 'claude' ? `<button class="b" data-cons-conectar title="Añade a la configuración de ${esc(ag.nombre)} (cuenta ${esc(c.cuenta)}) los avisos de Te necesita${ag.puede.mcp_por_orden ? '' : ' y el MCP de PactoCode'}. Te enseña antes qué cambia.">Conectar…</button>` : '';
   return `<label>Agente <select data-cons-agente title="El programa que se abre en las consolas nuevas de este proyecto. Todos usan el MCP de PactoCode; lo que alguno no sabe dar (cuota, nombre de sesión) sale como sin datos.">
-    ${c.agentes.map(a => `<option value="${esc(a.id)}"${a.id === ag.id ? ' selected' : ''}${a.instalado ? '' : ' disabled'}>${esc(a.nombre)} · ${esc(a.empresa)}${a.instalado ? '' : ' (no está en esta máquina)'}</option>`).join('')}</select></label>${conectar}`;
+    ${c.agentes.map(a => `<option value="${esc(a.id)}" title="${esc(a.nombre)}, de ${esc(a.empresa)}"${a.id === ag.id ? ' selected' : ''}${a.instalado ? '' : ' disabled'}>${esc(a.nombre)}${a.instalado ? '' : ' (no está en esta máquina)'}</option>`).join('')}</select></label>${conectar}`;
 }
 async function conectarAgente(sis) {
   const c = S.cuentaDe[sis], ag = agenteDe(sis);
