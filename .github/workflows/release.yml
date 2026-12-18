@@ -85,10 +85,22 @@ jobs:
           chown -R constructor pacman
           # -d: sin instalar las dependencias; los binarios ya vienen compilados.
           su constructor -c 'cd pacman && makepkg -f -d'
+      - name: Índice del repositorio pacman
+        # Con él, la release sirve de repositorio: Server = .../releases/latest/download en pacman.conf.
+        run: |
+          cd pacman
+          repo-add pactocode.db.tar.gz *.pkg.tar.zst
+          # GitHub no guarda enlaces: pactocode.db y pactocode.files se suben como ficheros.
+          rm pactocode.db pactocode.files
+          cp pactocode.db.tar.gz pactocode.db
+          cp pactocode.files.tar.gz pactocode.files
       - uses: actions/upload-artifact@v4
         with:
           name: arch
-          path: pacman/*.pkg.tar.zst
+          path: |
+            pacman/*.pkg.tar.zst
+            pacman/pactocode.db
+            pacman/pactocode.files
           if-no-files-found: error
 
   publicar:
@@ -105,7 +117,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd paquetes
-          find . -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.pkg.tar.zst' \) -exec mv {} . \;
+          find . -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.pkg.tar.zst' -o -name 'pactocode.db' -o -name 'pactocode.files' \) -exec mv {} . \;
           sha256sum *.deb *.AppImage *.pkg.tar.zst > SHA256SUMS
           cat > notas.md <<NOTAS
           ## Instalar
@@ -114,8 +126,18 @@ jobs:
           - **Debian, Ubuntu:** \`sudo apt install ./pactocode_*.deb\`
           - **Otras:** \`chmod +x PactoCode_*.AppImage\` y ejecútala.
 
+          Para que pacman la instale y la ponga al día con el resto del sistema, añade a \`/etc/pacman.conf\`:
+
+          \`\`\`
+          [pactocode]
+          SigLevel = Optional TrustAll
+          Server = https://github.com/FreeMEM/pactocode/releases/latest/download
+          \`\`\`
+
+          y luego \`sudo pacman -Syu pactocode\`.
+
           Con pacman o apt, el servidor sin ventana se deja en marcha como servicio de usuario:
           \`systemctl --user enable --now pactocode\` (http://127.0.0.1:8940/).
           NOTAS
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "PactoCode ${GITHUB_REF_NAME#v}" \
-            --notes-file notas.md --generate-notes *.deb *.AppImage *.pkg.tar.zst SHA256SUMS
+            --notes-file notas.md --generate-notes *.deb *.AppImage *.pkg.tar.zst pactocode.db pactocode.files SHA256SUMS
