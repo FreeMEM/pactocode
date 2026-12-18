@@ -430,10 +430,16 @@ fn vigilar_agentes(e: Arc<Estado>) {
             e.emitir("conectadas", &c);
             antes = c;
         }
+        // Lo que cambia solo con el reloj (ahora, toca, por_dia y dias de cada cuota) se guarda, para quien pida el
+        // modelo, pero no se manda a las pantallas: sin esto, cada 5 s salían unos 20 KB a cada una.
         let m = crate::agentes::modelo();
-        let cambia = e.modelos.lock().unwrap().get("agentes") != Some(&m);
+        let cambia = {
+            let mut g = e.modelos.lock().unwrap();
+            let cambia = g.get("agentes").map(crate::agentes::sin_reloj) != Some(crate::agentes::sin_reloj(&m));
+            g.insert("agentes".into(), m.clone());
+            cambia
+        };
         if cambia {
-            e.modelos.lock().unwrap().insert("agentes".into(), m.clone());
             e.emitir("modelo", &m);
         }
         std::thread::sleep(Duration::from_secs(5));
