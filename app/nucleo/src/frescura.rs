@@ -238,7 +238,13 @@ pub fn aviso(f: &Value) -> Option<String> {
             partes.push(format!("{camb} de los ficheros que cita se han modificado después de guardarlo (por la fecha: no hay commit con que comparar)"));
         } else {
             let desde = f["desde"].as_str().unwrap_or("?");
-            let commits = f["commits"].as_u64().map(|n| format!(" ({n} commits después)")).unwrap_or_default();
+            // Con 0 commits después, lo cambiado está aún sin commit: "(0 commits después)" parecía contradecir el aviso.
+            let commits = match f["commits"].as_u64() {
+                Some(0) => "; los cambios aún no tienen commit".to_string(),
+                Some(1) => ", 1 commit después".to_string(),
+                Some(n) => format!(", {n} commits después"),
+                None => String::new(),
+            };
             partes.push(format!("{camb} de los ficheros que cita han cambiado desde que se hizo (commit {desde}{commits})"));
         }
     }
