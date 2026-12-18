@@ -530,8 +530,11 @@ struct Term {
 type Lista = Arc<Mutex<std::collections::BTreeMap<u64, Arc<Term>>>>;
 
 fn ficha(t: &Term) -> Value {
+    // El tamaño de la consola de verdad (columnas, filas): la página pinta a ese tamaño las pestañas que no se ven y lo
+    // que ya había en pantalla al conectar, porque los programas colocan el texto contando con él.
+    let tam = t.maestro.lock().ok().and_then(|m| m.get_size().ok()).map(|s| json!([s.cols, s.rows]));
     json!({"id": t.id, "sis": t.sis, "pid": t.pid, "titulo": t.titulo, "cuenta": t.cuenta, "cwd": t.cwd, "orden": t.orden, "creado": t.creado,
-        "viva": t.viva.load(std::sync::atomic::Ordering::Relaxed)})
+        "viva": t.viva.load(std::sync::atomic::Ordering::Relaxed), "tam": tam})
 }
 
 pub fn demonio(datos: PathBuf) {
