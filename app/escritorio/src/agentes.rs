@@ -47,7 +47,18 @@ pub struct Area {
 pub fn areas(texto: &str) -> Vec<Area> {
     let mut v: Vec<Area> = Vec::new();
     let tics = |l: &str| -> Vec<String> { l.split('`').skip(1).step_by(2).map(String::from).collect() };
+    // La lista de repos puede seguir en líneas sangradas bajo `- Repos:`, hasta la primera sin sangría u otro campo.
+    let mut en_repos = false;
     for l in texto.lines() {
+        let sangrada = l.starts_with([' ', '\t']) && !l.trim().is_empty();
+        let campo = l.trim_start().trim_start_matches("- ").split_once(':').is_some_and(|(k, _)| !k.is_empty() && !k.contains('`') && !k.contains(' '));
+        if en_repos && sangrada && !campo {
+            if let Some(a) = v.last_mut() {
+                a.repos.extend(tics(l));
+            }
+            continue;
+        }
+        en_repos = false;
         if let Some(t) = l.strip_prefix("## ") {
             let nombre = t.split(" (").next().unwrap_or(t).trim().to_string();
             if nombre.to_lowercase().starts_with("sin área") {
@@ -68,6 +79,7 @@ pub fn areas(texto: &str) -> Vec<Area> {
             a.canal = tics(l).into_iter().next();
         } else if l.starts_with("Repos:") {
             a.repos = tics(l);
+            en_repos = true;
         }
     }
     v
@@ -106,6 +118,20 @@ pub(crate) fn cuentas() -> Vec<String> {
         v.extend(otras);
     }
     v
+}
+
+/// La carpeta de cada cuenta de Claude Code: `~/.claude` para "desarrollo", `~/.claude-NOMBRE` para las demás.
+fn carpeta_cuenta(cuenta: &str) -> PathBuf {
+    if cuenta == "desarrollo" { casa().join(".claude") } else { casa().join(format!(".claude-{cuenta}")) }
+}
+
+/// La subcarpeta `sub` (sessions, projects) de todas las cuentas, sin repetir: una cuenta puede tener la suya como
+/// enlace a la de otra (las de ftapias apuntan a las de ~/.claude), y entonces se recorrería dos veces.
+fn de_cuentas(sub: &str) -> Vec<PathBuf> {
+    let mut vistas = std::collections::HashSet::new();
+    cuentas().iter().map(|c| carpeta_cuenta(c).join(sub))
+        .filter(|d| fs::canonicalize(d).is_ok_and(|r| vistas.insert(r)))
+        .collect()
 }
 
 /// El correo con el que está iniciada una cuenta, según su configuración local (`.claude.json`, `oauthAccount`).
@@ -192,8 +218,8 @@ struct Sesion {
 fn sesiones() -> Vec<Sesion> {
     let mut v = Vec::new();
     let mut vistos = std::collections::HashSet::new();
-    for dir in [".claude", ".claude-ftapias"] {
-        let Ok(rd) = fs::read_dir(casa().join(dir).join("sessions")) else { continue };
+    for dir in de_cuentas("sessions") {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
         for f in rd.flatten() {
             let p = f.path();
             if p.extension().is_none_or(|e| e != "json") {
@@ -236,8 +262,8 @@ fn transcripcion(id: &str) -> (Option<f64>, Option<String>, Vec<String>) {
     if id.is_empty() {
         return (None, None, Vec::new());
     }
-    for dir in [".claude", ".claude-ftapias"] {
-        let Ok(rd) = fs::read_dir(casa().join(dir).join("projects")) else { continue };
+    for dir in de_cuentas("projects") {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
         for p in rd.flatten() {
             let f = p.path().join(format!("{id}.jsonl"));
             let Ok(meta) = fs::metadata(&f) else { continue };
@@ -363,8 +389,8 @@ fn subagentes(id: &str) -> Vec<Value> {
     }
     let t = ahora();
     let mut v = Vec::new();
-    for dir in [".claude", ".claude-ftapias"] {
-        let Ok(rd) = fs::read_dir(casa().join(dir).join("projects")) else { continue };
+    for dir in de_cuentas("projects") {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
         for p in rd.flatten() {
             let d = p.path().join(id).join("subagents");
             let Ok(rd) = fs::read_dir(&d) else { continue };
@@ -397,8 +423,8 @@ fn gasto(id: &str) -> Option<(Gasto, usize)> {
     if id.is_empty() {
         return None;
     }
-    for dir in [".claude", ".claude-ftapias"] {
-        let Ok(rd) = fs::read_dir(casa().join(dir).join("projects")) else { continue };
+    for dir in de_cuentas("projects") {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
         for p in rd.flatten() {
             let f = p.path().join(format!("{id}.jsonl"));
             if !f.exists() {
@@ -511,6 +537,20 @@ pub fn cuota(cuenta: &str, cfg: &Value) -> Value {
         "objetivo": objetivo, "inicio": fin - 7.0 * 86400.0, "fin": fin, "ahora": t, "historial": historial(cuenta, fin)})
 }
 
+/// El modelo sin lo que cambia solo con el reloj (en cada cuota: ahora, toca, por_dia y dias), para saber si ha
+/// cambiado algo de verdad y no mandar el modelo entero a cada pantalla cada 5 s.
+pub fn sin_reloj(m: &Value) -> Value {
+    let mut m = m.clone();
+    if let Some(l) = m["cuota"]["cuentas"].as_array_mut() {
+        for q in l.iter_mut().filter_map(Value::as_object_mut) {
+            for k in ["ahora", "toca", "por_dia", "dias"] {
+                q.remove(k);
+            }
+        }
+    }
+    m
+}
+
 /// Las muestras de esta semana de una cuenta, del historial que apunta `cuota.py` (solo se lee): [segundos, %].
 fn historial(cuenta: &str, fin: f64) -> Vec<[f64; 2]> {
     let inicio = fin - 7.0 * 86400.0;
@@ -582,7 +622,7 @@ pub fn modelo() -> Value {
         }
         if let Some((g, nsub)) = gasto(&s.id) {
             let h = (t / 3600.0).floor() as i64;
-            let hora = g.por_hora.get(&h).copied().unwrap_or(0) + g.por_hora.get(&(h - 1)).copied().unwrap_or(0) * ((3600.0 - t % 3600.0) / 3600.0) as u64;
+            let hora = g.por_hora.get(&h).copied().unwrap_or(0) + (g.por_hora.get(&(h - 1)).copied().unwrap_or(0) as f64 * ((3600.0 - t % 3600.0) / 3600.0)) as u64;
             let dia: u64 = (0..24).map(|k| g.por_hora.get(&(h - k)).copied().unwrap_or(0)).sum();
             p["agente"]["tokens"] = json!({"entrada": g.entrada, "salida": g.salida, "cache": g.cache, "mensajes": g.mensajes,
                 "hora": hora, "dia": dia, "subagentes": nsub});
@@ -620,6 +660,15 @@ pub fn modelo() -> Value {
         } else if area.is_none() {
             conexiones.push(json!({"de": "tu", "a": id, "efecto": "manda", "origen": "traza"}));
         }
+    }
+    // La caché de gasto guarda solo las transcripciones de las sesiones vivas y de sus subagentes
+    // (`projects/<carpeta>/<sesion>.jsonl` y `projects/<carpeta>/<sesion>/subagents/*.jsonl`).
+    let vivas: std::collections::HashSet<&str> = ss.iter().map(|s| s.id.as_str()).filter(|i| !i.is_empty()).collect();
+    if let Some(c) = GASTOS.lock().unwrap().as_mut() {
+        c.retain(|f, _| {
+            let nombre = |p: Option<&Path>| p.and_then(|p| p.file_stem()).and_then(|n| n.to_str()).is_some_and(|n| vivas.contains(n));
+            nombre(Some(f)) || nombre(f.parent().and_then(Path::parent))
+        });
     }
     // Un área sin sesiones abiertas no se pinta.
     piezas.retain(|p| !p["id"].as_str().unwrap_or("").starts_with("area-") || por_area.contains_key(p["id"].as_str().unwrap_or("").trim_start_matches("area-")));
@@ -686,5 +735,37 @@ mod tests {
         assert_eq!(a[0].canal.as_deref(), Some("signal"));
         assert_eq!(a[0].cuenta, "ftapias");
         assert_eq!(a[0].repos, ["geosian/*", "trainalong-*-wt"]);
+    }
+
+    #[test]
+    fn lee_repos_en_varias_lineas() {
+        let t = "## dash (DashOS)\n\n- Cuenta: desarrollo\n- Repos: `dash`, `dashos`,\n  `RelevoJIT`, `webs-freemem`,\n\t`amiberry`, `AmiCachy`, `wifipi`\n- Jefe: sesión `jefe-dash`\n  `no-es-repo`\n\n## otra\n- Repos: `x`\n`fuera`\n";
+        let a = areas(t);
+        assert_eq!(a[0].repos, ["dash", "dashos", "RelevoJIT", "webs-freemem", "amiberry", "AmiCachy", "wifipi"]);
+        assert_eq!(a[0].jefe.as_deref(), Some("jefe-dash"));
+        assert_eq!(a[1].repos, ["x"]);
+    }
+
+    /// El área dash tal cual está en el areas.md de shiva: la lista de repos sigue en una segunda línea sangrada, y
+    /// `- Tablero:` es un campo que el lector no conoce y se salta sin cortar nada.
+    #[test]
+    fn lee_area_dash_de_shiva() {
+        let t = "## dash world\n\n- Cuenta: ftapias (`~/.claude-ftapias`)\n- Jefe: sesión `jefe-dash`, en `~/Projects/FreeMEMLang`\n- Canal: Telegram (sesión `telegram`)\n- Tablero: `~/Projects/dash-coordinacion.md`\n- Repos: `FreeMEMLang` (Dash), `dashos`, `dashgit`, `tachyon`, `forja`, `fragua`, `inferencia`, `lorraine`, `trasfondo`,\n  `RelevoJIT`, `webs-freemem`, `amiberry`, `AmiCachy`, `wifipi`\n";
+        let a = areas(t);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].id, "dash");
+        assert_eq!(a[0].cuenta, "ftapias");
+        assert_eq!(a[0].jefe.as_deref(), Some("jefe-dash"));
+        assert_eq!(a[0].canal.as_deref(), Some("telegram"));
+        assert_eq!(a[0].repos, ["FreeMEMLang", "dashos", "dashgit", "tachyon", "forja", "fragua", "inferencia", "lorraine", "trasfondo",
+            "RelevoJIT", "webs-freemem", "amiberry", "AmiCachy", "wifipi"]);
+    }
+
+    #[test]
+    fn sin_reloj_quita_lo_del_reloj() {
+        let a = json!({"cuota": {"cuentas": [{"cuenta": "x", "nivel": "VERDE", "ahora": 1.0, "toca": 2.0, "por_dia": 3.0, "dias": 4.0}]}});
+        let b = json!({"cuota": {"cuentas": [{"cuenta": "x", "nivel": "VERDE", "ahora": 9.0, "toca": 8.0, "por_dia": 7.0, "dias": 6.0}]}});
+        assert_eq!(sin_reloj(&a), sin_reloj(&b));
+        assert_ne!(sin_reloj(&a), sin_reloj(&json!({"cuota": {"cuentas": [{"cuenta": "x", "nivel": "ROJO"}]}})));
     }
 }
