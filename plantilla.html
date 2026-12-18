@@ -3398,6 +3398,34 @@ function ponerTema(t) {
 }
 $('#tema').value = document.documentElement.dataset.tema || '';
 $('#tema').addEventListener('change', e => ponerTema(e.target.value));
+/* El ancho de las consolas. Una pestaña oculta no se puede medir, y xterm.js la deja en 80×24 mientras le llega la
+   salida de Claude Code, pensada para el ancho de verdad: las líneas se cortan donde no tocan, los movimientos del
+   cursor con que Claude Code repinta su parte viva caen en otro sitio y la pantalla queda hecha un lío. Por eso las
+   ocultas copian el tamaño de la que se ve (TAM_CONS), y el PTY de cada una tiene siempre el tamaño de su xterm. */
+let TAM_CONS = null;
+function medirCons(term, fit, el) {
+  if (el.hidden || !el.offsetWidth) {
+    if (!TAM_CONS) return false;
+    if (term.cols !== TAM_CONS[0] || term.rows !== TAM_CONS[1]) term.resize(...TAM_CONS);
+    return true;
+  }
+  try { fit.fit(); } catch {}
+  const antes = TAM_CONS; TAM_CONS = [term.cols, term.rows];
+  if (!antes || antes[0] !== TAM_CONS[0] || antes[1] !== TAM_CONS[1])
+    for (const o of Object.values(TERMS)) if (o.el !== el && o.el.hidden) o.tam();
+  return true;
+}
+/* Al conectar llega antes lo que ya había en pantalla, en bruto y quizá escrito con otro ancho (o con 80×24, si la
+   pestaña estaba oculta y aún no había tamaño que copiar). La primera vez que la consola tiene su
+   tamaño de verdad, el PTY se encoge una columna y vuelve después: dos SIGWINCH, y Claude Code (o la shell) se vuelve
+   a pintar entero al ancho de ahora, encima de lo repetido. Las esperas dejan llegar la repetición y que no se junten los dos. */
+function repintarCons(ws, term) {
+  setTimeout(() => {
+    if (ws.readyState !== 1 || term.cols < 21) return;
+    ws.send(JSON.stringify({tam: [term.cols - 1, term.rows]}));
+    setTimeout(() => { if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); }, 150);
+  }, 400);
+}
 function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
   const el = document.createElement('div'); el.dataset.term = t.id; $('#cons-area').appendChild(el);
@@ -3405,7 +3433,12 @@ function enchufar(t) {
     theme: temaConsola()});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
-  const tam = () => { if (el.hidden || !el.offsetWidth) return; try { fit.fit(); } catch {} if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); };
+  let repintada = false;
+  const tam = () => {
+    if (!medirCons(term, fit, el) || ws.readyState !== 1) return;
+    ws.send(JSON.stringify({tam: [term.cols, term.rows]}));
+    if (!repintada) { repintada = true; repintarCons(ws, term); }
+  };
   ws.onopen = tam;
   el.addEventListener('focusin', tam);
   ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
