@@ -503,10 +503,12 @@ fn te_espera(e: &Estado, a: &Value) -> R {
         let Some(ruta) = m["sistema"]["fuente"]["ruta"].as_str().filter(|_| con_gh) else { continue };
         let hondo = ruta.len();
         let g = crate::github::leer(&id, std::path::Path::new(ruta), &m, false);
-        for p in g["prs"].as_array().into_iter().flatten().filter(|p| p["borrador"] != true && p["checks"] == "pasan" && !["APPROVED", "CHANGES_REQUESTED"].contains(&p["revision"].as_str().unwrap_or(""))) {
+        // Todos los PR abiertos que no son borradores: se trabaja con PR, y los que no se fusionan son trabajo pendiente.
+        for p in g["prs"].as_array().into_iter().flatten().filter(|p| p["borrador"] != true) {
             let k = format!("{}#{}", p["repo"].as_str().unwrap_or(""), p["numero"]);
             let n = p["ficheros"].as_u64().unwrap_or(0);
-            let linea = format!("- [PR listo] {nombre} ({id}): {k} \"{}\" pasa las pruebas y espera revisión", p["titulo"].as_str().unwrap_or(""));
+            let desde = p["creado"].as_str().map(|c| format!(", abierto el {}", c.get(..10).unwrap_or(c))).unwrap_or_default();
+            let linea = format!("- [PR por fusionar] {nombre} ({id}): {k} \"{}\": {}{desde}", p["titulo"].as_str().unwrap_or(""), crate::github::como_va(p));
             if prs.get(&k).is_none_or(|(n0, h0, _)| n > *n0 || (n == *n0 && hondo > *h0)) { prs.insert(k, (n, hondo, linea)); }
         }
         // El último de cada flujo (vienen del más nuevo al más viejo).
@@ -526,7 +528,9 @@ fn te_espera(e: &Estado, a: &Value) -> R {
     // Trabajo sin cerrar: lo que está en esta máquina y no en GitHub (cambios sin commit, commits sin subir, ramas
     // solo locales, git stash). Lo de más de un día es lo que se olvida.
     let modelos: Vec<Value> = e.ficheros().iter().filter_map(|f| nucleo::leer(f).ok()).collect();
-    let sin_cerrar: Vec<String> = nucleo::pendiente::todos(&modelos).iter().map(|p| {
+    let pend = nucleo::pendiente::todos(&modelos);
+    let pend = if con_gh { crate::github::sin_pr(pend) } else { pend.into_iter().filter_map(|mut p| { p["subidas"] = json!([]); nucleo::pendiente::recontar(&mut p).then_some(p) }).collect() };
+    let sin_cerrar: Vec<String> = pend.iter().map(|p| {
         let marca = if p["olvidado"] == true { "sin cerrar, más de un día" } else { "sin cerrar" };
         format!("- [{marca}] {}\n", nucleo::pendiente::frase(p))
     }).collect();
@@ -539,7 +543,7 @@ fn te_espera(e: &Estado, a: &Value) -> R {
     for l in &sin_cerrar { o += l; }
     if !con_gh { o += "(Sin mirar GitHub.)\n"; }
     o += "\nAprobar un despliegue, fusionar un PR o decidir un cambio lo hace la persona; tú puedes señalárselo o prepararlo.";
-    if !sin_cerrar.is_empty() { o += " Lo sin cerrar díselo al empezar: puedes proponer el commit (respeta el horario de la persona, si lo tiene), pero subir (push), borrar ramas o carpetas y tirar un stash lo decide ella."; }
+    if !sin_cerrar.is_empty() { o += " Lo sin cerrar díselo al empezar: puedes proponer el commit (respeta el horario de la persona, si lo tiene), pero subir (push), abrir un PR, borrar ramas o carpetas y tirar un stash lo decide ella. Se trabaja con PR: cada trabajo en su rama y con su PR, nunca push directo a la rama principal."; }
     Ok(o)
 }
 
@@ -710,7 +714,7 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fichero": {"type": "string"}, "guardar": {"type": "boolean"}}, "required": ["sistema"]}},
         {"name": "importar_trazas", "description": "Tiempos entre piezas desde trazas (OpenTelemetry en JSON o Jaeger): cada tramo se asigna a una pieza (db.system, code.filepath, peer.service, service.name) y cada salto entre piezas distintas queda medido (p50, p95, máximo). Con guardar (por defecto) lo deja como mediciones de conexión; Medir enseña dónde se va el tiempo.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fichero": {"type": "string"}, "guardar": {"type": "boolean"}}, "required": ["sistema", "fichero"]}},
-        {"name": "te_espera", "description": "Lo que solo puede decidir o mirar la persona, en todos sus sistemas: problemas graves, alertas, piezas caídas, cambios sin decidir, despliegues parados esperando aprobación o fallidos, PR listos para revisar y trabajo sin cerrar en sus repositorios: cambios sin commit, commits sin subir, ramas que no están en GitHub y git stash (lo mismo que 'Te espera' en Inicio). Úsalo al empezar una sesión. Con github: false no consulta GitHub (más rápido).",
+        {"name": "te_espera", "description": "Lo que solo puede decidir o mirar la persona, en todos sus sistemas: problemas graves, alertas, piezas caídas, cambios sin decidir, despliegues parados esperando aprobación o fallidos, PR abiertos sin fusionar (con cómo va cada uno) y trabajo sin cerrar en sus repositorios: cambios sin commit, commits sin subir, ramas que no están en GitHub, ramas subidas sin PR y git stash (lo mismo que 'Te espera' en Inicio). Úsalo al empezar una sesión. Con github: false no consulta GitHub (más rápido).",
          "inputSchema": {"type": "object", "properties": {"github": {"type": "boolean"}}}},
         {"name": "novedades", "description": "Qué ha cambiado en cada sistema (o en uno) desde la última vez que el usuario lo miró en PactoCode: piezas nuevas y quitadas, problemas nuevos y cambios por decidir. Úsalo al volver el usuario para contarle o señalarle lo nuevo.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}}}},

@@ -179,7 +179,7 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
     for (pre, repo) in &rs {
         let sub = pre.starts_with('-');
         match gh(&["pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json",
-                   "number,title,author,headRefName,baseRefName,updatedAt,isDraft,url,reviewDecision,files,statusCheckRollup"]) {
+                   "number,title,author,headRefName,baseRefName,createdAt,updatedAt,isDraft,url,reviewDecision,files,statusCheckRollup"]) {
             Ok(l) => for p in l.as_array().into_iter().flatten() {
                 let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
                 // Sistema dentro de un repo más grande: solo los PR que tocan su carpeta.
@@ -189,7 +189,7 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
                 let piezas = nucleo::auditar::piezas_de(ruta, fusionado, &fs);
                 prs.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "autor": p["author"]["login"], "rama": p["headRefName"],
                     "base": p["baseRefName"], "borrador": p["isDraft"], "revision": p["reviewDecision"], "checks": checks(&p["statusCheckRollup"]),
-                    "url": p["url"], "ficheros": fs.len(), "rutas": fs.iter().take(300).collect::<Vec<_>>(), "piezas": piezas, "actualizado": p["updatedAt"]}));
+                    "url": p["url"], "ficheros": fs.len(), "rutas": fs.iter().take(300).collect::<Vec<_>>(), "piezas": piezas, "creado": p["createdAt"], "actualizado": p["updatedAt"]}));
             },
             Err(e) => errores.push(format!("{repo}: {e}")),
         }
@@ -248,6 +248,51 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
     let v = json!({"repos": rs.iter().map(|x| &x.1).collect::<Vec<_>>(), "prs": prs, "fusionados": fusionados, "issues": issues, "despliegues": despliegues, "lanzables": lanzables, "errores": errores,
         "leido": crate::servidor::hora(), "leido_ts": crate::servidor::ts()});
     CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(sis.to_string(), (Instant::now(), v.clone()));
+    v
+}
+
+/// Cómo va un PR abierto, en pocas palabras: lo que le falta para fusionarse.
+pub fn como_va(p: &Value) -> &'static str {
+    if p["borrador"] == true { return "borrador" }
+    match (p["checks"].as_str().unwrap_or(""), p["revision"].as_str().unwrap_or("")) {
+        ("fallan", _) => "las pruebas fallan",
+        ("en curso", _) => "pruebas en marcha",
+        (_, "CHANGES_REQUESTED") => "piden cambios",
+        (_, "APPROVED") => "aprobado, falta fusionarlo",
+        ("sin pruebas", _) => "sin pruebas, espera revisión",
+        _ => "pasa las pruebas y espera revisión",
+    }
+}
+
+static CABEZAS: Mutex<Option<HashMap<String, (Instant, std::collections::HashSet<String>)>>> = Mutex::new(None);
+
+/// Las ramas que tienen o tuvieron un PR en un repositorio (abierto, fusionado o cerrado), guardadas 2 minutos.
+fn ramas_con_pr(repo: &str) -> Option<std::collections::HashSet<String>> {
+    if let Some((t, v)) = CABEZAS.lock().unwrap().as_ref().and_then(|c| c.get(repo)).cloned() {
+        if t.elapsed() < DURA { return Some(v) }
+    }
+    let l = gh(&["pr", "list", "-R", repo, "--state", "all", "--limit", "300", "--json", "headRefName"]).ok()?;
+    let v: std::collections::HashSet<String> = l.as_array().into_iter().flatten().filter_map(|p| p["headRefName"].as_str().map(String::from)).collect();
+    CABEZAS.lock().unwrap().get_or_insert_with(HashMap::new).insert(repo.to_string(), (Instant::now(), v.clone()));
+    Some(v)
+}
+
+/// Lo sin cerrar (nucleo::pendiente::todos) con las ramas subidas que de verdad no tienen PR: las que lo tienen o lo
+/// tuvieron se quitan. Si GitHub no contesta, no se acusa a ninguna (no se sabe). Los repositorios a los que ya no les
+/// queda nada salen de la lista.
+pub fn sin_pr(v: Vec<Value>) -> Vec<Value> {
+    let mut v: Vec<Value> = v.into_iter().filter_map(|mut p| {
+        if p["subidas"].as_array().is_some_and(|s| !s.is_empty()) {
+            let con = p["raiz"].as_str().and_then(|r| remoto(Path::new(r))).and_then(|repo| ramas_con_pr(&repo));
+            let quedan: Vec<Value> = match con {
+                Some(c) => p["subidas"].as_array().into_iter().flatten().filter(|s| !c.contains(s["rama"].as_str().unwrap_or(""))).cloned().collect(),
+                None => Vec::new(),
+            };
+            p["subidas"] = json!(quedan);
+        }
+        nucleo::pendiente::recontar(&mut p).then_some(p)
+    }).collect();
+    v.sort_by_key(|p| std::cmp::Reverse(p["edad"].as_u64().unwrap_or(0)));
     v
 }
 
