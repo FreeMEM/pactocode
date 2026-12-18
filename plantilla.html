@@ -170,6 +170,9 @@ html{scroll-padding-top:var(--alto-top,72px)}
 #claude-act button{min-height:28px;padding:0 10px;font-size:13px}
 @keyframes latir{0%,100%{transform:scale(.7);opacity:.55}50%{transform:scale(1.15);opacity:1}}
 @media (prefers-reduced-motion:reduce){#claude-act.trabaja .punto{animation:none}}
+/* En un móvil la fila no cabe: los botones de Consolas y Peticiones quedan enteros; el estado y el mensaje ceden y se cortan. */
+@media(max-width:600px){.franja-fila{gap:8px;padding:6px 8px}.franja-fila .quien{display:none}.franja-fila>.b{flex:none}
+  #claude-act{min-width:0;flex:0 1 auto;overflow:hidden}#franja-msg{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
 #franja-msg{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 #btn-pets{min-height:36px}
 #btn-pets .n{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--claude);color:#000;font-size:12px;line-height:20px}
@@ -187,9 +190,12 @@ html{scroll-padding-top:var(--alto-top,72px)}
 .cons-tab[aria-selected=true]{background:#0d1117;border-color:#0d1117;color:#e6edf3;box-shadow:inset 0 2px 0 var(--claude)}
 .cons-tab[aria-selected=true] .x{color:#9aa4b2}
 .cons-acc{margin-left:auto;display:flex;gap:6px;align-self:center;padding-bottom:6px}
-.cons-acc .b{min-height:32px;font-size:13px;padding:0 12px}
+.cons-acc .b{min-height:32px;font-size:13px;padding:0 12px;white-space:nowrap;flex:none}
 .cons-acc label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
-.cons-acc select{min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);font:inherit;font-size:13px;padding:0 6px;max-width:420px}
+.cons-acc select{min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);font:inherit;font-size:13px;padding:0 6px;max-width:420px;min-width:0}
+/* El agente y la cuenta ceden ancho antes que los botones: cerrados enseñan el comienzo; entero, al abrirlos. */
+.cons-acc select[data-cons-agente]{max-width:170px}
+.cons-acc label{min-width:0;flex:0 1 auto}
 #cons-aviso{font-size:13px;margin:0 0 6px;color:var(--sens)}
 #cons-aviso:empty{display:none}
 .reglas-fila{display:grid;grid-template-columns:1fr auto 1.3fr auto;gap:6px;align-items:center;margin-bottom:6px}
@@ -533,8 +539,13 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 .fresc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;padding:8px 10px;border-radius:10px;font-size:14px;background:color-mix(in srgb,var(--cambia) 14%,var(--card));border:1px solid color-mix(in srgb,var(--cambia) 55%,var(--line))}
 .aviso{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--sens) 12%,var(--card));border:1px solid color-mix(in srgb,var(--sens) 50%,var(--line));font-size:14px}
 .calc{font-size:12.5px;color:var(--mute)}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--ink);color:var(--card);padding:12px 16px;border-radius:12px;font-weight:500;box-shadow:0 8px 30px #0005;opacity:0;pointer-events:none;transition:opacity .3s}
-#toast.ver{opacity:1}
+#toast{position:fixed;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--ink);color:var(--card);padding:10px 12px 12px 14px;border-radius:12px;border-left:6px solid var(--claude);font-weight:500;box-shadow:0 8px 30px #0005;opacity:0;pointer-events:none;transition:opacity .3s}
+#toast.ver{opacity:1;pointer-events:auto}
+#toast .t-cab{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--card) 25%,transparent)}
+#toast .t-cab b{flex:1;font-size:15px;font-weight:700}
+#toast .t-cab .t-hora{font-size:12px;font-weight:500;opacity:.6}
+#toast .t-x{background:none;border:0;color:inherit;font:inherit;font-size:18px;line-height:1;padding:2px 6px;border-radius:6px;cursor:pointer}
+#toast .t-x:hover,#toast .t-x:focus-visible{background:color-mix(in srgb,var(--card) 18%,transparent)}
 /* mapa */
 .capa{font:600 12px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;fill:var(--mute)}
 .pz{cursor:pointer}
@@ -589,8 +600,8 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
-  <label class="tema"><select id="tema" aria-label="Tema" title="Tema de este PactoCode (se guarda solo en él)">
-    <option value="">Tema del sistema</option><option value="claro">Claro</option><option value="verde">Oscuro verde</option><option value="amarillo">Oscuro amarillo</option>
+  <label class="tema"><select id="tema" aria-label="Tema" title="Tema de este PactoCode (se guarda solo en él): el del sistema, claro, oscuro verde u oscuro amarillo">
+    <option value="" title="Claro u oscuro, como el sistema">Tema: sistema</option><option value="claro">Tema: claro</option><option value="verde" title="Oscuro verde">Tema: verde</option><option value="amarillo" title="Oscuro amarillo">Tema: amarillo</option>
   </select></label>
 </header>
 <nav class="lentes" id="lentes" role="tablist" aria-label="Modo de trabajo">
@@ -619,7 +630,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 </div></dialog>
 <dialog id="dlg-abrir" aria-labelledby="dlg-t"><form class="dlg" method="dialog" id="form-abrir">
   <div class="fila"><h2 id="dlg-t">Abrir proyecto</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
-  <p class="ayuda" style="margin:0">PactoCode saca al momento un esqueleto: contenedores, webs, Django, crates de Rust, módulos de Dash y Python, Ansible, Terraform y Kubernetes. Después Claude lo estudia y lo completa.</p>
+  <p class="ayuda" style="margin:0">PactoCode saca al momento un esqueleto: contenedores, webs, Django, crates de Rust, módulos de Dash y Python, Ansible, Terraform y Kubernetes. Después el agente lo estudia y lo completa.</p>
   <label><span class="calc">Carpeta</span><input id="ruta-abrir" name="ruta" placeholder="~/Projects/mi-proyecto" autocomplete="off"></label>
   <div class="fila"><button class="b prim" id="ok-abrir" value="abrir">Abrir</button><span class="calc" id="msg-abrir"></span></div>
   <div class="fila" style="gap:8px"><button type="button" class="b" id="subir-abrir" hidden title="Subir a la carpeta de arriba">↑</button><h3 style="margin:4px 0 0">En <span id="raiz-abrir">tu carpeta de proyectos</span> <span class="calc" id="n-abrir"></span></h3></div>
@@ -627,14 +638,14 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 </form></dialog>
 <dialog id="dlg-tarea" aria-labelledby="dlg-tt"><form class="dlg" method="dialog" id="form-tarea">
   <div class="fila"><h2 id="dlg-tt">Tarea nueva</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
-  <p class="ayuda" style="margin:0">La tarea trabaja en su propia carpeta y su propia rama (<code>tarea/nombre</code>), sacadas de la punta de <span id="tarea-desde">la rama de ahora</span>: varias tareas a la vez no se pisan los ficheros. Claude Code se abre allí con el encargo; la primera vez puede preguntarte si te fías de la carpeta (contéstale en su consola). Fusionar lo decides tú.</p>
+  <p class="ayuda" style="margin:0">La tarea trabaja en su propia carpeta y su propia rama (<code>tarea/nombre</code>), sacadas de la punta de <span id="tarea-desde">la rama de ahora</span>: varias tareas a la vez no se pisan los ficheros. El agente del proyecto se abre allí con el encargo; la primera vez puede preguntarte si te fías de la carpeta (contéstale en su consola). Fusionar lo decides tú.</p>
   <label><span class="calc">Nombre (minúsculas y guiones)</span><input name="nombre" pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]" required autocomplete="off" placeholder="proyectos-a-mano"></label>
   <label><span class="calc">Encargo: qué tiene que hacer y cuándo ha terminado</span><textarea name="encargo" rows="4" required style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px"></textarea></label>
-  <div class="fila"><button class="b prim" value="crear" id="ok-tarea">Crear y abrir Claude Code</button><span class="calc" id="msg-tarea"></span></div>
+  <div class="fila"><button class="b prim" value="crear" id="ok-tarea">Crear y abrir el agente</button><span class="calc" id="msg-tarea"></span></div>
 </form></dialog>
 <dialog id="dlg-mapa" aria-labelledby="dlg-mt"><div class="dlg">
   <div class="fila"><h2 id="dlg-mt">Mapa para la IA</h2><button class="cerrar" id="cerrar-mapa" aria-label="Cerrar">×</button></div>
-  <p style="margin:0">Esto es lo que lee Claude para entender este sistema sin abrir el código. No hace falta que hagas nada: se escribe de nuevo cada vez que lo abres, a partir de lo que Claude ha estudiado.</p>
+  <p style="margin:0">Esto es lo que lee el agente para entender este sistema sin abrir el código. No hace falta que hagas nada: se escribe de nuevo cada vez que lo abres, a partir de lo que el agente ha estudiado.</p>
   <div id="mapa-avisos" class="pila" style="display:grid;gap:6px" hidden></div>
   <p class="ayuda" style="margin:0" id="mapa-ahorro"></p>
   <div class="fila" style="gap:8px"><div class="seg" id="mapa-nivel"><button data-n="1" aria-pressed="true">Resumen</button><button data-n="2" aria-pressed="false">Medio</button><button data-n="3" aria-pressed="false">Todo</button></div><button class="b prim" id="copiar-mapa">Copiar</button></div>
@@ -642,10 +653,10 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 </div></dialog>
 <div id="franja" hidden>
   <div class="franja-fila">
-    <span class="quien">Claude</span>
+    <span class="quien">Agente</span>
     <span id="claude-act" role="status" aria-live="polite" hidden></span>
     <span id="franja-msg" class="calc">Conectado. Pídele algo o usa los botones de cada modo.</span>
-    <button class="b" id="btn-cons" aria-expanded="false" hidden title="Consolas de este proyecto: Claude Code o la shell, en su carpeta">Consolas <span class="n" id="n-cons"></span><span class="pide" id="n-pide" title="Consolas que te necesitan"></span></button>
+    <button class="b" id="btn-cons" aria-expanded="false" hidden title="Consolas de este proyecto: su agente o la shell, en su carpeta">Consolas <span class="n" id="n-cons"></span><span class="pide" id="n-pide" title="Consolas que te necesitan"></span></button>
     <button class="b" id="btn-pets" aria-expanded="false">Peticiones <span class="n" id="n-pets"></span></button>
   </div>
   <div id="cons" hidden>
@@ -662,12 +673,12 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
     </div>
   </div>
   <div id="pets" hidden>
-    <form id="form-pet" class="fila" style="gap:8px"><input id="txt-pet" placeholder="Pídele algo a Claude sobre este sistema…" autocomplete="off"><button class="b prim">Pedir</button></form>
-    <p class="calc" style="margin:0">Cada petición la escribe PactoCode solo en una consola de Claude Code de la carpeta de su proyecto que esté esperando, una tras otra. Si no hay ninguna abierta, se queda en cola hasta que la abras (o la retires).</p>
+    <form id="form-pet" class="fila" style="gap:8px"><input id="txt-pet" placeholder="Pídele algo al agente sobre este sistema…" autocomplete="off"><button class="b prim">Pedir</button></form>
+    <p class="calc" style="margin:0">Cada petición la escribe PactoCode solo en una consola de agente de la carpeta de su proyecto que esté esperando, una tras otra. Si no hay ninguna abierta, se queda en cola hasta que la abras (o la retires).</p>
     <ol class="lista" id="lista-pets"></ol>
   </div>
 </div>
-<div id="toast" role="status"></div>
+<div id="toast" role="status"><div class="t-cab"><b id="toast-de"></b><span class="t-hora" id="toast-hora"></span><button type="button" class="t-x" id="toast-x" aria-label="Cerrar el aviso" title="Cerrar">×</button></div><div id="toast-txt"></div></div>
 <script>
 const MODELOS = /*MODELOS*/null;
 let MOD = MODELOS || {};
@@ -1245,7 +1256,7 @@ function tarjetaPieza(m) {
     ${p.lista?.length && S.nivel !== 's' ? `<div><h3>${esc(p.lista_titulo || 'Contiene')}</h3><p class="ayuda">${esc(p.lista.join(', '))}</p></div>` : ''}
     ${p.modelos?.length && S.nivel === 'a' ? `<div><h3>Modelos</h3><p class="ayuda">${esc(p.modelos.join(', '))}</p></div>` : ''}
     ${p.estado?.salud ? `<p style="margin:0"><b>Ahora:</b> ${esc(SALUD[p.estado.salud] || p.estado.salud)}${p.estado.detalle ? '. ' + esc(p.estado.detalle) : ''}${cuandoEst(p.estado) ? ` <span class="calc">(${esc(cuandoEst(p.estado))})</span>` : ''}</p>` : ''}
-    ${modoDe(S.lente).id === 'operar' && S.vivo && ['nodo', 'contenedor', 'maquina', 'trabajador', 'api', 'db', 'cache', 'cola'].includes(p.tipo) ? `<div><h3>Acciones</h3><p class="calc" style="margin:0">Claude las prepara y te las enseña en Revisar; nada se ejecuta sin tu aprobación.</p>
+    ${modoDe(S.lente).id === 'operar' && S.vivo && ['nodo', 'contenedor', 'maquina', 'trabajador', 'api', 'db', 'cache', 'cola'].includes(p.tipo) ? `<div><h3>Acciones</h3><p class="calc" style="margin:0">El agente las prepara y te las enseña en Revisar; nada se ejecuta sin tu aprobación.</p>
       <div class="botones">${['Reiniciar', 'Lanzar una copia', 'Restaurar la última copia', 'Ver los registros'].map(x => `<button class="b" data-act="operar-accion" data-id="${esc(x + '|' + p.id)}">${esc(x)}</button>`).join('')}</div></div>` : ''}
     <p class="calc">Origen: ${esc(ORIGEN[p.origen] || p.origen || 'sin dato')}</p>
     ${refs(p.codigo)}
@@ -1257,8 +1268,8 @@ function tarjetaEsqueleto(m) {
   const pedido = S.pedidos[m.sistema.id];
   return `<div class="tarjeta esq"><h3>Esqueleto automático</h3>
     <p style="margin:0">PactoCode ha sacado las piezas y sus dependencias de ${esc(m.sistema.ficheros || 'los')} ficheros, sin leer el código a fondo. Falta lo importante: qué hace cada pieza, los recorridos, los datos y las promesas.</p>
-    ${pedido ? `<p style="margin:0"><b>Pedido a Claude.</b> Con el canal de PactoCode abierto le llega solo; si no, dile en Claude Code: "atiende las peticiones de PactoCode".</p>`
-      : `<button class="b prim" data-act="estudiar">Pedir a Claude que lo estudie</button>`}
+    ${pedido ? `<p style="margin:0"><b>Pedido al agente.</b> Con el canal de PactoCode abierto le llega solo; si no, dile al agente: "atiende las peticiones de PactoCode".</p>`
+      : `<button class="b prim" data-act="estudiar">Pedir al agente que lo estudie</button>`}
     ${m.sistema.fuente?.ruta ? `<p class="calc">${esc(m.sistema.fuente.ruta)}</p>` : ''}</div>`;
 }
 
@@ -1280,7 +1291,7 @@ function tarjetaEjecutar(m) {
 }
 function panelRecorridos(m) {
   if (m.sistema.pacto && !m.recorridos.length) return `<div><h2>Recorridos</h2></div>` + tarjetaEjecutar(m);
-  if (!m.recorridos.length) return `<div><h2>Recorridos</h2><p class="ayuda">Este sistema aún no tiene recorridos. Los recorridos los escribe Claude al estudiar el código: qué pasa, paso a paso, cuando alguien usa el sistema.</p></div>`;
+  if (!m.recorridos.length) return `<div><h2>Recorridos</h2><p class="ayuda">Este sistema aún no tiene recorridos. Los recorridos los escribe el agente al estudiar el código: qué pasa, paso a paso, cuando alguien usa el sistema.</p></div>`;
   let h = `<div><h2>Recorridos</h2><p class="ayuda">Elige qué pasa y míralo viajar por el sistema.</p></div>
   ${tarjetaEjecutar(m)}
   <div class="botones">${m.recorridos.map(r => `<button class="b" aria-pressed="${S.rec === r.id}" data-act="rec" data-id="${esc(r.id)}">${esc(r.nombre)}</button>`).join('')}</div>`;
@@ -1319,7 +1330,7 @@ function panelConversacion(m) {
     const resp = x.st.tipo === 'respuesta', on = i === S.paso;
     const ysi = on ? `<div class="ysi">${x.a !== x.b ? `<button class="chip" data-act="ysi-cae" data-id="${esc(x.b)}">¿Y si ${esc(nom(x.b))} no contesta?</button>` : ''}
         <button class="chip" data-act="ysi-ataque" data-id="${esc(x.a)}">¿Y si atacan ${esc(nom(x.a))}?</button>
-        <button class="chip" data-act="ysi-claude" data-i="${i}">Preguntar a Claude</button></div>` : '';
+        <button class="chip" data-act="ysi-claude" data-i="${i}">Preguntar al agente</button></div>` : '';
     return `<div class="dice ${resp ? 'resp' : ''} ${on ? 'on' : ''} ${i < S.paso ? 'hecho' : ''} ${x.st.problema ? 'mal' : ''}" data-act="paso" data-i="${i}">
       <span class="habla ${fam(x.a)}" aria-hidden="true">${ini(nom(x.a))}</span>
       <div class="globo"><div class="calc"><b>${esc(nom(x.a))}</b> ${esc(DICE[x.st.tipo] || 'dice')}${x.a !== x.b ? ` a <b>${esc(nom(x.b))}</b>` : ''}</div>
@@ -1439,7 +1450,7 @@ function panelPreguntas(m) {
 }
 
 function panelCambios(m) {
-  if (!m.cambios.length) return `<div><h2>Revisar cambio</h2><p class="ayuda">Este sistema no tiene ningún cambio cargado. Cuando Claude prepare uno, aparecerá aquí para que lo apruebes antes de aplicarlo.</p></div>`;
+  if (!m.cambios.length) return `<div><h2>Revisar cambio</h2><p class="ayuda">Este sistema no tiene ningún cambio cargado. Cuando el agente prepare uno, aparecerá aquí para que lo apruebes antes de aplicarlo.</p></div>`;
   const ch = m.cambios.find(x => x.id === S.cambio.id) || m.cambios[0]; S.cambio.id = ch.id;
   const nuevasP = m.piezas.filter(p => p.nuevo_en === ch.id), nuevasC = m.conexiones.filter(c => c.nuevo_en === ch.id), nuevosD = m.datos.filter(d => d.nuevo_en === ch.id);
   const r = m.recorridos.find(x => x.id === ch.recorrido);
@@ -1480,14 +1491,14 @@ function decisionCambio(m, ch, dec) {
   const sigue = e.p?.estado === 'pendiente' ? (() => { const c = e.p.recogida ? null : colaDe(e.p);
     return `<p style="margin:0">${e.p.recogida ? `La tiene ${esc(e.p.recogida.por)}.` : fraseCola(e.p, c)}</p>${consDePet(e.p) ? `<button class="b" data-ver-cons="${consDePet(e.p).id}">Ver su consola</button>` : ''}`; })() : '';
   if (e.k === 'aplicado') return `<div class="tarjeta dec dec-cerrada"><h3>Aplicado</h3><p style="margin:0">Este cambio ya está en el código.</p>${resp}</div>`;
-  if (e.k === 'rechazado') return `<div class="tarjeta dec dec-cerrada"><h3>Rechazado</h3><p style="margin:0">Claude no lo aplicará.</p>${nota}${resp}
+  if (e.k === 'rechazado') return `<div class="tarjeta dec dec-cerrada"><h3>Rechazado</h3><p style="margin:0">El agente no lo aplicará.</p>${nota}${resp}
     <button class="b" data-act="redecidir">Volver a decidir</button></div>`;
   if (e.bloquea) return `<div class="tarjeta dec dec-marcha"><div class="fila" style="justify-content:space-between"><h3 style="margin:0">Tu decisión: ${esc({aprobar: 'aprobado', cambios: 'pedir cambios'}[dec?.voto] || dec?.voto || '')}</h3>${chipCambio(e)}</div>
-    ${sigue}${nota}${resp}${e.k === 'aprobado' && e.p?.estado === 'hecha' ? '<p class="calc" style="margin:0">Cuando Claude lo marque como aplicado, pasará a Aplicado.</p>' : ''}</div>`;
-  return `<div class="tarjeta dec"><h3>Tu decisión</h3>${e.k === 'rehecho' ? `<p style="margin:0">Claude rehízo la propuesta con tu nota. Míralo otra vez y decide.</p>${resp}` : ''}
-    <label><span class="calc">Nota para Claude (opcional para aprobar o rechazar; obligatoria para pedir cambios)</span><textarea data-act="nota" placeholder="Por ejemplo: que la puerta delegada también respete el interruptor.">${esc(dec?.nota || '')}</textarea></label>
-    <div class="botones"><button class="b prim" data-act="voto" data-id="aprobar">Aprobar y que Claude lo aplique</button><button class="b" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" data-act="voto" data-id="rechazar">Rechazar</button></div>
-    <p class="calc" style="margin:0">Nada se aplica sin tu decisión. Al aprobar, una consola de Claude Code de este proyecto lo aplica y el botón no deja pedirlo dos veces.</p></div>`;
+    ${sigue}${nota}${resp}${e.k === 'aprobado' && e.p?.estado === 'hecha' ? '<p class="calc" style="margin:0">Cuando el agente lo marque como aplicado, pasará a Aplicado.</p>' : ''}</div>`;
+  return `<div class="tarjeta dec"><h3>Tu decisión</h3>${e.k === 'rehecho' ? `<p style="margin:0">El agente rehízo la propuesta con tu nota. Míralo otra vez y decide.</p>${resp}` : ''}
+    <label><span class="calc">Nota para el agente (opcional para aprobar o rechazar; obligatoria para pedir cambios)</span><textarea data-act="nota" placeholder="Por ejemplo: que la puerta delegada también respete el interruptor.">${esc(dec?.nota || '')}</textarea></label>
+    <div class="botones"><button class="b prim" data-act="voto" data-id="aprobar">Aprobar y que el agente lo aplique</button><button class="b" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" data-act="voto" data-id="rechazar">Rechazar</button></div>
+    <p class="calc" style="margin:0">Nada se aplica sin tu decisión. Al aprobar, una consola del agente de este proyecto lo aplica y el botón no deja pedirlo dos veces.</p></div>`;
 }
 /* Lo pedido en este proyecto que aún nadie ha recogido, arriba del panel y en cualquier modo: si no hay consola de
    Claude Code en su carpeta, nunca se hará; se dice y se ofrece abrirla. */
@@ -1498,13 +1509,13 @@ function avisoCola(m) {
   const c = colaDe(pend[0]), carpeta = esc(c.dir.replace(/^\/home\/[^/]+/, '~') || 'la carpeta de PactoCode'), n = pl(pend.length, 'petición', 'peticiones');
   // Fuera de Auditar y Revisar (donde se piden los arreglos), una línea: que no tape lo que se está mirando.
   if (!['auditar', 'cambios'].includes(S.lente)) {
-    const que = c.veConsolas && !c.cons ? (fueraDeAqui(m.sistema.id) ? 'el proyecto no está en esta máquina' : 'no hay consola de Claude Code que las recoja') : c.libres ? '' : 'en cola';
+    const que = c.veConsolas && !c.cons ? (fueraDeAqui(m.sistema.id) ? 'el proyecto no está en esta máquina' : 'no hay consola de agente que las recoja') : c.libres ? '' : 'en cola';
     return que ? `<div class="aviso-cola linea ${c.veConsolas && !c.cons ? 'sin' : ''}"><span><b>${n} sin empezar</b> · ${que}</span><button class="b" data-a-lente="auditar">Ver</button></div>` : '';
   }
   if (c.veConsolas && !c.cons && fueraDeAqui(m.sistema.id)) return `<div class="tarjeta aviso-cola sin"><p style="margin:0"><b>${n} sin empezar.</b> ${fraseFuera(carpeta, pend.length)}</p>
     <button class="b" data-retirar-sis="${esc(m.sistema.id)}">Retirar ${pend.length === 1 ? 'la petición' : `las ${pend.length}`}</button></div>`;
-  if (c.veConsolas && !c.cons) return `<div class="tarjeta aviso-cola sin"><p style="margin:0"><b>${n} sin empezar.</b> No hay ninguna consola de Claude Code abierta en ${carpeta}, así que nadie ${pend.length === 1 ? 'la' : 'las'} recoge.</p>
-    ${botonClaudePet(m.sistema.id, `Abrir Claude Code en ${carpeta}`, true)}</div>`;
+  if (c.veConsolas && !c.cons) return `<div class="tarjeta aviso-cola sin"><p style="margin:0"><b>${n} sin empezar.</b> No hay ninguna consola de agente abierta en ${carpeta}, así que nadie ${pend.length === 1 ? 'la' : 'las'} recoge.</p>
+    ${botonClaudePet(m.sistema.id, `Abrir ${esc(agenteDe(m.sistema.id).nombre)} en ${carpeta}`, true)}</div>`;
   if (c.libres) return '';
   return `<div class="tarjeta aviso-cola"><p style="margin:0"><span class="giro"></span> <b>${n} en cola.</b> Las recogerá la primera de ${pl(c.cons || 0, 'consola', 'consolas')} de ${carpeta} que acabe; no hace falta volver a pedirlas.</p></div>`;
 }
@@ -1528,8 +1539,8 @@ function pintarPanel() {
     auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub}[S.lente];
   let foco = '';
   if (S.foco?.texto || S.foco?.piezas?.length) { const f = S.foco, otro = f.sis !== S.sis || S.inicio, aqui = !otro && (!f.lente || f.lente === S.lente) && !f.recorrido && !f.dato;
-    if (otro) { const t = String(f.texto || '').replace(/\s+/g, ' '); foco = `<div class="foco-otro"><span><b>Claude, en ${esc(MOD[f.sis]?.sistema.nombre || f.sis)}:</b> ${esc(t.length > 150 ? t.slice(0, 148) + '…' : t)}</span><button class="b" data-act="ver-foco">Verlo</button><button class="cerrar" data-act="cerrar-foco" aria-label="Quitar este aviso">×</button></div>`; }
-    else foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>Claude te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div>
+    if (otro) { const t = String(f.texto || '').replace(/\s+/g, ' '); foco = `<div class="foco-otro"><span><b>El agente, en ${esc(MOD[f.sis]?.sistema.nombre || f.sis)}:</b> ${esc(t.length > 150 ? t.slice(0, 148) + '…' : t)}</span><button class="b" data-act="ver-foco">Verlo</button><button class="cerrar" data-act="cerrar-foco" aria-label="Quitar este aviso">×</button></div>`; }
+    else foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>El agente te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div>
       ${f.texto ? `<p style="margin:0">${enlazarCitas(f.texto, f.sis)}</p>` : ''}${aqui ? '' : `<button class="b prim" data-act="ver-foco">Verlo${f.recorrido ? ' (el recorrido)' : f.lente ? ` (en ${esc(NLENTE[f.lente] || f.lente)})` : ''}</button>`}</div>`; }
   const modo = modoDe(S.lente), sub = modo.lentes.length > 1
     ? `<div class="sublentes seg" role="group" aria-label="${esc(modo.t)}">${modo.lentes.map(l => `<button data-lente="${l}" aria-pressed="${l === S.lente}">${esc(NLENTE[l])}</button>`).join('')}</div>` : '';
@@ -1827,9 +1838,9 @@ $('#panel').addEventListener('click', e => {
       rechazar: `He rechazado en Revisar el cambio ${tit}. No lo apliques; ponle estado "rechazado" con cambiar_modelo.${conNota}`}[id];
     const hecho = () => { S.decision[ch] = {...(S.decision[ch] || {}), nota, voto: id}; enviar('/api/decision', {sis: S.sis, cambio: ch, ...S.decision[ch]});
       if (encargo) pedir(id === 'aprobar' ? 'aplicar' : id === 'cambios' ? 'rehacer' : 'rechazado', encargo, 'cambio:' + ch);
-      toast({aprobar: 'Aprobado: se lo he pedido a Claude. Lo verás en Peticiones.', cambios: 'Pedido a Claude que rehaga la propuesta con tu nota.', rechazar: 'Rechazado: Claude lo sabrá y no lo aplicará.'}[id] || 'Guardado.');
+      toast({aprobar: 'Aprobado: se lo he pedido al agente. Lo verás en Peticiones.', cambios: 'Pedido al agente que rehaga la propuesta con tu nota.', rechazar: 'Rechazado: el agente lo sabrá y no lo aplicará.'}[id] || 'Guardado.');
       pintar(); };
-    if (id === 'aprobar' && S.puerta === 'aparato') { confirmarAparato('Aprobar este cambio: Claude lo aplicará.').then(ok => { if (ok) hecho(); }); return; }
+    if (id === 'aprobar' && S.puerta === 'aparato') { confirmarAparato('Aprobar este cambio: el agente lo aplicará.').then(ok => { if (ok) hecho(); }); return; }
     hecho(); }
   else if (a === 'cerrar') S.sel = null;
   else if (a === 'estudiar') { pedirEstudio(); return; }
@@ -1906,27 +1917,27 @@ $('#panel').addEventListener('submit', async e => {
     const nombre = f.nombre.value.trim(), carpeta = f.carpeta.value.trim(), encargo = f.encargo.value.trim();
     if ((a.sesiones || []).includes(nombre)) { toast(`Ya hay una sesión llamada ${nombre}.`); return; }
     const texto = `Abre una sesión de trabajo del área ${ar.id} con: area sesion ${ar.id} ${nombre} ${carpeta} ${JSON.stringify(encargo)}. Si area no la abre (cuota o tope), no la fuerces: dime por qué.${ar.jefe_abierto ? ` Avisa después a ${ar.jefe} con un mensaje de una línea: qué sesión se ha abierto y su encargo.` : ''} Cierra esta petición cuando la veas en Agentes.`;
-    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: 'agentes', tipo: 'abrir-sesion', texto, ref: nombre})}); S.abrirSes = null; toast('Pedido a Claude: abrirá la sesión y te pedirá permiso antes.'); }
+    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: 'agentes', tipo: 'abrir-sesion', texto, ref: nombre})}); S.abrirSes = null; toast('Pedido al agente: abrirá la sesión y te pedirá permiso antes.'); }
     catch { toast('No se pudo: no hay servidor de PactoCode.'); }
     pintar(); return; }
   if (e.target.id === 'form-desp') { e.preventDefault(); const f = e.target, g = GH[S.sis], x = (g?.lanzables || []).find(y => refDesp(y) === f.dataset.ref); if (!x) return;
     if (f.confirma.value.trim() !== palabraDesp(x)) return;
     const ent = (x.entradas || []).map(i => [i.nombre, f.elements['in-' + i.nombre]?.value ?? '']);
     const texto = `Lanza el despliegue "${x.flujo}" de ${x.repo} (fichero .github/workflows/${x.fichero}) sobre la rama principal${ent.length ? ', con ' + ent.map(([k, v]) => `${k}=${v}`).join(', ') : ''}. Antes: comprueba que las pruebas de la rama principal pasan y que no hay otro despliegue de ese flujo en curso; si algo falla, no lo lances y dímelo. Lánzalo con gh workflow run ${x.fichero} -R ${x.repo}${ent.map(([k, v]) => ` -f ${k}=${JSON.stringify(v)}`).join('')}, síguelo con gh run watch${(x.entornos || []).length ? ` (el entorno ${x.entornos.join(', ')} puede pedir en GitHub la aprobación de otra persona: avísame si se queda esperando)` : ''} y cierra esta petición con cómo acabó y el enlace.`;
-    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, tipo: 'desplegar', texto, ref: refDesp(x)})}); S.desp = null; toast('Pedido a Claude: lo lanzará y te pedirá permiso antes.'); }
+    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, tipo: 'desplegar', texto, ref: refDesp(x)})}); S.desp = null; toast('Pedido al agente: lo lanzará y te pedirá permiso antes.'); }
     catch { toast('No se pudo: no hay servidor de PactoCode.'); }
     pintar(); return; }
   if (e.target.id === 'form-issue') { e.preventDefault(); const m = M(), x = m.hallazgos[+e.target.dataset.i]; if (!x) return;
     const repo = e.target.repo.value, {titulo, cuerpo} = textoIssue(m, x);
     const texto = `Crea una issue en ${repo} para este problema de ${m.sistema.nombre}. Título: "${titulo}". Cuerpo:\n${cuerpo}\n\n${x.tipo === 'seguridad' ? 'Es de seguridad: antes mira si el repo es público (gh repo view --json visibility); si lo es, no abras una issue: prepara un aviso de seguridad privado (borrador de GitHub Security Advisory) y dímelo. ' : ''}No copies valores secretos en ella. Cuando esté, apunta su dirección en el problema (cambiar_modelo, ajustar hallazgo, campo issue) y cierra esta petición con el enlace.`;
-    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo: 'issue', texto, ref: refIssue(m, x)})}); S.issueHall = null; toast('Pedido a Claude: creará la issue y te pedirá permiso antes.'); }
+    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo: 'issue', texto, ref: refIssue(m, x)})}); S.issueHall = null; toast('Pedido al agente: creará la issue y te pedirá permiso antes.'); }
     catch { toast('No se pudo: no hay servidor de PactoCode.'); }
     pintar(); return; }
   if (e.target.id === 'form-aprobar') { e.preventDefault(); const f = e.target, id = f.dataset.id;
     if (f.confirma.value.trim() !== f.dataset.n) return;
     const x = GH[S.sis]?.prs.find(p => ghId(p) === id); if (!x) return;
     const texto = `Apruebo fusionar el PR #${x.numero} de ${x.repo} ("${x.titulo}", ${x.rama} → ${x.base}). Antes de fusionar, comprueba que las pruebas siguen pasando y que no ha cambiado desde que lo vi (último cambio: ${x.actualizado}); si algo cambió, no lo fusiones y dímelo. Fusiona con gh pr merge usando el método que use el repo. Después vigila el despliegue, si lo hay, y cierra esta petición diciendo cómo acabó.`;
-    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, tipo: 'aprobar', texto, ref: id})}); S.aprobar = null; toast(`Aprobado #${x.numero}. Claude lo fusionará y te pedirá permiso antes.`); }
+    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, tipo: 'aprobar', texto, ref: id})}); S.aprobar = null; toast(`Aprobado #${x.numero}. El agente lo fusionará y te pedirá permiso antes.`); }
     catch { toast('No se pudo: no hay servidor de PactoCode.'); }
     pintar(); return; }
   if (e.target.id === 'form-unir') { e.preventDefault(); const f = new FormData(e.target);
@@ -2128,7 +2139,7 @@ function consolasInicio() {
   if (!S.vivo || S.puerta === 'aparato') return '';
   const vivas = (S.cons || []).filter(t => t.viva).sort((a, b) => (a.sis || '').localeCompare(b.sis || '') || a.id - b.id);
   if (!vivas.length) return `<p class="calc" style="margin:0 0 8px">Ninguna consola abierta. Ábrelas desde cada proyecto (Consolas, abajo).</p>`;
-  const est = t => { if (t.orden !== 'claude') return ['shell', '']; const e = (S.conectadas || []).find(x => x.pid === t.pid)?.estado; return e === 'trabajando' ? ['trabajando', 'trab'] : [e || 'abierta', '']; };
+  const est = t => { if (t.orden === 'shell') return ['shell', '']; const e = estadoCons(t); return e === 'trabajando' ? ['trabajando', 'trab'] : [e || 'abierta', '']; };
   const pet = t => (S.peticiones || []).find(p => p.estado === 'pendiente' && p.recogida?.pid === t.pid);
   return `<h3 style="margin-top:0;font-size:15px">Consolas abiertas <span class="calc">${vivas.length}</span></h3><div class="ini-cons" style="margin-bottom:12px">${vivas.map(t => { const [e, k] = est(t), p = pet(t);
     return `${chipSis(t.sis)}<span><b>${esc(t.titulo)}</b> <span class="est-c ${k}">${k ? '<span class="giro"></span>' : ''}${esc(e)}</span>${p ? `<br><span class="calc">Petición ${p.id}: ${esc((p.texto || '').slice(0, 70))}${(p.texto || '').length > 70 ? '…' : ''}</span>` : ''}</span><button class="b" data-ver-cons="${t.id}">Ver</button>`; }).join('')}</div>`;
@@ -2167,7 +2178,7 @@ function pintarInicio() {
       const dir = esc((m.sistema.fuente?.ruta || '').replace(/^\/home\/[^/]+/, '~')), cuantas = pl(sin.length, 'petición tuya no ha empezado', 'peticiones tuyas no han empezado');
       if (sin.length && !colaDe(sin[0]).cons) items.push(fueraDeAqui(id)
         ? [3, `<button class="b" data-retirar-sis="${esc(id)}">Retirar</button>`, `<b>${esc(n)}</b>: ${cuantas}: ${fraseFuera(dir, sin.length)}`, 'otra máquina']
-        : [1, botonClaudePet(id, 'Abrir Claude Code'), `<b>${esc(n)}</b>: ${cuantas}: no hay ninguna consola de Claude Code abierta en ${dir}`, 'sin consola']); }
+        : [1, botonClaudePet(id, `Abrir ${esc(agenteDe(id).nombre)}`), `<b>${esc(n)}</b>: ${cuantas}: no hay ninguna consola de agente abierta en ${dir}`, 'sin consola']); }
     if (p.dec.length) items.push([2, `${ir(id, 'cambios')}Decidir</button>`, `<b>${esc(n)}</b>: ${pl(p.dec.length, 'cambio espera', 'cambios esperan')} tu decisión`, 'decidir']);
     const listos = p.listos.filter(x => { const k = `${x.repo}#${x.numero}`; if (prVisto.has(k) || dueno[k]?.id !== id) return false; prVisto.add(k); return true; });
     // Hasta dos, cada uno con su título; más, una fila por sistema con los números.
@@ -2185,7 +2196,7 @@ function pintarInicio() {
   if (medios.length === 1) { const m = medios[0]; items.push([3, `${ir(m.sistema.id, 'auditar')}Ver</button>`, `<b>${esc(m.sistema.nombre)}</b>: ${pl(P[m.sistema.id].media.length, 'problema medio', 'problemas medios')} sin decidir`, 'media']); }
   else if (medios.length) { const total = medios.reduce((t, m) => t + P[m.sistema.id].media.length, 0);
     items.push([3, '', `${pl(total, 'problema medio', 'problemas medios')} sin decidir en ${medios.length} sistemas: ${medios.map(m => `<a href="#${esc(m.sistema.id)}/auditar/m">${esc(m.sistema.nombre)}</a> ${P[m.sistema.id].media.length}`).join(', ')}.`, 'media']); }
-  // Copias locales que van por detrás de GitHub: lo analizado y lo que lee Claude es de antes. Una fila; cada repositorio
+  // Copias locales que van por detrás de GitHub: lo analizado y lo que lee el agente es de antes. Una fila; cada repositorio
   // una vez (dos sistemas pueden compartirlo), en el sistema más cercano a su raíz.
   const viejas = {};
   for (const m of sis) { const f = (GH[m.sistema.id]?.fusionados || []), faltan = f.filter(p => !p.en_copia); if (!faltan.length) continue;
@@ -2208,11 +2219,11 @@ function pintarInicio() {
     // Ciérralo: una consola de Claude Code en el repositorio que lo revisa y propone cómo cerrarlo. Si ya hay una abierta
     // para él, el botón lleva a ella en vez de abrir otra.
     const ya = S.cierre?.[p.raiz], viva = ya != null && (S.cons || []).some(c => c.id === ya);
-    const boton = viva ? `<button class="b" data-ir-consola="${ya}">Ir a su consola</button>` : `<button class="b" data-cerrar="${esc(p.raiz)}" title="Abre Claude Code aquí: revisa los cambios y te propone los commits, cada trabajo en su rama y con su PR. Subir, abrir un PR, borrar ramas o tirar un stash, solo si se lo confirmas.">Ciérralo</button>`;
+    const boton = viva ? `<button class="b" data-ir-consola="${ya}">Ir a su consola</button>` : `<button class="b" data-cerrar="${esc(p.raiz)}" title="Abre el agente aquí: revisa los cambios y te propone los commits, cada trabajo en su rama y con su PR. Subir, abrir un PR, borrar ramas o tirar un stash, solo si se lo confirmas.">Ciérralo</button>`;
     items.push([p.olvidado ? 3 : 4, boton, `<a href="#${esc(p.sistema)}/recorridos/m"><b>${esc(p.nombre)}</b></a> <span class="calc">${esc(p.raiz)}</span>: ${partes.join('; ')}.`, p.olvidado ? 'olvidado' : 'sin cerrar']);
   }
   const esq = sis.filter(m => P[m.sistema.id].esqueleto);
-  if (esq.length) items.push([4, '', `${esq.length === 1 ? 'Es un esqueleto' : 'Son esqueletos'}, Claude aún no ${esq.length === 1 ? 'lo ha' : 'los ha'} estudiado: ${esq.map(m => `<a href="#${esc(m.sistema.id)}/recorridos/m">${esc(m.sistema.nombre)}</a>`).join(', ')}.`, 'esqueleto']);
+  if (esq.length) items.push([4, '', `${esq.length === 1 ? 'Es un esqueleto' : 'Son esqueletos'}, el agente aún no ${esq.length === 1 ? 'lo ha' : 'los ha'} estudiado: ${esq.map(m => `<a href="#${esc(m.sistema.id)}/recorridos/m">${esc(m.sistema.nombre)}</a>`).join(', ')}.`, 'esqueleto']);
   const resp = (S.peticiones || []).filter(x => x.estado === 'hecha').slice(-4).reverse();
   const pend = (S.peticiones || []).filter(x => x.estado === 'pendiente');
   const cu = MOD.agentes?.cuota?.cuentas || [];
@@ -2223,7 +2234,7 @@ function pintarInicio() {
   h += `<div class="tarjeta"><h3>Te espera <span class="calc">${items.length}</span></h3>${S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : ''}${items.length ? (() => { const fila = ([, b, t, e]) => `<li class="ini-i"><span class="ini-e e-${e}">${esc(e)}</span><span>${t}</span>${b}</li>`; const o = items.sort((a, b) => a[0] - b[0]);
       // Las 12 primeras a la vista; el resto, sin esconderlo: desplegable con su número.
       return `<ul class="lista">${o.slice(0, 12).map(fila).join('')}</ul>${o.length > 12 ? `<details class="ini-mas"><summary>Ver ${o.length - 12 === 1 ? 'la otra' : `las otras ${o.length - 12}`}</summary><ul class="lista">${o.slice(12).map(fila).join('')}</ul></details>` : ''}`; })() : '<p class="calc" style="margin:0">Nada urgente: ni problemas graves, ni alertas, ni cambios por decidir.</p>'}</div>
-    <div class="tarjeta"><h3>Claude</h3>
+    <div class="tarjeta"><h3>Agentes</h3>
       <div id="ini-cons">${consolasInicio()}</div>
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
@@ -2323,7 +2334,7 @@ const TIPOH = {seguridad: 'Seguridad', flujo: 'Flujos incompletos', muerto: 'Có
   fiabilidad: 'Fiabilidad', incompleto: 'Incompleto', configuracion: 'Configuración', dependencias: 'Dependencias', documentacion: 'Documentación', otro: 'Otros'};
 const GRAV = {alta: 0, media: 1, baja: 2};
 function hallazgosVis(m) { return abiertos(m).filter(h => !S.tipoHall || (h.tipo || 'otro') === S.tipoHall); }
-// Crear una issue desde un problema: se confirma aquí y la crea Claude con gh (Claude Code pide permiso). Si es de
+// Crear una issue desde un problema: se confirma aquí y la crea Claude con gh (el agente pide permiso). Si es de
 // seguridad, una issue en un repo público la lee cualquiera: entonces se pide un aviso de seguridad privado.
 const refIssue = (m, x) => m.sistema.id + '|' + x.frase;
 function textoIssue(m, x) {
@@ -2335,7 +2346,7 @@ function textoIssue(m, x) {
 }
 function issueHallazgo(m, x, i) {
   const ya = [...(S.peticiones || [])].reverse().find(p => p.tipo === 'issue' && p.ref === refIssue(m, x));
-  if (ya && !x.issue) return `<p class="calc" style="margin:0">Issue pedida ${esc(aLas(ya.ts, ya.hora))}.${ya.estado === 'hecha' ? ' Claude: ' + esc(ya.respuesta || '') : ' Esperando a Claude.'}</p>`;
+  if (ya && !x.issue) return `<p class="calc" style="margin:0">Issue pedida ${esc(aLas(ya.ts, ya.hora))}.${ya.estado === 'hecha' ? ' El agente: ' + esc(ya.respuesta || '') : ' Esperando al agente.'}</p>`;
   if (S.issueHall !== i) return '';
   const g = GH[S.sis]; if (!g) { cargarGH(S.sis); return '<p class="calc">Leyendo los repos…</p>'; }
   if (!g.repos?.length) return '<p class="calc">La carpeta no tiene repos con remoto en GitHub.</p>';
@@ -2343,9 +2354,9 @@ function issueHallazgo(m, x, i) {
   return `<form id="form-issue" class="dibujar" data-i="${i}">
     ${g.repos.length > 1 ? `<label>En qué repo <select name="repo">${g.repos.map(r => `<option>${esc(r)}</option>`).join('')}</select></label>` : `<input type="hidden" name="repo" value="${esc(g.repos[0])}"><p style="margin:0">En <b>${esc(g.repos[0])}</b>.</p>`}
     <p style="margin:0"><b>${esc(titulo)}</b></p><p class="ayuda" style="margin:0;white-space:pre-wrap">${esc(cuerpo)}</p>
-    ${seg ? '<p style="margin:0;color:var(--sens)"><b>Es de seguridad.</b> Si el repo es público, cualquiera leería la issue. Claude mirará si lo es y, en ese caso, preparará un aviso de seguridad privado en vez de una issue.</p>' : ''}
+    ${seg ? '<p style="margin:0;color:var(--sens)"><b>Es de seguridad.</b> Si el repo es público, cualquiera leería la issue. El agente mirará si lo es y, en ese caso, preparará un aviso de seguridad privado en vez de una issue.</p>' : ''}
     <div class="botones"><button class="b prim" type="submit">Pedir que se cree</button><button class="b" type="button" data-act="hall-issue-no">Cancelar</button></div>
-    <span class="ayuda">La crea Claude con gh; Claude Code te pedirá permiso antes.</span></form>`;
+    <span class="ayuda">La crea el agente con gh; el agente te pedirá permiso antes.</span></form>`;
 }
 /* Lo cerrado no se tira: qué se arregló y cómo, o qué se aceptó así, es historia del sistema. */
 function cerradosAuditar(m) {
@@ -2356,7 +2367,7 @@ function cerradosAuditar(m) {
 }
 function panelAuditar(m) {
   const todos = abiertos(m);
-  let h = `<div><h2>Auditar</h2><p class="ayuda">Problemas encontrados en el código. Unos los saca un análisis automático; otros, Claude al leer. Cada uno señala sus piezas en el mapa.</p></div>`;
+  let h = `<div><h2>Auditar</h2><p class="ayuda">Problemas encontrados en el código. Unos los saca un análisis automático; otros, el agente al leer. Cada uno señala sus piezas en el mapa.</p></div>`;
   if (!todos.length) return h + `<div class="tarjeta"><p style="margin:0">${m.hallazgos.length ? 'No queda ningún problema abierto.' : 'No hay problemas apuntados todavía.'}</p>${S.vivo ? botonesAuditar(m) : ''}</div>` + cerradosAuditar(m);
   const tipos = {}; todos.forEach(x => { const t = x.tipo || 'otro'; tipos[t] = (tipos[t] || 0) + 1; });
   h += `<div class="seg" role="group" aria-label="Tipo"><button data-tipoh="" aria-pressed="${!S.tipoHall}">Todos ${todos.length}</button>${Object.entries(tipos).map(([t, n]) => `<button data-tipoh="${t}" aria-pressed="${S.tipoHall === t}">${esc(TIPOH[t] || t)} ${n}</button>`).join('')}</div>`;
@@ -2370,7 +2381,7 @@ function panelAuditar(m) {
   if (S.vivo) h += botonesAuditar(m);
   return h + cerradosAuditar(m);
 }
-/* Un problema: qué es, en qué punto está (propuesta en Revisar, pedido a Claude, lo que respondió) y qué puedes hacer,
+/* Un problema: qué es, en qué punto está (propuesta en Revisar, pedido al agente, lo que respondió) y qué puedes hacer,
    siempre a la vista. "Detalles" abre el código, cómo arreglarlo y las acciones de cerrar (arreglado, aceptado, issue). */
 function tarjetaHall(m, x, i, lineaFusion) {
   const abierto = S.hall === i, p = petHall(m, x), cs = cambiosDeHall(m, x);
@@ -2380,7 +2391,7 @@ function tarjetaHall(m, x, i, lineaFusion) {
     enc = `<div class="enc">${chipCambio(e)}<span>Propuesta de arreglo: <b>${esc(vivo.titulo)}</b></span>
       <button class="b ${decidir ? 'prim' : ''}" data-ircambio="${esc(vivo.id)}">${decidir ? 'Revisar y decidir' : 'Ver en Revisar'}</button></div>`; }
   else if (p?.estado === 'hecha') enc = `<div class="enc">${respuestaDe(p)}</div>`;
-  const pedir = S.vivo && !vivo ? `<button class="b prim" data-act="arreglar" data-id="${i}" title="Claude lo comprueba y propone el arreglo en Revisar; no toca el código hasta que lo apruebes.">${p?.estado === 'hecha' ? 'Volver a pedir que lo arregle' : 'Pedir a Claude que lo arregle'}</button>` : '';
+  const pedir = S.vivo && !vivo ? `<button class="b prim" data-act="arreglar" data-id="${i}" title="El agente lo comprueba y propone el arreglo en Revisar; no toca el código hasta que lo apruebes.">${p?.estado === 'hecha' ? 'Volver a pedir que lo arregle' : 'Pedir al agente que lo arregle'}</button>` : '';
   return `<div class="hall" role="button" tabindex="0" data-hall="${i}" aria-pressed="${abierto}" aria-expanded="${abierto}">
     <div class="fila">${estado(x.gravedad || 'sin gravedad')}<span class="calc">${esc(TIPOH[x.tipo] || x.tipo || '')}</span></div>
     <span>${esc(x.frase)}</span>
@@ -2395,8 +2406,8 @@ function tarjetaHall(m, x, i, lineaFusion) {
   </div>`;
 }
 function botonesAuditar(m) {
-  return `<div class="fila" style="flex-wrap:wrap;gap:8px">${m.sistema.fuente?.ruta ? '<button class="b" data-act="analizar">Analizar de nuevo</button>' : ''}<button class="b" data-act="auditar">Pedir a Claude que audite a fondo</button></div>
-    <p class="calc" style="margin:0">El análisis automático busca secretos escritos en el código y módulos que nadie importa. Claude busca lo que no se ve con reglas: permisos que faltan, flujos que no terminan, consultas lentas.</p>`;
+  return `<div class="fila" style="flex-wrap:wrap;gap:8px">${m.sistema.fuente?.ruta ? '<button class="b" data-act="analizar">Analizar de nuevo</button>' : ''}<button class="b" data-act="auditar">Pedir al agente que audite a fondo</button></div>
+    <p class="calc" style="margin:0">El análisis automático busca secretos escritos en el código y módulos que nadie importa. El agente busca lo que no se ve con reglas: permisos que faltan, flujos que no terminan, consultas lentas.</p>`;
 }
 const fmtMs = v => v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1).replace('.', ',')} s` : `${v >= 10 ? Math.round(v) : String(v).replace('.', ',')} ms`;
 function nomPaso(st) { return `${nom(st.de)} → ${nom(st.a)}`; }
@@ -2483,7 +2494,7 @@ function tarjetaCarga(m) {
   let h = `<div class="tarjeta"><h3>Bajo carga</h3>`;
   const con_tr = m.piezas.map(p => ({id: p.id, t: p.carga?.trafico ?? m.mediciones.find(x => x.pieza === p.id && !x.de && x.trafico != null)?.trafico})).filter(x => x.t != null).sort((a, b) => b.t - a.t);
   if (!cs.length) return h + (con_tr.length ? `<p style="margin:0">Se sabe el tráfico de ${pl(con_tr.length, 'pieza', 'piezas')} (la que más, ${esc(nom(con_tr[0].id))}: ${fmtNum(con_tr[0].t)} por segundo en el minuto punta), pero no cuánto aguantan. Con eso, aquí verás qué se llena primero si el tráfico se multiplica.</p>` : `<p style="margin:0">Ninguna pieza dice aún cuánto aguanta. Con eso, aquí verás qué se llena primero si el tráfico se multiplica.</p>`)
-    + `${S.vivo ? `<button class="b" data-act="carga">Pedir a Claude la capacidad y el tráfico</button>` : ''}</div>`;
+    + `${S.vivo ? `<button class="b" data-act="carga">Pedir al agente la capacidad y el tráfico</button>` : ''}</div>`;
   h += `<div class="seg" role="group" aria-label="Multiplicar el tráfico">${ks.map(x => `<button data-carga="${x}" aria-pressed="${x === k}">×${x}</button>`).join('')}</div>`;
   const llenas = cs.filter(x => x.tr != null && x.uso * k >= 1), primera = cs.find(x => x.tr != null);
   if (primera) {
@@ -2495,13 +2506,13 @@ function tarjetaCarga(m) {
     <div class="cuota-barra" aria-hidden="true"><div style="height:100%;border-radius:99px;width:${Math.min(100, x.uso * k * 100).toFixed(1)}%;background:${x.uso * k >= 0.9 ? 'var(--sens)' : x.uso * k >= 0.6 ? 'var(--cambia)' : 'var(--nuevo)'}"></div></div>
     <span class="ayuda">Aguanta ${fmtNum(x.cap)} ${esc(x.unidad)}${x.tr != null ? `; recibe ${fmtNum(x.tr)}${x.estimado ? ' (estimado: lo que le llega de quien la llama)' : ''}` : ''}. ${esc(x.como || '')}</span>${refs(x.codigo)}</li>`).join('')}</ul>`;
   const sin = m.piezas.filter(p => !p.carga?.capacidad && ['api', 'db', 'cache', 'cola', 'trabajador', 'contenedor', 'externo'].includes(p.tipo)).length;
-  if (sin) h += `<p class="calc" style="margin:0">${pl(sin, 'pieza más no dice', 'piezas más no dicen')} cuánto aguanta.</p>${S.vivo ? `<button class="b" data-act="carga">Pedir a Claude el resto</button>` : ''}`;
+  if (sin) h += `<p class="calc" style="margin:0">${pl(sin, 'pieza más no dice', 'piezas más no dicen')} cuánto aguanta.</p>${S.vivo ? `<button class="b" data-act="carga">Pedir al agente el resto</button>` : ''}`;
   return h + `</div>`;
 }
 function panelMedir(m) {
   let h = `<div><h2>Medir</h2><p class="ayuda">Tiempos reales de cada conexión y de cada recorrido. En el mapa, verde es rápido (menos de 50 ms), ámbar va justo y rojo es lento (300 ms o más). Las piezas se colorean por lo llenas que estarían con el tráfico elegido.</p></div>`;
   h += tarjetaCarga(m) + tarjetaTrafico(m);
-  if (!m.mediciones.length) return h + `<div class="tarjeta"><p style="margin:0">Aún no hay mediciones de tiempo. Salen de trazas y registros reales, o de pruebas que Claude lanza y cronometra.</p>${S.vivo ? `<button class="b prim" data-act="medir">Pedir a Claude que lo mida</button>` : ''}</div>`;
+  if (!m.mediciones.length) return h + `<div class="tarjeta"><p style="margin:0">Aún no hay mediciones de tiempo. Salen de trazas y registros reales, o de pruebas que el agente lanza y cronometra.</p>${S.vivo ? `<button class="b prim" data-act="medir">Pedir al agente que lo mida</button>` : ''}</div>`;
   const fr = cuellos(m);
   if (fr.length) h += `<div class="tarjeta"><h3>Dónde se va el tiempo</h3><ul class="lista">${fr.map(x => `<li><b>${esc(x.t)}</b>${x.d ? `<span class="ayuda">${esc(x.d)}</span>` : ''}</li>`).join('')}</ul></div>`;
   for (const x of m.mediciones.filter(x => x.recorrido)) {
@@ -2524,7 +2535,7 @@ function panelMedir(m) {
   }
   const con = m.mediciones.filter(x => x.de && x.a).sort((a, b) => b.p95_ms - a.p95_ms);
   if (con.length) h += `<div><h3>Conexiones medidas</h3><ul class="lista">${con.map(x => `<li><div class="fila"><b>${esc(nom(x.de))} → ${esc(nom(x.a))}</b><span class="calc">p50 ${fmtMs(x.p50_ms)} · p95 ${fmtMs(x.p95_ms)}</span></div><span class="ayuda">${esc(x.como || '')}${x.cuando ? ' · ' + esc(x.cuando.slice(0, 10)) : ''}</span></li>`).join('')}</ul></div>`;
-  if (S.vivo) h += `<button class="b" data-act="medir">Pedir a Claude que mida más</button>`;
+  if (S.vivo) h += `<button class="b" data-act="medir">Pedir al agente que mida más</button>`;
   return h;
 }
 const urlCaptura = (m, f) => `/api/captura?sis=${encodeURIComponent(m.sistema.id)}&f=${encodeURIComponent(f)}`;
@@ -2538,7 +2549,7 @@ const leidoEnVivo = m => m.sistema.vivo === true;
 function panelPantallas(m) {
   let h = `<div><h2>Pantallas</h2><p class="ayuda">Lo que ve quien usa la aplicación. Pulsa una zona numerada para ver qué hace y por dónde viaja en el mapa.</p></div>`;
   if (!m.pantallas.length && leidoEnVivo(m)) return h + `<div class="tarjeta"><p style="margin:0">${esc(m.sistema.nombre)} no es una aplicación: no tiene pantallas.</p></div>`;
-  if (!m.pantallas.length) return h + `<div class="tarjeta"><p style="margin:0">Aún no hay pantallas. Claude las captura con el navegador, marca qué se puede pulsar y lo une a los recorridos.</p>${S.vivo ? `<button class="b prim" data-act="pantallas">Pedir a Claude que capture las pantallas</button>` : ''}</div>`;
+  if (!m.pantallas.length) return h + `<div class="tarjeta"><p style="margin:0">Aún no hay pantallas. El agente las captura con el navegador, marca qué se puede pulsar y lo une a los recorridos.</p>${S.vivo ? `<button class="b prim" data-act="pantallas">Pedir al agente que capture las pantallas</button>` : ''}</div>`;
   h += `<div class="pants">${m.pantallas.map(pt => `<button class="pant" data-pant="${esc(pt.id)}" aria-pressed="${S.pant === pt.id}">
     ${pt.captura ? `<img src="${esc(urlCaptura(m, pt.captura))}" alt="" loading="lazy">` : ''}<b>${esc(pt.nombre)}</b>${pt.ruta ? `<span class="calc">${esc(pt.ruta)}</span>` : ''}</button>`).join('')}</div>`;
   const pt = m.pantallas.find(x => x.id === S.pant);
@@ -2569,8 +2580,8 @@ const NGRAVA = {critica: 'crítica', aviso: 'aviso', info: 'info'};
 function alertasVis(m) { return m.alertas.filter(a => (!S.areaAl || (a.area || 'otras') === S.areaAl) && (!S.soloDisp || a.estado === 'disparada')); }
 function sinOperar(m) {
   if (leidoEnVivo(m)) return `<div class="tarjeta"><p style="margin:0">${esc(m.sistema.nombre)} se lee en vivo cada vez que lo abres: lo que ves es lo de ahora. Mira Agentes para el detalle de cada sesión.</p></div>`;
-  return `<div class="tarjeta"><p style="margin:0">Este sistema aún no tiene nada que operar: ni alertas, ni tareas programadas, ni estado en vivo. Salen de la configuración (temporizadores de systemd, reglas de Grafana o Prometheus) al analizar, o las escribe Claude.</p>
-    ${S.vivo ? `<div class="fila" style="gap:8px;flex-wrap:wrap">${m.sistema.fuente?.ruta ? '<button class="b" data-act="analizar">Analizar de nuevo</button>' : ''}<button class="b prim" data-act="estado">Pedir a Claude que mire el estado</button></div>` : ''}</div>`;
+  return `<div class="tarjeta"><p style="margin:0">Este sistema aún no tiene nada que operar: ni alertas, ni tareas programadas, ni estado en vivo. Salen de la configuración (temporizadores de systemd, reglas de Grafana o Prometheus) al analizar, o las escribe el agente.</p>
+    ${S.vivo ? `<div class="fila" style="gap:8px;flex-wrap:wrap">${m.sistema.fuente?.ruta ? '<button class="b" data-act="analizar">Analizar de nuevo</button>' : ''}<button class="b prim" data-act="estado">Pedir al agente que mire el estado</button></div>` : ''}</div>`;
 }
 /* Lectura en vivo (sistema.vivo): PactoCode entra por ssh con la llave de la persona y un guion fijo que solo lee.
    Se lee al abrir Operar si lo último tiene más de 5 minutos, y con "Leer ahora". */
@@ -2626,7 +2637,7 @@ function panelOperar(m) {
   const cuenta = k => conEstado.filter(p => p.estado.salud === k).length;
   const disp = m.alertas.filter(a => a.estado === 'disparada');
   if (conEstado.length || disp.length) h += `<div class="op-res"><div><b>${cuenta('ok')}</b><span class="calc">en marcha</span></div><div><b>${cuenta('aviso')}</b><span class="calc">con avisos</span></div><div><b>${cuenta('caida') + cuenta('parada')}</b><span class="calc">caídas o paradas</span></div><div><b>${disp.length}</b><span class="calc">alertas saltando</span></div></div>`;
-  if (!conEstado.length && !m.sistema.vivo?.ssh) h += `<div class="tarjeta"><h3>Sin estado en vivo</h3><p style="margin:0">El mapa enseña cómo está montado, no cómo está ahora. Claude puede consultarlo (solo lectura) y ponerlo aquí; más adelante, un conector a Prometheus lo hará solo.</p>${S.vivo ? '<button class="b prim" data-act="estado">Pedir a Claude que mire el estado</button>' : ''}</div>`;
+  if (!conEstado.length && !m.sistema.vivo?.ssh) h += `<div class="tarjeta"><h3>Sin estado en vivo</h3><p style="margin:0">El mapa enseña cómo está montado, no cómo está ahora. El agente puede consultarlo (solo lectura) y ponerlo aquí; más adelante, un conector a Prometheus lo hará solo.</p>${S.vivo ? '<button class="b prim" data-act="estado">Pedir al agente que mire el estado</button>' : ''}</div>`;
   const mal = conEstado.filter(p => p.estado.salud !== 'ok');
   if (mal.length) h += `<div class="tarjeta"><h3>Lo que no está bien</h3><ul class="lista">${mal.map(p => `<li><div class="fila"><b>${esc(p.nombre)}</b>${estado(SALUD[p.estado.salud] || p.estado.salud)}</div><span class="ayuda">${esc(p.estado.detalle || '')}${cuandoEst(p.estado) ? ' · ' + esc(cuandoEst(p.estado)) : ''}</span></li>`).join('')}</ul></div>`;
   if (disp.length) h += `<div class="tarjeta"><h3>Alertas saltando</h3><ul class="lista">${disp.map(a => `<li data-alerta="${esc(a.id)}" style="cursor:pointer"><b>${esc(a.nombre)}</b><span class="ayuda">${esc(a.que || '')}${a.desde ? ' · desde ' + esc(desdeT(a.desde)) : ''}</span></li>`).join('')}</ul></div>`;
@@ -2639,7 +2650,7 @@ function panelOperar(m) {
   h += tarjetaCobertura(m);
   const pr = m.promesas;
   if (pr.length) h += `<div><h3>Lo que promete</h3><ul class="lista">${pr.map(x => `<li><div class="fila"><span>${esc(x.frase)}</span>${estado(x.estado || 'sin prueba')}</div>${refs(x.codigo)}</li>`).join('')}</ul></div>`;
-  if (S.vivo && conEstado.length && !m.sistema.vivo?.ssh && !leidoEnVivo(m)) h += `<button class="b" data-act="estado">Pedir a Claude que actualice el estado</button>`;
+  if (S.vivo && conEstado.length && !m.sistema.vivo?.ssh && !leidoEnVivo(m)) h += `<button class="b" data-act="estado">Pedir al agente que actualice el estado</button>`;
   return h;
 }
 /* ---------- Qué cubre cada máquina: inventario, vigilancia, registros, tareas y alertas, cruzados ---------- */
@@ -2671,7 +2682,7 @@ function tarjetaCobertura(m) {
     : '<p style="margin:0">Todo cuadra: cada contenedor está en el mapa, en el inventario, vigilado y con registros.</p>';
   h += `<details class="cifras"><summary>Ver las ${L.length} máquinas</summary><div class="tabla-ancha"><table><tr><th>Contenedor</th><th>Inventario</th><th>Vigilancia</th><th title="Registros">Reg.</th><th title="Tareas programadas">Tar.</th><th title="Alertas propias">Al.</th></tr>
     ${L.map(x => `<tr><td><span class="calc">${esc(x.vmid)}</span> ${x.pieza ? `<button class="enlace" data-ir="${esc(x.pieza)}">${esc(nombre(x))}</button>` : esc(nombre(x))}</td><td>${x.declarado ? esc(x.perimetro || 'sí') : '—'}</td><td title="${esc((x.jobs || []).join(', '))}">${x.jobs?.length ? esc(x.jobs.filter(j => j !== 'node').join(', ') || 'máquina') : '—'}</td><td>${x.registros ? 'sí' : '—'}</td><td>${x.pieza ? nT(x.pieza) : '—'}</td><td>${x.pieza ? nA(x.pieza) : '—'}</td></tr>`).join('')}</table></div></details>`;
-  if (S.vivo && huecos.length) h += `<button class="b" data-act="cobertura-claude">Pedir a Claude que revise los huecos</button>`;
+  if (S.vivo && huecos.length) h += `<button class="b" data-act="cobertura-claude">Pedir al agente que revise los huecos</button>`;
   return h + '</div>';
 }
 /* ---------- GitHub: PR, issues y despliegues (solo lectura) ---------- */
@@ -2720,7 +2731,7 @@ function cuandoGH(t) { if (!t) return ''; const s = (Date.now() - Date.parse(t))
 function aprobarPR(x) {
   const id = ghId(x), ya = [...(S.peticiones || [])].reverse().find(p => p.tipo === 'aprobar' && p.ref === id);
   let h = `<div class="tarjeta aprobar"><h3>Tu decisión</h3>`;
-  if (ya) return h + (ya.estado === 'hecha' ? `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. Claude respondió ${esc(aLas(ya.ts_resuelta, ya.resuelta))}: ${esc(ya.respuesta || '')}</p>` : `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. Esperando a que Claude lo fusione; Claude Code te pedirá permiso antes de hacerlo.</p>`) + `</div>`;
+  if (ya) return h + (ya.estado === 'hecha' ? `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. El agente respondió ${esc(aLas(ya.ts_resuelta, ya.resuelta))}: ${esc(ya.respuesta || '')}</p>` : `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. Esperando a que el agente lo fusione; el agente te pedirá permiso antes de hacerlo.</p>`) + `</div>`;
   const no = x.borrador ? 'Es un borrador: aún no se puede aprobar.' : x.checks === 'fallan' ? 'Las pruebas fallan: no se puede aprobar hasta que pasen.' : x.checks && x.checks !== 'pasan' ? 'Las pruebas aún no han terminado.' : '';
   if (no) return h + `<p style="margin:0">${esc(no)}</p></div>`;
   if (S.aprobar !== id) return h + `<button class="b" data-act="gh-aprobar" data-id="${esc(id)}">Aprobar la fusión</button><span class="ayuda">Fusionar no tiene vuelta atrás sencilla: te pediré que lo confirmes.</span></div>`;
@@ -2728,7 +2739,7 @@ function aprobarPR(x) {
     <p style="margin:0">Vas a aprobar que se fusione <b>#${x.numero}</b> (${esc(x.rama)} → ${esc(x.base)}) en ${esc(x.repo)}. Si la rama ${esc(x.base)} despliega sola, también se desplegará.</p>
     <label>Escribe ${x.numero} para confirmarlo <input name="confirma" inputmode="numeric" autocomplete="off"></label>
     <div class="botones"><button class="b prim" type="submit" disabled>Aprobar</button><button class="b" type="button" data-act="gh-aprobar-no">Cancelar</button></div>
-    <span class="ayuda">La fusión la hace Claude; Claude Code te pedirá permiso otra vez antes de ejecutarla.</span></form></div>`;
+    <span class="ayuda">La fusión la hace el agente; el agente te pedirá permiso otra vez antes de ejecutarla.</span></form></div>`;
 }
 // Despliegues: los flujos que se pueden lanzar a mano (leídos de .github/workflows, con su entorno y sus entradas)
 // y la última ejecución de cada uno. Lanzar pide escribir el nombre del entorno; lo lanza Claude con gh (Claude Code
@@ -2748,7 +2759,7 @@ function tarjetaDespliegues(g, corto) {
     const pedida = [...(S.peticiones || [])].reverse().find(p => p.tipo === 'desplegar' && p.ref === k);
     return `<li><div class="fila"><b>${esc(corto(x.repo))}${esc(x.flujo)}</b>${est(d)}${(x.entornos || []).map(e => `<span class="chip">entorno ${esc(e)}</span>`).join('')}${excepcionDesp(x) ? '<span class="ini-e e-grave">excepción</span>' : ''}</div>
       ${x.que ? `<span class="ayuda">${esc(x.que)}</span>` : ''}${d ? linea(d) : '<span class="calc">Sin ejecuciones recientes.</span>'}
-      ${pedida ? `<p class="calc" style="margin:0">Pedido ${esc(aLas(pedida.ts, pedida.hora))}.${pedida.estado === 'hecha' ? ' Claude: ' + esc(pedida.respuesta || '') : ' Esperando a Claude.'}</p>`
+      ${pedida ? `<p class="calc" style="margin:0">Pedido ${esc(aLas(pedida.ts, pedida.hora))}.${pedida.estado === 'hecha' ? ' El agente: ' + esc(pedida.respuesta || '') : ' Esperando al agente.'}</p>`
         // Si ya hay uno parado esperando aprobación, lanzar otro no sirve: lo que falta es aprobarlo (en GitHub).
         : d?.estado === 'waiting' ? `<p class="calc" style="margin:0">Está parado esperando que una persona lo apruebe en el entorno protegido. <a class="b" href="${esc(d.url)}" target="_blank" rel="noopener">Aprobar o rechazar en GitHub</a></p>`
         : S.desp === k ? formDesp(x, prod) : `<div class="botones"><button class="b" data-act="desp-abrir" data-id="${esc(k)}">Lanzar…</button></div>`}</li>`; }).join('')}</ul>`;
@@ -2765,10 +2776,10 @@ function formDesp(x, prod) {
       : `<label>${esc(e.que || e.nombre)}${e.obligatoria ? ' (obligatorio)' : ''} <input name="in-${esc(e.nombre)}" value="${esc(e.por_defecto ?? '')}" ${e.obligatoria ? 'required' : ''}></label>`).join('')}
     <label>Escribe <b>${esc(w)}</b> para confirmar <input name="confirma" autocomplete="off" data-palabra="${esc(w)}"></label>
     <div class="botones"><button class="b prim" type="submit" disabled>Pedir que se lance</button><button class="b" type="button" data-act="desp-no">Cancelar</button></div>
-    <span class="ayuda">Lo lanza Claude con gh sobre la rama principal; Claude Code te pedirá permiso antes, y te contará cómo acaba.</span></form>`;
+    <span class="ayuda">Lo lanza el agente con gh sobre la rama principal; el agente te pedirá permiso antes, y te contará cómo acaba.</span></form>`;
 }
 function panelGithub(m) {
-  let h = `<div><h2>GitHub</h2><p class="ayuda">Pull requests e issues abiertas de los repos de este sistema, unidas a las piezas que tocan, y el último despliegue. Solo se lee: fusionar o desplegar lo hace Claude cuando tú lo apruebas.</p></div>`;
+  let h = `<div><h2>GitHub</h2><p class="ayuda">Pull requests e issues abiertas de los repos de este sistema, unidas a las piezas que tocan, y el último despliegue. Solo se lee: fusionar o desplegar lo hace el agente cuando tú lo apruebas.</p></div>`;
   if (!S.vivo) return h + `<div class="tarjeta"><p style="margin:0">Se ve con PactoCode en marcha (lee GitHub con tu sesión de gh).</p></div>`;
   if (!m.sistema.fuente?.ruta) return h + `<div class="tarjeta"><p style="margin:0">Este sistema no dice dónde está su código, así que no sé qué repos mirar. Ábrelo con "Abrir proyecto".</p></div>`;
   const g = GH[S.sis]; if (!g) { cargarGH(S.sis); return h + `<p class="calc">Leyendo GitHub…</p>`; }
@@ -2793,7 +2804,7 @@ function panelGithub(m) {
     ${pr && problemasDe(x).length ? `<span class="calc">Cambia el código de ${problemasDe(x).length === 1 ? 'un problema abierto' : problemasDe(x).length + ' problemas abiertos'}: ${problemasDe(x).slice(0, 3).map(h => `<b>${esc(h.gravedad || '')}</b> ${esc((h.frase || '').slice(0, 90))}${(h.frase || '').length > 90 ? '…' : ''}`).join('; ')}${problemasDe(x).length > 3 ? '…' : ''}. Puede arreglarlo o empeorarlo.</span>` : ''}
     ${pr && choques(x).length ? `<span class="calc" style="color:light-dark(#8a4b00,#ffb86b)">Comparte ficheros con ${choques(x).map(([o, c]) => `<span title="${esc(c.join('\n'))}" style="text-decoration:underline dotted">#${o.numero} (${c.length})</span>`).join(', ')}: al fusionar uno, el otro puede chocar.</span>` : ''}
     ${S.gh === ghId(x) && pr ? prEnMapa(m, ghId(x)) + aprobarPR(x) : ''}
-    ${S.gh === ghId(x) ? `<div class="botones">${pr ? `<button class="b prim" data-act="gh-revisar" data-id="${esc(ghId(x))}">Pedir a Claude que lo revise</button>` : `<button class="b prim" data-act="gh-issue" data-id="${esc(ghId(x))}">Pedir a Claude que la estudie</button>`}<a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir en GitHub</a></div>` : ''}</div>`;
+    ${S.gh === ghId(x) ? `<div class="botones">${pr ? `<button class="b prim" data-act="gh-revisar" data-id="${esc(ghId(x))}">Pedir al agente que lo revise</button>` : `<button class="b prim" data-act="gh-issue" data-id="${esc(ghId(x))}">Pedir al agente que la estudie</button>`}<a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir en GitHub</a></div>` : ''}</div>`;
   h += `<div><h3>Pull requests <span class="calc">${g.prs.length}</span></h3>${g.prs.length ? g.prs.map(x => tarjeta(x, true)).join('') : '<p class="calc">Ninguno abierto.</p>'}</div>`;
   h += `<div><h3>Issues <span class="calc">${g.issues.length}</span></h3>${g.issues.length ? g.issues.map(x => tarjeta(x, false)).join('') : '<p class="calc">Ninguna abierta.</p>'}</div>`;
   h += tarjetaDespliegues(g, corto);
@@ -2815,11 +2826,11 @@ function panelAlertas(m) {
     <b>${esc(a.nombre)}</b>${a.que ? `<span class="ayuda">${esc(a.que)}</span>` : ''}
     ${a.piezas?.length ? `<div class="pzs">${a.piezas.map(id => `<span class="chip">${esc(nom(id))}</span>`).join('')}</div>` : a.alcance === 'todas' ? '<div class="pzs"><span class="chip">cada máquina y contenedor</span></div>' : ''}
     ${S.alerta === a.id ? (a.accion ? `<p class="ayuda" style="margin:0"><b>Qué hacer:</b> ${esc(a.accion)}</p>` : '') + (a.expr && S.nivel === 'a' ? `<p class="calc" style="margin:0;font-family:monospace">${esc(a.expr)}</p>` : '') + quienMide(m, a) + refs(a.codigo, 'Dónde está la regla')
-      + (S.vivo ? `<button class="b" data-act="alerta-claude" data-id="${esc(a.id)}">Pedir a Claude que la revise</button>` : '') : ''}
+      + (S.vivo ? `<button class="b" data-act="alerta-claude" data-id="${esc(a.id)}">Pedir al agente que la revise</button>` : '') : ''}
   </div>`).join('');
   if (lista.length > 120) h += `<p class="calc">Y ${lista.length - 120} más: elige un área.</p>`;
   if (todas) h += `<p class="calc" style="margin:0">${pl(todas, 'regla vigila', 'reglas vigilan')} cada máquina y contenedor por separado: dicen cuál en el aviso.</p>`;
-  if (sinPz) h += `<p class="calc" style="margin:0">${pl(sinPz, 'alerta no nombra', 'alertas no nombran')} ninguna pieza del mapa.</p>${S.vivo ? `<button class="b" data-act="alertas-unir">Pedir a Claude que las una</button>` : ''}`;
+  if (sinPz) h += `<p class="calc" style="margin:0">${pl(sinPz, 'alerta no nombra', 'alertas no nombran')} ninguna pieza del mapa.</p>${S.vivo ? `<button class="b" data-act="alertas-unir">Pedir al agente que las una</button>` : ''}`;
   return h;
 }
 function panelTareas(m) {
@@ -2913,7 +2924,7 @@ function panelAgentes(m) {
           <div class="cuota-barra" aria-hidden="true"><div style="width:${(100 * t.dia / max).toFixed(1)}%;background:var(--srv)"></div></div>
           <span class="calc">cuenta ${esc(p.agente.cuenta)}${t.subagentes ? ` · ${pl(t.subagentes, 'subagente', 'subagentes')}` : ''} · ${esc(p.agente.estado)}</span></li>`; }).join('')}</ul>
       <p class="calc" style="margin:0">Tokens nuevos de cada sesión y sus subagentes, contados de su transcripción (sin la caché que se relee, que cuesta mucho menos). Sirve para comparar sesiones; el porcentaje de la cuota lo da la barra de arriba.</p>
-      ${gasto[0] && total && gasto[0].agente.tokens.dia / total > 0.5 && gasto.length > 1 ? `<p style="margin:6px 0 0"><b>${esc(gasto[0].nombre)}</b> se lleva más de la mitad del gasto del día.</p><div class="botones"><button class="b" data-act="sesion-pregunta" data-id="${esc(gasto[0].id)}">Pedir a Claude que le pregunte en qué gasta</button></div>` : ''}</div>`;
+      ${gasto[0] && total && gasto[0].agente.tokens.dia / total > 0.5 && gasto.length > 1 ? `<p style="margin:6px 0 0"><b>${esc(gasto[0].nombre)}</b> se lleva más de la mitad del gasto del día.</p><div class="botones"><button class="b" data-act="sesion-pregunta" data-id="${esc(gasto[0].id)}">Pedir al agente que le pregunte en qué gasta</button></div>` : ''}</div>`;
   }
   if (S.vivo) h += tarjetaAbrirSesion(a);
   const grupo = p => p.agente.papel === 'jefe' ? 'Jefes de área' : p.agente.papel === 'vigía' ? 'Vigías de canal' : p.agente.area ? 'Área ' + p.agente.area : 'Sin área';
@@ -2927,11 +2938,11 @@ function panelAgentes(m) {
       ${p.agente.pide && S.nivel !== 's' ? `<span class="ayuda">Lo último que se le pidió: ${esc(p.agente.pide)}</span>` : ''}
       ${subsDe(a, p.id)}
       ${consDeSesion(p.id) && !(S.sel === p.id && S.vivo) ? `<div class="botones"><button class="b" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button></div>` : ''}
-      ${S.sel === p.id && S.vivo ? `<div class="botones">${consDeSesion(p.id) ? `<button class="b prim" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button>` : ''}<button class="b" data-act="sesion-pregunta" data-id="${esc(p.id)}">Pedir a Claude que le pregunte cómo va</button><button class="b" data-act="sesion-cerrar" data-id="${esc(p.id)}">Proponer cerrarla</button></div>` : ''}</li>`).join('')}</ul></div>`;
+      ${S.sel === p.id && S.vivo ? `<div class="botones">${consDeSesion(p.id) ? `<button class="b prim" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button>` : ''}<button class="b" data-act="sesion-pregunta" data-id="${esc(p.id)}">Pedir al agente que le pregunte cómo va</button><button class="b" data-act="sesion-cerrar" data-id="${esc(p.id)}">Proponer cerrarla</button></div>` : ''}</li>`).join('')}</ul></div>`;
   }
   return h;
 }
-// Abrir una sesión de trabajo de un área: se pide aquí y la abre Claude con `area sesion` (Claude Code pide permiso).
+// Abrir una sesión de trabajo de un área: se pide aquí y la abre Claude con `area sesion` (el agente pide permiso).
 // Antes se dice si `area` la va a rechazar: la cuenta del área no está en verde o el área ya tiene el tope de sesiones.
 function sesionPosible(a, ar) {
   const c = (a.cuota?.cuentas || []).find(x => x.cuenta === ar.cuenta), max = a.cuota?.mandos?.maxSesiones ?? 3;
@@ -2990,7 +3001,7 @@ $('#panel').addEventListener('click', e => { const s2 = e.target.closest('[data-
 /* ---------- Diseñar: lo que aún no existe y el plan para construirlo ---------- */
 const FASES = {A: 'Compilador de Pacto', B: 'Núcleo mínimo', C: 'Servicios y agentes', D: 'Interfaz nueva', E: 'En tu sistema', F: 'Cajas', G: 'Madurez'};
 function panelDisenar(m) {
-  let h = `<div><h2>Diseñar</h2><p class="ayuda">Aquí se dibuja lo que aún no existe. En el mapa sale con borde discontinuo; no es código hasta que lo mandas construir, y entonces Claude te lo propone en Revisar.</p></div>`;
+  let h = `<div><h2>Diseñar</h2><p class="ayuda">Aquí se dibuja lo que aún no existe. En el mapa sale con borde discontinuo; no es código hasta que lo mandas construir, y entonces el agente te lo propone en Revisar.</p></div>`;
   // Primero lo que ya hay diseñado, cada cosa con lo que se puede hacer con ella: verla, mandarla construir, quitarla.
   const dis = m.piezas.filter(p => p.origen === 'diseno'), disc = m.conexiones.map((c, i) => ({c, i})).filter(x => x.c.origen === 'diseno');
   h += `<div class="tarjeta"><h3>Lo diseñado <span class="calc">${dis.length || disc.length ? `${pl(dis.length, 'pieza', 'piezas')} y ${pl(disc.length, 'conexión', 'conexiones')}, aún sin construir` : 'nada'}</span></h3>
@@ -2998,8 +3009,8 @@ function panelDisenar(m) {
         <div class="botones"><button class="b" data-act="dis-ver" data-id="${esc(p.id)}">Ver en el mapa</button><button class="b prim" data-act="construir-pieza" data-id="${esc(p.id)}">Mandar construir</button><button class="b" data-act="discutir-pieza" data-id="${esc(p.id)}">Pedir alternativas</button><button class="b" data-act="dis-quitar" data-id="${esc(p.id)}">Quitar</button></div></li>`).join('')}
       ${disc.map(({c, i}) => `<li><div><b>${esc(nom(c.de))}</b> ${esc(VERBO[c.efecto] || c.efecto || '→')} <b>${esc(nom(c.a))}</b>${c.lleva ? ` <span class="calc">(${esc(c.lleva)})</span>` : ''}</div>
         <div class="botones"><button class="b" data-act="dis-ver" data-id="${esc(c.de)}">Ver en el mapa</button><button class="b" data-act="dis-quitar-con" data-id="${i}">Quitar</button></div></li>`).join('')}</ul>
-      <span class="ayuda">"Mandar construir" no toca el código todavía: Claude te propone el cambio en Revisar y lo escribe cuando lo apruebes.</span>`
-    : '<p class="calc" style="margin:0">Todo lo que hay en el mapa existe ya en el código. Pide a Claude un diseño o dibújalo tú, abajo.</p>'}</div>`;
+      <span class="ayuda">"Mandar construir" no toca el código todavía: el agente te propone el cambio en Revisar y lo escribe cuando lo apruebes.</span>`
+    : '<p class="calc" style="margin:0">Todo lo que hay en el mapa existe ya en el código. Pide al agente un diseño o dibújalo tú, abajo.</p>'}</div>`;
   // El ejemplo, con piezas de este sistema; y para empezar, lo que el modelo ya sabe que falta: problemas abiertos y
   // promesas rotas o a medias. Un toque lo escribe en el cuadro; la persona lo retoca y lo manda.
   // El ejemplo sale de una llamada real de una pieza propia a un servicio de fuera; si no hay, uno sin nombres.
@@ -3016,15 +3027,15 @@ function panelDisenar(m) {
   (m.promesas || []).filter(x => ['rota', 'parcial', 'sin prueba'].includes(x.estado)).sort((x, y) => (x.estado === 'rota' ? 0 : 1) - (y.estado === 'rota' ? 0 : 1)).slice(0, 2)
     .forEach(x => ideas.push({t: x.estado === 'rota' ? 'Cumplir' : 'Asegurar', f: x.frase, pide: `Diseña lo que falta para que se cumpla siempre esta promesa (${x.estado}): "${x.frase}"`}));
   S._ideasDis = ideas;
-  h += `<form id="form-dis" class="tarjeta"><label for="txt-dis"><b>Pedir un diseño a Claude</b><br><span class="calc">Cuenta qué quieres añadir o cambiar; Claude lo dibuja en el mapa sin escribir código.</span></label>
+  h += `<form id="form-dis" class="tarjeta"><label for="txt-dis"><b>Pedir un diseño al agente</b><br><span class="calc">Cuenta qué quieres añadir o cambiar; el agente lo dibuja en el mapa sin escribir código.</span></label>
     <textarea id="txt-dis" rows="3" placeholder="Por ejemplo: ${esc(ejemplo)}"></textarea>
     ${ideas.length ? `<div class="ideas-dis"><span class="calc">O empieza por algo que ya se sabe que falta:</span>${ideas.map((x, i) => `<button class="b" type="button" data-idea-dis="${i}" title="${esc(x.f)}"><b>${esc(x.t)}:</b> ${esc(x.f.length > 80 ? x.f.slice(0, 78) + '…' : x.f)}</button>`).join('')}</div>` : ''}
-    <div class="botones"><button class="b prim" type="submit">Pedir a Claude que lo diseñe</button></div></form>`;
+    <div class="botones"><button class="b prim" type="submit">Pedir al agente que lo diseñe</button></div></form>`;
   // Dibujar a mano: lo que la persona añade queda como diseño, igual que lo que dibuja Claude.
   const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
   const tiposDis = {pantalla: 'pantalla', api: 'servidor', modulo: 'módulo', trabajador: 'trabajador', planificador: 'reloj', db: 'base de datos', cache: 'caché', cola: 'cola', ficheros: 'ficheros', externo: 'servicio externo', contenedor: 'contenedor', funcion: 'función'};
   const efectos = {'net.call': 'llama a', 'db.write': 'escribe en', 'db.read': 'lee de', 'queue.push': 'deja trabajo en', 'cache.read': 'consulta', 'fs.write': 'guarda ficheros en', 'net.send': 'manda por red a', usa: 'usa'};
-  h += `<details class="tarjeta dis-mano"${S.nuevaPieza || S.unir || S.disMano ? ' open' : ''}><summary><b>Dibujar a mano</b> <span class="calc">sin Claude: añadir una pieza o unir dos</span></summary>
+  h += `<details class="tarjeta dis-mano"${S.nuevaPieza || S.unir || S.disMano ? ' open' : ''}><summary><b>Dibujar a mano</b> <span class="calc">sin el agente: añadir una pieza o unir dos</span></summary>
     <p class="ayuda" style="margin:0">También puedes unir dos piezas arrastrando en el mapa de una a otra, y mover una pieza diseñada soltándola en otra columna.</p>
     <div class="botones"><button class="b${S.nuevaPieza ? ' prim' : ''}" data-act="dis-nueva" aria-pressed="${!!S.nuevaPieza}">Añadir una pieza</button><button class="b${S.unir ? ' prim' : ''}" data-act="dis-unir" aria-pressed="${!!S.unir}">${S.unir ? 'Cancelar la unión' : 'Unir dos piezas'}</button></div>
     ${S.nuevaPieza ? `<form id="form-pieza" class="dibujar">
@@ -3047,15 +3058,15 @@ function panelDisenar(m) {
       ${Object.keys(fases).sort().map(f => `<div class="hall" role="button" tabindex="0" data-fase="${esc(f)}" aria-pressed="${S.fase === f}">
         <div class="fila"><b>Fase ${esc(f)} · ${esc(FASES[f] || '')}</b><span class="calc">${pl(fases[f].length, 'pieza', 'piezas')}</span></div>
         <span class="calc">${fases[f].sort((a, b) => a.construir.orden - b.construir.orden).map(p => `${esc(p.nombre)} (nivel ${esc(p.construir.nivel)})`).join(', ')}</span>
-        ${S.fase === f ? `<div class="botones"><button class="b prim" data-act="construir-fase" data-id="${esc(f)}">Pedir a Claude un plan para empezar esta fase</button></div>` : ''}</div>`).join('')}</div>`;
+        ${S.fase === f ? `<div class="botones"><button class="b prim" data-act="construir-fase" data-id="${esc(f)}">Pedir al agente un plan para empezar esta fase</button></div>` : ''}</div>`).join('')}</div>`;
   }
   return h;
 }
 function panelPronto(m) {
   const md = modoDe(S.lente);
   const que = {
-    medir: 'Pintará en el mapa el tráfico y el tiempo de cada conexión, y explicará el cuello de botella en una frase con cifras. Los datos saldrán de trazas y registros reales, o de pruebas que Claude lance y mida.',
-    disenar: 'Podrás dibujar piezas y conexiones nuevas. Quedarán como diseño hasta que Claude las construya; entonces pasarán a Revisar.',
+    medir: 'Pintará en el mapa el tráfico y el tiempo de cada conexión, y explicará el cuello de botella en una frase con cifras. Los datos saldrán de trazas y registros reales, o de pruebas que el agente lance y mida.',
+    disenar: 'Podrás dibujar piezas y conexiones nuevas. Quedarán como diseño hasta que el agente las construya; entonces pasarán a Revisar.',
     operar: 'Máquinas, contenedores, redes, copias y alertas, en vivo. Reiniciar, lanzar una copia o desplegar siempre pedirá tu aprobación.',
     agentes: 'Las sesiones de Claude como piezas: qué hace cada una, quién manda a quién, qué gastan y con qué límites.'}[S.lente];
   return `<div><h2>${esc(md.t)}</h2><p class="ayuda">${esc(md.d)}</p></div><div class="tarjeta"><h3>Aún no está</h3><p style="margin:0">${esc(que)}</p></div>`;
@@ -3107,7 +3118,7 @@ function pintarFranja() {
     return `<li class="${p.estado === 'hecha' ? 'pet-hecha' : c ? 'en-cola' : ''}">
     <div class="fila"><b>${esc(p.texto || p.tipo || '')}</b>${p.estado === 'hecha' ? estado('hecha') : p.recogida ? `<span class="est tiene"><span class="giro"></span>trabajando en ella: ${esc(p.recogida.por)}</span>${consDePet(p) ? ` <button class="b" data-ver-cons="${consDePet(p).id}">Ver su consola</button>` : ''}` : chipCola(c)}</div>
     ${c ? `<span class="ayuda">${fraseCola(p, c)}</span>` : ''}
-    <span class="ayuda">${chipSis(p.sis)} · ${esc(cuandoT(p.ts, p.hora))}${p.respuesta ? ' · Claude: ' + enlazarCitas(p.respuesta, p.sis) : ''}${c ? ` <button class="b" data-retirar="${p.id}" title="Quitarla de la cola: nadie la ha empezado">Retirar</button>` : ''}</span></li>`;
+    <span class="ayuda">${chipSis(p.sis)} · ${esc(cuandoT(p.ts, p.hora))}${p.respuesta ? ' · El agente: ' + enlazarCitas(p.respuesta, p.sis) : ''}${c ? ` <button class="b" data-retirar="${p.id}" title="Quitarla de la cola: nadie la ha empezado">Retirar</button>` : ''}</span></li>`;
   };
   const hechas = ps.filter(p => p.estado === 'hecha').slice().reverse().slice(0, 25);
   $('#lista-pets').innerHTML = (pend.length ? `<li class="pets-titulo">Sin terminar · ${pend.length}</li>` + pend.map(unaPet).join('') : '')
@@ -3142,10 +3153,10 @@ function estadoCambio(m, ch) {
   if (aplicado(ch)) return {k: 'aplicado', t: 'Aplicado', bloquea: true};
   if (ch.estado === 'rechazado' || dec?.voto === 'rechazar') return {k: 'rechazado', t: 'Rechazado', bloquea: true, p};
   if (p?.estado === 'pendiente') return {k: p.recogida ? 'en-curso' : 'en-cola', bloquea: true, p,
-    t: dec?.voto === 'cambios' ? (p.recogida ? 'Claude lo está rehaciendo' : 'Rehacer · en cola') : (p.recogida ? 'Claude lo está aplicando' : 'Aprobado · en cola')};
+    t: dec?.voto === 'cambios' ? (p.recogida ? 'El agente lo está rehaciendo' : 'Rehacer · en cola') : (p.recogida ? 'El agente lo está aplicando' : 'Aprobado · en cola')};
   // Claude rehízo la propuesta con tu nota: vuelve a estar por decidir.
   if (dec?.voto === 'cambios' && p?.estado === 'hecha') return {k: 'rehecho', t: 'Propuesta rehecha: vuelve a decidir', p};
-  if (dec?.voto === 'aprobar') return {k: 'aprobado', t: p?.estado === 'hecha' ? 'Aprobado · Claude respondió' : 'Aprobado', bloquea: true, p};
+  if (dec?.voto === 'aprobar') return {k: 'aprobado', t: p?.estado === 'hecha' ? 'Aprobado · el agente respondió' : 'Aprobado', bloquea: true, p};
   if (dec?.voto === 'cambios') return {k: 'en-cola', t: 'Pediste cambios', bloquea: true, p};
   return {k: 'por-decidir', t: 'Por decidir'};
 }
@@ -3153,7 +3164,7 @@ function estadoCambio(m, ch) {
 const porDecidir = m => m.cambios.filter(c => ['por-decidir', 'rehecho'].includes(estadoCambio(m, c).k));
 const chipCambio = e => `<span class="est-enc e-${e.k}">${['en-cola', 'en-curso'].includes(e.k) ? '<span class="giro"></span>' : ''}${esc(e.t)}</span>`;
 // Lo que respondió Claude a una petición hecha, en una línea (con fecha).
-const respuestaDe = p => p?.estado === 'hecha' && p.respuesta ? `<p class="resp-claude"><b>Claude respondió ${esc(aLas(p.ts_resuelta, p.resuelta))}:</b> ${enlazarCitas(p.respuesta, p.sis)}</p>` : '';
+const respuestaDe = p => p?.estado === 'hecha' && p.respuesta ? `<p class="resp-claude"><b>El agente respondió ${esc(aLas(p.ts_resuelta, p.resuelta))}:</b> ${enlazarCitas(p.respuesta, p.sis)}</p>` : '';
 
 const ACTS_PIDEN = new Set(['arreglar', 'estudiar', 'auditar', 'carga', 'medir', 'pantallas', 'estado', 'alerta-claude', 'operar-accion', 'cobertura-claude', 'alertas-unir',
   'construir-pieza', 'construir-fase', 'discutir-pieza', 'gh-revisar', 'gh-issue', 'ysi-claude', 'sesion-pregunta', 'poner-al-dia', 'al-dia-repasar']);
@@ -3176,12 +3187,12 @@ function marcarPedidos() {
     }
     if (!b.dataset.pedido) b.dataset.orig = b.innerHTML;
     const c = p.recogida ? null : colaDe(p);
-    const txt = p.recogida ? 'Claude está en ello' : c.veConsolas && !c.cons ? 'Solicitado · falta abrir Claude Code' : c.libres >= c.pos ? 'Solicitado · entregándolo…' : `Solicitado · en cola nº ${c.pos}`;
+    const txt = p.recogida ? 'El agente está en ello' : c.veConsolas && !c.cons ? (fueraDeAqui(p.sis) ? 'Solicitado · el proyecto no está en esta máquina' : `Solicitado · falta abrir ${agenteDe(p.sis || '').nombre}`) : c.libres >= c.pos ? 'Solicitado · entregándolo…' : `Solicitado · en cola nº ${c.pos}`;
     const html = `<span class="giro"></span>${esc(txt)}`;
     if (b.innerHTML !== html) b.innerHTML = html;
     if (!b.disabled) b.disabled = true;
     b.classList.add('pedido'); b.dataset.pedido = p.id;
-    b.title = p.recogida ? `La tiene ${p.recogida.por}. Cuando acabe, el botón vuelve.` : 'Ya está pedido: espera a que Claude lo recoja. Míralo en Peticiones.';
+    b.title = p.recogida ? `La tiene ${p.recogida.por}. Cuando acabe, el botón vuelve.` : 'Ya está pedido: espera a que el agente lo recoja. Míralo en Peticiones.';
   }
 }
 { let pendiente = false;
@@ -3189,14 +3200,19 @@ function marcarPedidos() {
     .observe(document.body, {childList: true, subtree: true}); }
 // La consola que tiene una petición: la de la sesión que la recogió.
 const consDePet = p => p.recogida?.pid ? (S.cons || []).find(t => t.viva && t.pid === p.recogida.pid) : null;
+/* Si el agente de una consola trabaja o espera: lo que dice el servidor (de Claude Code, su sesión; de los demás, su
+   último aviso) o, si no, la sesión conectada con su proceso. */
+const estadoCons = t => t.estado || (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
+/* El agente con que se abren las consolas de un proyecto (Claude Code salvo que se elija otro) y su nombre corto. */
+const agenteDe = sis => { const c = S.cuentaDe[sis] || {}; return {id: c.agente || 'claude', nombre: c.agente_nombre || 'Claude Code', corto: (c.agente_nombre || 'Claude Code').split(' ')[0], empresa: c.empresa || 'Anthropic',
+  puede: (c.agentes || []).find(a => a.id === (c.agente || 'claude'))?.puede || {}}; };
 function colaDe(p) {
   const dir = p.carpeta || MOD[p.sis]?.sistema.fuente?.ruta || '';
   const fila = (S.peticiones || []).filter(x => x.estado === 'pendiente' && !x.recogida && (x.carpeta || MOD[x.sis]?.sistema.fuente?.ruta || '') === dir)
     .sort((a, b) => (a.ts || 0) - (b.ts || 0) || a.id - b.id);
   const toca = cwd => !!dir && !!cwd && (cwd === dir || cwd.startsWith(dir + '/') || dir.startsWith(cwd + '/'));
-  const cons = (S.cons || []).filter(t => t.orden === 'claude' && t.viva && toca(t.cwd));
-  const estado = t => (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
-  const libres = cons.filter(t => estado(t) === 'esperando').length;
+  const cons = (S.cons || []).filter(t => t.orden !== 'shell' && t.viva && toca(t.cwd));
+  const libres = cons.filter(t => estadoCons(t) === 'esperando').length;
   return {pos: fila.findIndex(x => x.id === p.id) + 1, total: fila.length, cons: cons.length, libres, trab: cons.length - libres, dir, sis: p.sis,
     veConsolas: S.puerta !== 'aparato'};
 }
@@ -3208,7 +3224,7 @@ function botonClaudePet(id, texto, prim) {
   return `<button class="b${prim ? ' prim' : ''}" data-act="abrir-claude-pet" data-sis="${esc(id)}">${texto}</button>`;
 }
 function chipCola(c) {
-  if (c.veConsolas && !c.cons) return `<span class="est sin">${fueraDeAqui(c.sis) ? 'el proyecto no está en esta máquina' : 'sin consola de Claude Code que la recoja'}</span>`;
+  if (c.veConsolas && !c.cons) return `<span class="est sin">${fueraDeAqui(c.sis) ? 'el proyecto no está en esta máquina' : 'sin consola de agente que la recoja'}</span>`;
   if (c.libres >= c.pos) return `<span class="est entrega"><span class="giro"></span>entregándola a una consola libre…</span>`;
   const puestos = c.total <= 8 ? `<span class="cola-puestos" aria-hidden="true">${Array.from({length: c.total}, (_, i) => `<i class="${i + 1 === c.pos ? 'yo' : ''}"></i>`).join('')}</span>` : '';
   return `<span class="est cola" title="Puesto ${c.pos} de ${c.total} en la cola de esta carpeta"><span class="giro"></span>en cola<span class="n">${c.pos}</span></span>${puestos}`;
@@ -3220,10 +3236,10 @@ const fraseFuera = (carpeta, n = 1) => n === 1 ? `${carpeta} no está en esta m�
 function fraseCola(p, c) {
   const carpeta = esc(c.dir.replace(/^\/home\/[^/]+/, '~'));
   if (c.veConsolas && !c.cons && fueraDeAqui(p.sis)) return fraseFuera(carpeta);
-  if (c.veConsolas && !c.cons) return `No hay ninguna consola de Claude Code abierta en ${carpeta}: ábrela y la recogerá sola. ${botonClaudePet(p.sis || '', 'Abrir Claude Code aquí')}`;
+  if (c.veConsolas && !c.cons) return `No hay ninguna consola de agente abierta en ${carpeta}: ábrela y la recogerá sola. ${botonClaudePet(p.sis || '', `Abrir ${esc(agenteDe(p.sis || '').nombre)} aquí`)}`;
   if (c.libres >= c.pos) return 'Hay una consola esperando: le llega en un par de segundos.';
   const delante = c.pos - 1 - c.libres;
-  const quien = c.cons ? `${pl(c.trab, 'consola trabajando', 'consolas trabajando')} en ${carpeta}` : 'las sesiones de Claude';
+  const quien = c.cons ? `${pl(c.trab, 'consola trabajando', 'consolas trabajando')} en ${carpeta}` : 'los agentes';
   return `${delante > 0 ? `${pl(delante, 'petición va', 'peticiones van')} antes. ` : 'Es la siguiente. '}Se escribirá sola en la primera consola que acabe (${quien}). No hace falta pedirla otra vez.`;
 }
 /* ---------- ¿Está Claude trabajando? ----------
@@ -3252,9 +3268,9 @@ function pintarActividad() {
   el.hidden = false;
   const trab = ss.filter(x => x.trabaja), con = ss.filter(x => x.conectada);
   const nombres = l => l.slice(0, 2).map(x => x.nombre).join(', ') + (l.length > 2 ? ` y ${l.length - 2} más` : '');
-  if (trab.length) { el.className = 'trabaja'; el.innerHTML = `<span class="punto"></span>Trabajando: ${esc(nombres(trab))}`; el.title = 'Sesiones de Claude trabajando ahora: ' + trab.map(x => x.nombre).join(', '); }
+  if (trab.length) { el.className = 'trabaja'; el.innerHTML = `<span class="punto"></span>Trabajando: ${esc(nombres(trab))}`; el.title = 'Agentes trabajando ahora: ' + trab.map(x => x.nombre).join(', '); }
   else if (con.length) { el.className = 'espera'; el.innerHTML = `<span class="punto"></span>${pl(con.length, 'sesión conectada', 'sesiones conectadas')}, esperando`; el.title = con.map(x => x.nombre).join(', '); }
-  else { el.className = 'nadie'; el.innerHTML = `<span class="punto"></span>Ninguna sesión de Claude conectada${S.puerta !== 'aparato' ? ' <button class="b" data-act="abrir-claude">Abrir Claude Code</button>' : ''}`; el.title = 'Las peticiones esperan hasta que una sesión de Claude conectada a PactoCode las recoja.'; }
+  else { el.className = 'nadie'; el.innerHTML = `<span class="punto"></span>Ningún agente conectado${S.puerta !== 'aparato' ? ` <button class="b" data-act="abrir-claude">Abrir ${esc(agenteDe(consPagina()).nombre)}</button>` : ''}`; el.title = 'Las peticiones esperan hasta que un agente conectado a PactoCode las recoja.'; }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a-lente]'); if (!b) return; parar(); S.lente = b.dataset.aLente; pintar(); });
 document.addEventListener('click', async e => {
@@ -3275,9 +3291,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act="abrir-claude-pet"]'); if (!b) return;
   // La consola se abre en el proyecto de la petición, sin cambiar de página.
   S.consVer = b.dataset.sis || ''; $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false);
-  $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); pintarCons(); abrirCons('claude');
+  $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); pintarCons(); abrirCons('agente');
 });
-$('#claude-act').addEventListener('click', e => { if (e.target.closest('[data-act="abrir-claude"]')) { S.consVer = consPagina(); $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('claude'); } });
+$('#claude-act').addEventListener('click', e => { if (e.target.closest('[data-act="abrir-claude"]')) { S.consVer = consPagina(); $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true); abrirCons('agente'); } });
 
 /* ---------- consolas: Claude Code o la shell, en pestañas, cada proyecto con las suyas ---------- */
 const TERMS = {}; S.cons = []; S.consAct = {};
@@ -3302,7 +3318,10 @@ function chipSis(id) {
 }
 // Lleva a una consola sin cambiar de página: elige su proyecto en la columna y la abre.
 function verConsola(id) {
-  const t = (S.cons || []).find(x => x.id === id); if (!t) return toast('Esa consola ya no existe.');
+  const t = (S.cons || []).find(x => x.id === id);
+  // Un aviso de una consola que ya no está (se cerró, o se reabrió tras un reinicio con otro número): se quita, que no
+  // se quede en "Te necesita" un botón que no lleva a ninguna parte.
+  if (!t) { if (avisoDe(id)) { S.avisos = S.avisos.filter(a => a.id !== id); pintarAvisos(); } return toast('Esa consola ya no existe.'); }
   $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true);
   S.consVer = t.sis || ''; S.consAct[S.consVer] = id; pintarCons();
 }
@@ -3369,8 +3388,8 @@ function pegarAparte(term, el, id, enviar) {
   const subir = async blob => {
     try {
       const r = await fetch(`/api/terminal/imagen?id=${id}`, {method: 'POST', headers: {'Content-Type': blob.type}, body: blob});
-      if (!r.ok) toast((await r.json().catch(() => ({}))).error || `No se pudo pegar la imagen (${r.status}).`);
-    } catch { toast('No se pudo pegar la imagen.'); }
+      if (!r.ok) toast((await r.json().catch(() => ({}))).error || `No se pudo pegar la imagen (${r.status}).`, 'Consola: pegar imagen');
+    } catch { toast('No se pudo pegar la imagen.', 'Consola: pegar imagen'); }
     term.focus();
   };
   el.addEventListener('paste', async ev => {
@@ -3399,23 +3418,68 @@ function ponerTema(t) {
 }
 $('#tema').value = document.documentElement.dataset.tema || '';
 $('#tema').addEventListener('change', e => ponerTema(e.target.value));
+/* Las pestañas que no se ven no tienen ancho, y xterm se quedaría en 80×24. Pero el programa de la consola (Claude Code)
+   escribe para el tamaño de la consola de verdad y coloca el texto moviendo el cursor: pintado a otro ancho, sale
+   descolocado y no se arregla al ensancharlo. Así que lo que no se ve, y lo que ya había en pantalla al conectar, se
+   pinta al tamaño real de la consola (el que da su ficha) o, si el proceso de las consolas no lo dice, al último que
+   tuvo una consola a la vista en esta página. */
+let tamArea = null;
+const tamDe = id => (S.cons || []).find(t => t.id === Number(id))?.tam || tamArea;
+function aTamReal(id) {
+  const x = TERMS[id]; if (!x || (!x.el.hidden && x.el.offsetWidth)) return;
+  const c = tamDe(id); if (c && (x.term.cols !== c[0] || x.term.rows !== c[1])) x.term.resize(c[0], c[1]);
+}
+/* Al conectar llega antes lo que ya había en pantalla, en bruto: es lo último que escribió el programa, no su pantalla
+   entera, y puede venir de otro ancho. La primera vez que la consola se ve con su tamaño de verdad tras cada conexión,
+   el PTY se encoge una columna y vuelve: dos SIGWINCH, y Claude Code (o la shell) se pinta entero otra vez al ancho de
+   ahora, encima de lo repetido. Las esperas dejan llegar la repetición y que los dos cambios no se junten en uno. */
+function repintarCons(ws, term) {
+  setTimeout(() => {
+    if (ws.readyState !== 1 || term.cols < 21) return;
+    ws.send(JSON.stringify({tam: [term.cols - 1, term.rows]}));
+    setTimeout(() => { if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); }, 150);
+  }, 400);
+}
 function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
   const el = document.createElement('div'); el.dataset.term = t.id; $('#cons-area').appendChild(el);
   const term = new Terminal({fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", "Symbols Nerd Font Mono", "JetBrains Mono", ui-monospace, monospace', fontSize: 13, cursorBlink: true, scrollback: 5000,
     theme: temaConsola()});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
-  const tam = () => { if (el.hidden || !el.offsetWidth) return; try { fit.fit(); } catch {} if (ws.readyState === 1) ws.send(JSON.stringify({tam: [term.cols, term.rows]})); };
-  ws.onopen = tam;
+  const c0 = t.tam || tamArea; if (c0) term.resize(c0[0], c0[1]);
+  const x = {term, fit, ws: null, el, tam: null};
+  let porRepintar = false;
+  const tam = x.tam = () => {
+    if (el.hidden || !el.offsetWidth) return aTamReal(t.id);
+    try { fit.fit(); } catch {} tamArea = [term.cols, term.rows];
+    if (x.ws?.readyState !== 1) return;
+    x.ws.send(JSON.stringify({tam: [term.cols, term.rows]}));
+    if (porRepintar) { porRepintar = false; repintarCons(x.ws, term); }
+  };
+  /* La consola vive en su propio proceso (pactocode --consolas); el WebSocket pasa por el servidor. Si el servidor se
+     reinicia (systemctl --user restart pactocode, a menudo desde la propia consola), el WebSocket se cae pero la consola
+     sigue: se vuelve a conectar sola. Al conectar, el proceso de las consolas manda antes lo que ya había en pantalla,
+     así que la pantalla se limpia primero para no verlo dos veces. */
+  let intento = 0, avisada = false;
+  const conectar = () => {
+    if (TERMS[t.id] !== x) return;
+    const ws = x.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
+    let abierta = false;
+    ws.onopen = () => { abierta = true; if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
+    ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
+    ws.onclose = () => {
+      if (TERMS[t.id] !== x || x.ws !== ws) return;
+      if (abierta && !avisada) { term.write('\r\n\x1b[2m[desconectada de PactoCode: reconectando…]\x1b[0m\r\n'); avisada = true; }
+      setTimeout(conectar, Math.min(500 * 2 ** intento++, 5000));
+    };
+  };
   el.addEventListener('focusin', tam);
-  ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
-  ws.onclose = () => { if (TERMS[t.id]) term.write('\r\n\x1b[2m[desconectada de PactoCode]\x1b[0m\r\n'); };
-  const enviar = d => { if (d && ws.readyState === 1) ws.send(JSON.stringify({in: d})); };
+  const enviar = d => { if (d && x.ws?.readyState === 1) x.ws.send(JSON.stringify({in: d})); };
   term.onData(enviar);
   componerAparte(term, el, enviar);
   pegarAparte(term, el, t.id, enviar);
-  return TERMS[t.id] = {term, fit, ws, el, tam};
+  TERMS[t.id] = x; conectar();
+  return x;
 }
 /* ---------- Te necesita: las consolas que esperan a la persona ----------
    Lo avisa el gancho de Claude Code de cada consola (~/.claude/pactocode-aviso.sh): pide un permiso, lleva rato
@@ -3446,7 +3510,7 @@ $('#form-tarea').addEventListener('submit', async e => {
   try {
     const r = await fetch('/api/tareas/crear', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.tareaSis, nombre: String(f.get('nombre')).trim(), encargo: String(f.get('encargo'))})});
     const v = await r.json(); if (v.error) { $('#msg-tarea').textContent = v.error; return; }
-    $('#dlg-tarea').close(); toast(v.aviso || `Tarea ${v.nombre}: rama ${v.rama}, Claude Code trabajando en su carpeta.`);
+    $('#dlg-tarea').close(); toast(v.aviso || `Tarea ${v.nombre}: rama ${v.rama}, el agente trabajando en su carpeta.`);
     S.cons = await (await fetch('/api/terminales')).json();
     if (v.consola != null) verConsola(v.consola); else pintarCons();
   } catch (x) { $('#msg-tarea').textContent = 'No se pudo: ' + x.message; } finally { $('#ok-tarea').disabled = false; }
@@ -3520,13 +3584,14 @@ function pintarBarra() {
   const act = S.consAct[consSis()], t = (S.cons || []).find(x => x.id === act);
   if (!t) { el.innerHTML = ''; return; }
   const b = BARRAS[act];
-  if (!b) { el.innerHTML = t.orden === 'claude' ? '<span class="viejo">Los datos de esta sesión (cuenta, modelo, contexto, uso) salen cuando Claude Code pinta su barra de estado: en las consolas abiertas desde ahora.</span>' : ''; return; }
+  if (!b) { el.innerHTML = t.orden === 'claude' ? '<span class="viejo">Los datos de esta sesión (cuenta, modelo, contexto, uso) salen cuando Claude Code pinta su barra de estado: en las consolas abiertas desde ahora.</span>'
+    : t.orden !== 'shell' ? `<span class="viejo">${esc(t.titulo)} · cuenta ${esc(t.cuenta || 'desarrollo')}: este agente no da modelo, contexto ni cuota a PactoCode (sin datos).</span>` : ''; return; }
   const n = v => v == null ? null : Math.round(v), cls = v => v >= 80 ? 'alto' : v >= 50 ? 'medio' : 'ok';
   const rl = b.rl || {}, c5 = n(rl.five_hour?.used_percentage), c7 = n(rl.seven_day?.used_percentage), ctx = n(b.contexto);
   const ancho = s2 => s2 ? enCuanto(s2).replace('en ', '') : '';
   const edad = Date.now() / 1000 - (b.t || 0);
   el.innerHTML = [
-    b.correo && `<span class="s cu" title="Cuenta de Claude Code de esta sesión">${esc(b.correo.split('@')[0])}</span>`,
+    b.correo && `<span class="s cu" title="Cuenta de esta sesión">${esc(b.correo.split('@')[0])}</span>`,
     b.nombre && `<span class="s nom" title="Nombre de la sesión">${esc(b.nombre)}</span>`,
     b.cwd && `<span class="s">${esc(b.cwd.replace(/^\/home\/[^/]+/, '~'))}${b.rama ? ' · ' + esc(b.rama) : ''}</span>`,
     b.modelo && `<span class="s">${esc(b.modelo)}${b.esfuerzo ? ' · eff:' + esc(b.esfuerzo) : ''}</span>`,
@@ -3551,22 +3616,24 @@ function pintarCons() {
   pintarConsProys(sis);
   let act = S.consAct[sis]; if (!mias.some(t => t.id === act)) act = S.consAct[sis] = mias.length ? mias[mias.length - 1].id : null;
   const nom = sis ? (MOD[sis]?.sistema.nombre || sis) : 'Inicio';
-  const puede = !sis || MOD[sis]?.sistema.fuente?.ruta;
-  const etq = t => t.titulo;
+  // Sin carpeta en esta máquina (el proyecto está en otro ordenador, o se movió), no hay dónde abrir una consola.
+  const fuera = !!sis && fueraDeAqui(sis), puede = (!sis || MOD[sis]?.sistema.fuente?.ruta) && !fuera;
+  const etq = t => t.titulo, ag = agenteDe(sis);
   const pestana = t => `<span style="--c:${colorSis(t.sis)}" class="cons-tab ${t.viva ? '' : 'muerta'} ${avisoDe(t.id) ? 'pide' : ''}" role="tab" tabindex="0" aria-selected="${t.id === act}" data-cons="${t.id}" title="${esc(t.cwd)}${t.cuenta ? ' · cuenta ' + esc(t.cuenta) : ''}">${esc(etq(t))}${t.cuenta && (S.cuentaDe[sis]?.cuentas?.length > 1) ? `<span class="calc" style="margin-left:4px">· ${esc(t.cuenta)}</span>` : ''}${t.viva ? '' : ' (terminada)'}<button class="x" data-cons-cerrar="${t.id}" aria-label="Cerrar ${esc(t.titulo)}">×</button></span>`;
   // Con varias carpetas a la vista, las pestañas van en grupos con la etiqueta de su proyecto (que lleva a él).
   $('#cons-tabs').innerHTML = mias.map(pestana).join('')
-    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selCuenta(sis)}<button class="b prim" data-cons-nueva="claude">+ Claude Code</button><button class="b" data-cons-nueva="tarea" title="Claude Code en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
+    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selAgente(sis)}${selCuenta(sis)}<button class="b prim" data-cons-nueva="${esc(ag.id)}">+ ${esc(ag.nombre)}</button><button class="b" data-cons-nueva="tarea" title="${esc(ag.nombre)} en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
   $('#cons-aviso').textContent = puede ? (S.cuentaDe[sis]?.aviso || '') : '';
   $('#cons-vacio').hidden = !!act;
-  $('#cons-vacio').textContent = puede ? `Sin consolas en ${nom}. Abre Claude Code (ya conectado a PactoCode) o una shell, en su carpeta.` : `${nom} no dice dónde está su código: no se puede abrir una consola en su carpeta.`;
+  $('#cons-vacio').textContent = fuera ? `${(MOD[sis].sistema.fuente.ruta || '').replace(/^\/home\/[^/]+/, '~')} no está en esta máquina: aquí no se pueden abrir consolas de ${nom}. Clona el proyecto en esa carpeta o trabaja en él desde el PactoCode del ordenador que lo tiene.`
+    : puede ? `Sin consolas en ${nom}. Abre ${ag.nombre} (ya conectado a PactoCode) o una shell, en su carpeta.` : `${nom} no dice dónde está su código: no se puede abrir una consola en su carpeta.`;
   if (!act) { Object.values(TERMS).forEach(x => x.el.hidden = true); pintarBarra(); return; }
   cargarXterm().then(() => {
     mias.forEach(t => enchufar(t));
-    Object.entries(TERMS).forEach(([id, x]) => { x.el.hidden = Number(id) !== act; });
+    Object.entries(TERMS).forEach(([id, x]) => { x.el.hidden = Number(id) !== act; aTamReal(id); });
     const x = TERMS[act]; if (x) { requestAnimationFrame(() => { x.tam(); x.term.focus(); }); }
     pintarBarra();
-  }).catch(err => toast(err.message));
+  }).catch(err => toast(err.message, 'Consolas'));
 }
 /* La columna de proyectos: los que tienen consolas, más el de la página (para abrir la primera) y el que se ve. Cada
    uno con su color, cuántas tiene y si alguna trabaja o espera. Un clic lleva a la vez a su mapa y a sus consolas
@@ -3574,7 +3641,7 @@ function pintarCons() {
 function pintarConsProys(sel) {
   const ids = new Set((S.cons || []).map(t => t.sis || '')); ids.add(consPagina()); ids.add(sel);
   const orden = [...ids].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : nomSisC(a).localeCompare(nomSisC(b))));
-  const estado = t => t.orden !== 'claude' ? 'shell' : (S.conectadas || []).find(x => x.pid === t.pid)?.estado;
+  const estado = t => t.orden === 'shell' ? 'shell' : estadoCons(t);
   $('#cons-proys').innerHTML = orden.map(id => {
     const ts = (S.cons || []).filter(t => (t.sis || '') === id && t.viva), trab = ts.filter(t => estado(t) === 'trabajando').length, esp = ts.filter(t => estado(t) === 'esperando').length;
     return `<button class="cp ${(S.avisos || []).some(x => (x.sis || '') === id) ? 'pide' : ''}" style="--c:${colorSis(id)}" data-cons-grupo="${esc(id)}" aria-current="${id === sel}" title="Ir a ${id ? esc(nomSisC(id)) : 'Inicio'} y a sus consolas (${pl(ts.length, 'consola', 'consolas')})">
@@ -3589,7 +3656,8 @@ $('#cons-proys').addEventListener('click', e => {
   if (id ? S.inicio || S.sis !== id : !S.inicio) { S._consPag = id && MOD[id] ? id : ''; location.hash = destino; }
   pintarCons();
 });
-// Con qué cuenta de Claude Code se abren las consolas de cada proyecto (regla de GitHub, área o elegida a mano).
+// Con qué agente (Claude Code, Codex CLI, Gemini CLI) y qué cuenta suya se abren las consolas de cada proyecto (regla
+// de GitHub, área o elegida a mano).
 S.cuentaDe = {};
 function cargarCuenta(sis, forzar) {
   if (!forzar && S.cuentaDe[sis]) return;
@@ -3604,12 +3672,46 @@ function selCuenta(sis) {
   // La automática dice siempre qué cuenta pondría y por qué, también si ahora hay una elegida a mano. Cerrado, el
   // selector enseña solo la cuenta; el porqué, en la lista y al pasar por encima.
   const a = c.auto || (auto ? {cuenta: c.cuenta, porque: c.porque} : null);
-  const tit = `Cuenta de Claude Code (Anthropic) con que se abren las consolas nuevas de este proyecto: ${c.cuenta} (${c.porque}). No cambia la de git ni la de GitHub. Cada consola abierta lleva su cuenta en la pestaña.`;
-  return `<label>Cuenta de Claude <select data-cons-cuenta title="${esc(tit)}">
+  const ag = agenteDe(sis);
+  const tit = `Cuenta de ${ag.nombre} (${ag.empresa}) con que se abren las consolas nuevas de este proyecto: ${c.cuenta} (${c.porque}). No cambia la de git ni la de GitHub. Cada consola abierta lleva su cuenta en la pestaña.`;
+  return `<label>Cuenta <select data-cons-cuenta title="${esc(tit)}">
     <option value=""${auto ? ' selected' : ''}>${a ? `Automática → ${esc(a.cuenta)} (${esc(a.porque)})` : 'Automática'}</option>
     ${c.cuentas.map(x => `<option value="${esc(x.cuenta)}"${!auto && x.cuenta === c.cuenta ? ' selected' : ''}>${esc(op(x))}</option>`).join('')}</select></label>`;
 }
+/* El agente del proyecto. Los no instalados salen apagados. Uno que no avisa solo ni lleva el MCP al lanzarlo pide
+   "Conectar": enseña qué añade a su configuración antes de escribirlo. */
+function selAgente(sis) {
+  const c = S.cuentaDe[sis]; if (!c?.agentes) return '';
+  const ag = agenteDe(sis);
+  const conectar = ag.id !== 'claude' ? `<button class="b" data-cons-conectar title="Añade a la configuración de ${esc(ag.nombre)} (cuenta ${esc(c.cuenta)}) los avisos de Te necesita${ag.puede.mcp_por_orden ? '' : ' y el MCP de PactoCode'}. Te enseña antes qué cambia.">Conectar…</button>` : '';
+  return `<label>Agente <select data-cons-agente title="El programa que se abre en las consolas nuevas de este proyecto. Todos usan el MCP de PactoCode; lo que alguno no sabe dar (cuota, nombre de sesión) sale como sin datos.">
+    ${c.agentes.map(a => `<option value="${esc(a.id)}" title="${esc(a.nombre)}, de ${esc(a.empresa)}"${a.id === ag.id ? ' selected' : ''}${a.instalado ? '' : ' disabled'}>${esc(a.nombre)}${a.instalado ? '' : ' (no está en esta máquina)'}</option>`).join('')}</select></label>${conectar}`;
+}
+async function conectarAgente(sis) {
+  const c = S.cuentaDe[sis], ag = agenteDe(sis);
+  const pedir = aplicar => fetch('/api/agente/conectar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({agente: ag.id, cuenta: c.cuenta, aplicar})}).then(r => r.json());
+  const v = await pedir(false); if (v.error) return toast(v.error);
+  if (v.hecho) return toast(v.que);
+  let d = $('#dlg-conectar');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dlg-conectar'; d.className = 'dlg-atajos'; document.body.append(d); }
+  d.innerHTML = `<h3 style="margin-top:0">Conectar ${esc(ag.nombre)} con PactoCode</h3>
+    <p>Se cambia <code>${esc(v.fichero.replace(/^\/home\/[^/]+/, '~'))}</code> (cuenta ${esc(c.cuenta)}): sus ganchos avisarán a Te necesita${ag.puede.mcp_por_orden ? '' : ' y usará el MCP de PactoCode'}. Lo que ya tenía se queda; se guarda una copia del fichero de antes.</p>
+    <pre style="max-height:40vh;overflow:auto;font-size:12px">${esc(v.despues)}</pre>
+    <div class="fila"><button class="b prim" data-ok>Conectar</button><button class="b" data-no>Cancelar</button></div>`;
+  d.showModal();
+  d.onclick = async e => {
+    if (e.target.closest('[data-no]') || e.target === d) return d.close();
+    if (!e.target.closest('[data-ok]')) return;
+    const r = await pedir(true); d.close(); toast(r.error || r.que);
+  };
+}
 $('#cons-tabs').addEventListener('change', async e => {
+  if (e.target.matches('[data-cons-agente]')) {
+    const sis = consSis();
+    const r = await fetch('/api/cuenta', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, agente: e.target.value})});
+    const v = await r.json(); if (v.error) return toast(v.error);
+    S.cuentaDe[sis] = v; pintarCons(); return toast(`Las consolas nuevas de este proyecto se abrirán con ${v.agente_nombre}.`);
+  }
   if (!e.target.matches('[data-cons-cuenta]')) return;
   const sis = consSis();
   const r = await fetch('/api/cuenta', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, cuenta: e.target.value})});
@@ -3628,6 +3730,7 @@ async function abrirCons(que) {
 $('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden; $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); leerBarras(); });
 $('#cons-tabs').addEventListener('click', async e => {
   const n = e.target.closest('[data-cons-nueva]'); if (n) return n.dataset.consNueva === 'tarea' ? pedirTarea(consSis()) : abrirCons(n.dataset.consNueva);
+  if (e.target.closest('[data-cons-conectar]')) return conectarAgente(consSis());
   const c = e.target.closest('[data-cons-cerrar]');
   if (c) { e.stopPropagation(); const id = Number(c.dataset.consCerrar); const t = S.cons.find(x => x.id === id);
     if (t?.viva && !confirmarCierre(t)) return;
@@ -3710,7 +3813,7 @@ function tarjetaMovil() {
   const lista = ap.length ? `<ul class="lista">${ap.map(a => `<li><div class="fila" style="justify-content:space-between;gap:8px"><span><b>${esc(a.nombre)}</b><br><span class="calc">vinculado ${esc(aLas(a.creado))} · usado ${esc(aLas(a.usado))}</span></span><button class="b" data-quitar-aparato="${esc(a.id)}">Quitar</button></div></li>`).join('')}</ul>` : '';
   const qr = S.qrMovil;
   return `<div class="tarjeta" style="margin-top:14px"><h3>Móvil</h3>
-    <p class="ayuda" style="margin:0 0 8px">Sigue el trabajo desde el móvil: lo que te espera, qué hace Claude y cómo están los servidores. Cada aparato se vincula una vez y lo puedes quitar cuando quieras.</p>
+    <p class="ayuda" style="margin:0 0 8px">Sigue el trabajo desde el móvil: lo que te espera, qué hacen los agentes y cómo están los servidores. Cada aparato se vincula una vez y lo puedes quitar cuando quieras.</p>
     ${S.puertaAparatos ? `<div class="fila" style="gap:8px;flex-wrap:wrap"><input id="movil-url" style="flex:1;min-width:220px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit" placeholder="Dirección con la que el móvil llega a este ordenador" value="${esc(S.urlMovil || '')}"><button class="b prim" data-act="vincular-movil">Vincular un móvil</button></div>
       <p class="calc" style="margin:4px 0 0">Puerta del móvil: ${esc(S.puertaAparatos)}. Si la dejas vacía, el enlace usa esa dirección.</p>`
       : `<p style="margin:0">La puerta del móvil está cerrada. Se abre arrancando PactoCode con <code>PACTOCODE_REMOTO=127.0.0.1:8941</code> y llegando a ella por tu red privada (pregunta 6 de UX.md). Nunca se abre sola a internet.</p>`}
@@ -3757,7 +3860,7 @@ async function pedir(tipo, texto, refDada) {
   // El último botón pulsado (no el que tiene el foco: WebKit no enfoca un botón al pulsarlo).
   const boton = ultimoBoton()?.closest('button[data-act]') || null;
   const ref = refDada || (boton ? claveBoton(boton) : null);
-  if (['construir', 'arreglar'].includes(tipo) && !(await confirmarAparato(tipo === 'construir' ? 'Mandar construir a Claude: cambiará el código.' : 'Pedir a Claude que lo arregle: cambiará el código.'))) return;
+  if (['construir', 'arreglar'].includes(tipo) && !(await confirmarAparato(tipo === 'construir' ? 'Mandar construir al agente: cambiará el código.' : 'Pedir al agente que lo arregle: cambiará el código.'))) return;
   const m = M();
   // La misma petición ya pendiente: no se duplica; se dice dónde está.
   const igual = (S.peticiones || []).find(p => p.estado === 'pendiente' && p.sis === m.sistema.id && (p.texto === texto || (ref && p.ref === ref)
@@ -3779,13 +3882,13 @@ async function pedir(tipo, texto, refDada) {
 S.misPedidos = {};
 function avisarPedido(id, texto) {
   const b = ultimoBoton();
-  if (b?.tagName === 'BUTTON' && !b.closest('#franja') && !b.dataset.act) { b.textContent = 'Pedido a Claude ✓'; b.disabled = true; }
+  if (b?.tagName === 'BUTTON' && !b.closest('#franja') && !b.dataset.act) { b.textContent = 'Pedido al agente ✓'; b.disabled = true; }
   if (id != null) S.misPedidos[id] = 'pendiente';
   const ss = sesionesClaude() || [];
   const corto = String(texto || '').split(/[.:\n]/)[0].slice(0, 90);
   const p = (S.peticiones || []).find(x => x.id === id), c = p && !p.recogida ? colaDe(p) : null;
   $('#franja-msg').textContent = `Pedido: "${corto}". ` + (c && c.veConsolas && c.cons ? (c.libres >= c.pos ? 'Se lo doy ahora a una consola libre.' : `En cola, puesto ${c.pos}: la recogerá la primera consola que acabe.`)
-    : ss.some(x => x.conectada) ? 'En cola: la recogerá Claude en cuanto quede libre.' : 'No hay ninguna sesión de Claude conectada: abre una para que lo recoja.');
+    : ss.some(x => x.conectada) ? 'En cola: la recogerá un agente en cuanto quede libre.' : 'No hay ningún agente conectado: abre uno para que lo recoja.');
   $('#n-pets').classList.add('latido'); setTimeout(() => $('#n-pets').classList.remove('latido'), 1200);
 }
 /* ¿Sigue valiendo el mapa? El servidor compara las citas fichero:línea con el código de ahora (con git, desde el commit
@@ -3802,9 +3905,9 @@ function avisoFrescura(m) {
   }
   const v = f?.v; if (!v?.aviso) return '';
   return `<span class="fresc"><b>El mapa puede estar viejo.</b> ${esc(v.aviso.replace(/^Ojo, el mapa puede estar viejo: /, ''))}
-    <button class="b" data-act="poner-al-dia">Pedir a Claude que lo ponga al día</button></span>`;
+    <button class="b" data-act="poner-al-dia">Pedir al agente que lo ponga al día</button></span>`;
 }
-/* ¿Va la copia local por detrás de GitHub? Si faltan PR ya fusionados, el código que se analizó y que lee Claude es de
+/* ¿Va la copia local por detrás de GitHub? Si faltan PR ya fusionados, el código que se analizó y que lee el agente es de
    antes, y el mapa también. Se dice con cuántos (de los 15 últimos) y desde cuándo. */
 function avisoCopia(m) {
   if (!S.vivo || !m.sistema.fuente?.ruta) return '';
@@ -3826,7 +3929,7 @@ function avisoAlDia(m) {
   if (!r.commits) return `<span class="fresc"><b>Al día.</b> ${esc(r.texto)} ${cerrar}</span>`;
   const ps = r.piezas || [];
   return `<span class="fresc"><b>Copia al día.</b> ${esc(r.texto)}${ps.length ? ` Por repasar, porque sus ficheros cambiaron: ${ps.map(p => `<b>${esc(p.nombre)}</b>`).join(', ')}.
-    <button class="b prim" data-act="al-dia-repasar">Pedir a Claude que ${ps.length === 1 ? 'la' : 'las'} repase</button>` : ' Ningún fichero cambiado sale en el mapa.'} ${cerrar}</span>`;
+    <button class="b prim" data-act="al-dia-repasar">Pedir al agente que ${ps.length === 1 ? 'la' : 'las'} repase</button>` : ' Ningún fichero cambiado sale en el mapa.'} ${cerrar}</span>`;
 }
 async function copiaAlDia() {
   const m = M(), id = m.sistema.id; if (S.alDia[id]?.trabajando) return;
@@ -4063,8 +4166,8 @@ async function verMapa(n) {
     $('#mapa-avisos').hidden = !av.length;
     const miles = x => x.toLocaleString('es-ES');
     $('#mapa-ahorro').textContent = v.tokens_ficheros > v.tokens
-      ? `Unos ${miles(v.tokens)} tokens. Leer los ${miles(v.ficheros)} ficheros que cita costaría unos ${miles(v.tokens_ficheros)}: ${Math.round(v.tokens_ficheros / Math.max(1, v.tokens))} veces más. Claude lo pide solo con la herramienta "mapa".`
-      : `Unos ${miles(v.tokens)} tokens. Claude lo pide solo con la herramienta "mapa".`;
+      ? `Unos ${miles(v.tokens)} tokens. Leer los ${miles(v.ficheros)} ficheros que cita costaría unos ${miles(v.tokens_ficheros)}: ${Math.round(v.tokens_ficheros / Math.max(1, v.tokens))} veces más. El agente lo pide solo con la herramienta "mapa".`
+      : `Unos ${miles(v.tokens)} tokens. El agente lo pide solo con la herramienta "mapa".`;
   } catch { $('#mapa-texto').textContent = 'No se pudo preparar el mapa.'; }
 }
 $('#btn-mapa').addEventListener('click', () => verMapa());
@@ -4100,7 +4203,26 @@ addEventListener('hashchange', () => { leerHash(); pintar(); });
 addEventListener('resize', () => { clearTimeout(S._rz); S._rz = setTimeout(dibujar, 150); });
 
 /* ---------- en vivo con PactoCode ---------- */
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('ver'); clearTimeout(S._t); S._t = setTimeout(() => el.classList.remove('ver'), 4200); }
+/* El aviso flotante largo se queda hasta que la persona lo cierra (× o Escape): en 4 s no daba tiempo a leerlo. La cabecera
+   dice de dónde viene: lo que lo manda sin que se haya pulsado nada (el agente, un modelo con problemas) lo dice al
+   llamar; si no, es la respuesta al último botón pulsado, que se nombra. */
+let ultimoClic = {t: 0, que: ''};
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('button, a, summary, [role=tab]'); if (!b || b.id === 'toast-x') return;
+  const que = (b.getAttribute('aria-label') || b.textContent || b.title || '').trim().replace(/\s+/g, ' ');
+  if (que) ultimoClic = {t: Date.now(), que: que.length > 50 ? que.slice(0, 49) + '…' : que};
+}, true);
+function toast(t, de) {
+  const el = $('#toast');
+  de = de || (Date.now() - ultimoClic.t < 15000 ? `Al pulsar «${ultimoClic.que}»` : 'PactoCode');
+  $('#toast-de').textContent = de; $('#toast-hora').textContent = new Date().toLocaleTimeString('es-ES');
+  $('#toast-txt').textContent = t; el.classList.add('ver');
+  // Los cortos ("Copiado", "Conexión quitada.") se leen de un vistazo y se van solos; con el ratón encima, esperan.
+  clearTimeout(S._t); if (String(t).length <= 40) S._t = setTimeout(function irse() { if (el.matches(':hover')) S._t = setTimeout(irse, 1000); else cerrarToast(); }, 5000);
+}
+const cerrarToast = () => { clearTimeout(S._t); $('#toast').classList.remove('ver'); };
+$('#toast-x').addEventListener('click', cerrarToast);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#toast').classList.contains('ver') && !document.querySelector('dialog[open]') && !e.target.closest?.('.xterm')) cerrarToast(); });
 function enviar(url, cuerpo) { if (!S.vivo) return; fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)}).catch(() => {}); }
 function avisarSeleccion() {
   if (!S.vivo) return;
@@ -4130,7 +4252,7 @@ async function conectar() {
   if (!S.rec && M()) S.rec = M().recorridos[0]?.id || null;
   pintar();
   const es = new EventSource('/api/eventos'); const pill = $('#vivo');
-  es.onopen = () => { const antes = S.vivo; S.vivo = true; pill.hidden = false; pill.className = 'vivo'; pill.textContent = 'En vivo con Claude'; avisarSeleccion(); $('#btn-abrir').hidden = false; $('#btn-mapa').hidden = false; $('#btn-correo').hidden = S.puerta === 'aparato';
+  es.onopen = () => { const antes = S.vivo; S.vivo = true; pill.hidden = false; pill.className = 'vivo'; pill.textContent = 'En vivo'; avisarSeleccion(); $('#btn-abrir').hidden = false; $('#btn-mapa').hidden = false; $('#btn-correo').hidden = S.puerta === 'aparato';
     $('#franja').hidden = false; document.body.classList.add('con-franja');
     // Lo pintado antes de conectar no tenía los botones de Claude ni GitHub: se repinta al conectar.
     if (!antes) pintar();
@@ -4143,7 +4265,7 @@ async function conectar() {
   es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('avisos', ev => { S.avisos = JSON.parse(ev.data); pintarAvisos(); });
   es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
-  es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
+  es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); Object.keys(TERMS).forEach(aTamReal); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   // El estado de cada encargo (en cola, Claude en ello, respondió) sale en casi todos los paneles: se repinta el que esté
   // abierto, salvo mientras escribes en él (una nota, una pregunta), que no se pierda lo escrito.
@@ -4159,11 +4281,11 @@ async function conectar() {
     if (id === S.sis) { S.recientes = recientes(viejo, m); clearTimeout(S._rec); S._rec = setTimeout(() => { S.recientes = new Set(); pintar(); }, 2800); }
     if (id === S.sis && S.sel && !m.by[S.sel]) S.sel = null;
     if (S.pendiente === id) { S.pendiente = null; cambiarSistema(id); }
-    pintar(); if (!viejo) toast(`Abierto: ${m.sistema.nombre}`);
+    pintar(); if (!viejo) toast(`Abierto: ${m.sistema.nombre}`, 'Proyecto abierto');
   });
   es.addEventListener('visto', ev => { VISTO = mezclaVisto(VISTO, JSON.parse(ev.data)); try { localStorage.setItem(VISTO_K, JSON.stringify(VISTO)); } catch {} });
   es.addEventListener('recarga', () => location.reload());
-  es.addEventListener('errores', ev => { const e = JSON.parse(ev.data); const f = Object.keys(e)[0]; if (f) toast(`${f} tiene ${e[f].length} problema${e[f].length > 1 ? 's' : ''}; enseño la última versión buena.`); });
+  es.addEventListener('errores', ev => { const e = JSON.parse(ev.data); const f = Object.keys(e)[0]; if (f) toast(`${f} tiene ${e[f].length} problema${e[f].length > 1 ? 's' : ''}; enseño la última versión buena.`, 'Modelo con problemas'); });
   es.addEventListener('borrado', ev => { const {id} = JSON.parse(ev.data); delete MOD[id]; if (S.sis === id) S.sis = Object.keys(MOD)[0]; pintar(); });
   es.addEventListener('foco', ev => {
     const f = JSON.parse(ev.data);
@@ -4172,7 +4294,7 @@ async function conectar() {
     // sola mientras mirabas otra cosa (y al recargar volvías a donde la había dejado Claude). Se avisa, se resaltan sus
     // piezas si es este proyecto, y "Verlo" lleva allí.
     S.foco = {...f, sis: f.sis && MOD[f.sis] ? f.sis : S.sis, t: Date.now()};
-    pintar(); if (f.texto) toast('Claude: ' + f.texto);
+    pintar(); if (f.texto) toast(f.texto, 'El agente te señala algo');
   });
 }
 
