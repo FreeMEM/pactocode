@@ -91,6 +91,7 @@ a.sis-chip:hover::after{content:"→";font-weight:400}
 .cp .bajo .esp{color:var(--on)}
 .cp .aqui{font-size:11px;color:var(--mute);font-weight:400}
 @media(max-width:800px){.cons-cuerpo{grid-template-columns:minmax(0,1fr)}.tirador.vc{display:none}#cons-proys{flex-direction:row;overflow-x:auto;max-height:none}.cp{width:auto;min-width:160px}}
+.cu-aviso{font-size:12.5px;font-weight:600;color:var(--sens);white-space:nowrap}
 .ini-cons{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center}
 .ini-cons .est-c{font-size:12.5px;color:var(--mute)}
 .ini-cons .est-c.trab{color:var(--claude)}
@@ -1503,10 +1504,17 @@ function decisionCambio(m, ch, dec) {
     <button class="b" data-act="redecidir">Volver a decidir</button></div>`;
   if (e.bloquea) return `<div class="tarjeta dec dec-marcha"><div class="fila" style="justify-content:space-between"><h3 style="margin:0">Tu decisión: ${esc({aprobar: 'aprobado', cambios: 'pedir cambios'}[dec?.voto] || dec?.voto || '')}</h3>${chipCambio(e)}</div>
     ${sigue}${nota}${resp}${e.k === 'aprobado' && e.p?.estado === 'hecha' ? '<p class="calc" style="margin:0">Cuando el agente lo marque como aplicado, pasará a Aplicado.</p>' : ''}</div>`;
+  // Un cambio que es un PR se aprueba fusionándolo: un solo paso, aquí mismo (si el PR sigue abierto en GitHub).
+  const gh = ch.pr && S.vivo ? GH[m.sistema.id] : null; if (ch.pr && S.vivo && !gh) cargarGH(m.sistema.id);
+  const prx = gh?.prs?.find(p => ghId(p) === ch.pr), npr = (ch.pr || '').split('#')[1];
+  const boton = prx ? '' : ch.pr && S.vivo && !gh ? `<button class="b prim" disabled>Leyendo el PR #${esc(npr)} en GitHub…</button>`
+    : '<button class="b prim" data-act="voto" data-id="aprobar">Aprobar y que el agente lo aplique</button>';
   return `<div class="tarjeta dec"><h3>Tu decisión</h3>${e.k === 'rehecho' ? `<p style="margin:0">El agente rehízo la propuesta con tu nota. Míralo otra vez y decide.</p>${resp}` : ''}
     <label><span class="calc">Nota para el agente (opcional para aprobar o rechazar; obligatoria para pedir cambios)</span><textarea data-act="nota" placeholder="Por ejemplo: que la puerta delegada también respete el interruptor.">${esc(dec?.nota || '')}</textarea></label>
-    <div class="botones"><button class="b prim" data-act="voto" data-id="aprobar">Aprobar y que el agente lo aplique</button><button class="b" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" data-act="voto" data-id="rechazar">Rechazar</button></div>
-    <p class="calc" style="margin:0">Nada se aplica sin tu decisión. Al aprobar, una consola del agente de este proyecto lo aplica y el botón no deja pedirlo dos veces.</p></div>`;
+    ${prx ? `<div>${controlFusion(prx)}</div>` : ''}
+    <div class="botones">${boton}<button class="b" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" data-act="voto" data-id="rechazar">Rechazar</button></div>
+    <p class="calc" style="margin:0">${prx ? 'Nada se fusiona sin tu decisión. Al fusionar, el cambio pasa a Aplicado y sus problemas a arreglados; el agente no interviene.'
+      : `${gh && ch.pr ? `El PR #${esc(npr)} ya no está abierto en GitHub. ` : ''}Nada se aplica sin tu decisión. Al aprobar, una consola del agente de este proyecto lo aplica y el botón no deja pedirlo dos veces.`}</p></div>`;
 }
 /* Lo pedido en este proyecto que aún nadie ha recogido, arriba del panel y en cualquier modo: si no hay consola de
    Claude Code en su carpeta, nunca se hará; se dice y se ofrece abrirla. */
@@ -1885,7 +1893,7 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'discutir-pieza') { const p = M().by[id]; pedir('disenar', `Dame dos o tres alternativas para "${p.nombre}" de ${M().sistema.nombre} (${p.que}), con sus ventajas, riesgos y qué cambia en el mapa. Dibuja la que recomiendes como cambio en Revisar.`); return; }
   else if (a === 'gh-recargar') { cargarGH(S.sis, true); return; }
   else if (a === 'gh-revisar') {
-    const x = GH[S.sis]?.prs.find(y => ghId(y) === id), rev = revisionDe(id), sha = (x?.commit || '').slice(0, 7);
+    const x = GH[S.sis]?.prs.find(y => ghId(y) === id), rev = revisionDe(id), sha = (x?.cabeza || '').slice(0, 7);
     pedir('github', `Revisa el pull request ${id} ("${x?.titulo}")${sha ? ` en su commit ${sha}` : ''}. Usa la herramienta impacto con las piezas que toca (${(x?.piezas || []).join(', ') || 'mira sus ficheros'}) y ${rev ? `rehaz su revisión en el modelo de ${M().sistema.nombre} (el cambio ${rev.id}, mismo id, estado "propuesto"; no crees otro)` : `crea un cambio en el modelo de ${M().sistema.nombre} (tipo cambio, con pr: "${id}")`} con el antes y el después, lo que puede romper y qué probar${sha ? `; pon en su ref la rama y el commit ${sha}` : ''}. No lo fusiones ni comentes en GitHub: decido yo en Revisar.`); return; }
   else if (a === 'gh-issue') { const x = GH[S.sis]?.issues.find(y => ghId(y) === id); pedir('github', `Estudia la issue ${id} ("${x?.titulo}") de ${M().sistema.nombre}: qué piezas afecta de verdad, dónde está el fallo (fichero:línea) y cómo lo arreglarías. Apúntalo como hallazgo en el modelo. No toques el código ni GitHub todavía.`); return; }
   else if (a === 'gh-desplegar') { pedir('github', `Prepara un despliegue de ${M().sistema.nombre}: qué commits entrarían desde el último despliegue, qué piezas cambian, qué riesgos hay y cómo se deshace. Déjalo como cambio en el modelo para que lo apruebe en Revisar. No lances nada.`); return; }
@@ -1950,12 +1958,21 @@ $('#panel').addEventListener('submit', async e => {
     try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo: 'issue', texto, ref: refIssue(m, x)})}); S.issueHall = null; toast('Pedido al agente: creará la issue y te pedirá permiso antes.'); }
     catch { toast('No se pudo: no hay servidor de PactoCode.'); }
     pintar(); return; }
-  if (e.target.id === 'form-aprobar') { e.preventDefault(); const f = e.target, id = f.dataset.id;
-    if (f.confirma.value.trim() !== f.dataset.n) return;
-    const x = GH[S.sis]?.prs.find(p => ghId(p) === id); if (!x) return;
-    const texto = `Apruebo fusionar el PR #${x.numero} de ${x.repo} ("${x.titulo}", ${x.rama} → ${x.base}). Antes de fusionar, comprueba que las pruebas siguen pasando y que no ha cambiado desde que lo vi (último cambio: ${x.actualizado}); si algo cambió, no lo fusiones y dímelo. Fusiona con gh pr merge usando el método que use el repo. Después vigila el despliegue, si lo hay, y cierra esta petición diciendo cómo acabó.`;
-    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, tipo: 'aprobar', texto, ref: id})}); S.aprobar = null; toast(`Aprobado #${x.numero}. El agente lo fusionará y te pedirá permiso antes.`); }
-    catch { toast('No se pudo: no hay servidor de PactoCode.'); }
+  if (e.target.id === 'form-aprobar') { e.preventDefault(); const f = e.target, id = f.dataset.id, confirma = f.confirma.value.trim();
+    if (confirma !== f.dataset.n) return;
+    const sis = S.sis, x = GH[sis]?.prs.find(p => ghId(p) === id); if (!x) return;
+    S.fusionando = id; S.aprobar = null; pintar();
+    let r;
+    try { const q = await fetch('/api/fusionar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, repo: x.repo, numero: x.numero, cabeza: x.cabeza, confirma})});
+      r = await q.json().catch(() => ({error: q.status === 403 ? 'Fusionar solo se puede desde el ordenador.' : `El servidor respondió ${q.status}.`})); }
+    catch (err) { r = {error: 'No llego al servidor: ' + err.message}; }
+    S.fusionando = null;
+    if (r.error) toast(r.error);
+    else {
+      for (const c of r.cambios || []) S.decision[c] = {...(S.decision[c] || {}), voto: 'aprobar', nota: 'Fusionado desde PactoCode.'};
+      toast(`Fusionado #${x.numero}${r.commit ? ` (commit ${r.commit.slice(0, 7)})` : ''}.${r.cambios?.length ? ' El cambio queda como Aplicado.' : ''} ${r.aviso || 'Tu copia local sigue como estaba: "Poner al día" la trae.'}`);
+      cargarGH(sis, true);
+    }
     pintar(); return; }
   if (e.target.id === 'form-unir') { e.preventDefault(); const f = new FormData(e.target);
     const ok = await disenar({tipo: 'conexion', op: 'poner', valor: {de: S.unir.de, a: S.unir.a, efecto: f.get('efecto'), lleva: String(f.get('lleva') || '').trim()}});
@@ -2259,7 +2276,7 @@ function pintarInicio() {
       <div id="ini-cons">${consolasInicio()}</div>
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
-      ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div>`;
+      ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${c.comparte?.length ? `<span class="cu-aviso">misma sesión que ${esc(c.comparte.join(' y '))}</span> · ` : ''}${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div>`;
   h += tarjetaPRs(sis);
   h += tarjetaClaude();
   h += tarjetaTareas();
@@ -2747,14 +2764,12 @@ async function cargarGH(sis, fresco) {
 const NCHECK = {pasan: 'en-marcha', fallan: 'crítica', 'en curso': 'aviso', 'sin pruebas': 'info'};
 const NREV = {APPROVED: 'aprobado', CHANGES_REQUESTED: 'piden cambios', REVIEW_REQUIRED: 'falta revisión'};
 function cuandoGH(t) { if (!t) return ''; const s = (Date.now() - Date.parse(t)) / 1000; return s < 3600 ? `hace ${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} días`; }
-// Aprobar un PR: la persona escribe su número para confirmarlo y eso queda como petición para Claude, que lo
-// fusiona con gh (y Claude Code vuelve a pedir permiso). La página nunca fusiona ni despliega por su cuenta.
 /* La revisión que ya hizo el agente de un PR (el cambio con su pr), y si el PR ha recibido commits después: el commit
    revisado va en el ref del cambio. Con revisión, el botón lleva a ella en vez de pedir otra igual. */
 const EST_CAMBIO = {propuesto: 'te espera en Cambios', aplicado: 'aplicada', rechazado: 'la rechazaste'};
 const revisionDe = id => (M()?.cambios || []).find(c => c.pr === id);
 function revisionVieja(x) {
-  const rev = revisionDe(ghId(x)), sha = (x.commit || '').slice(0, 7);
+  const rev = revisionDe(ghId(x)), sha = (x.cabeza || '').slice(0, 7);
   if (!rev || !sha) return '';
   const visto = (rev.ref || '').match(/\b[0-9a-f]{7,40}\b/g)?.pop();
   return visto && !sha.startsWith(visto.slice(0, 7)) ? visto.slice(0, 7) : '';
@@ -2766,18 +2781,31 @@ function botonesRevision(x) {
   const ver = prim => `<button class="b${prim ? ' prim' : ''}" data-ircambio="${esc(rev.id)}">${prim ? 'Ver la revisión' : 'Ver la revisión anterior'}</button>`;
   return revisionVieja(x) ? pedir('Revisarlo de nuevo', true) + ver(false) : ver(true) + pedir('Revisarlo de nuevo', false);
 }
+/* Fusionar un PR: la persona pulsa, escribe su número y lo fusiona PactoCode (/api/fusionar, github::fusionar), que
+   justo antes mira en GitHub que nadie ha subido nada desde que lo vio. El agente no fusiona. Solo desde el ordenador.
+   Sirve en la lente GitHub y en Revisar, en un cambio que es un PR. */
+const bloqueoPR = x => x.borrador ? 'Es un borrador: aún no se puede fusionar.' : x.checks === 'fallan' ? 'Las pruebas fallan: no se puede fusionar hasta que pasen.'
+  : x.checks === 'en curso' ? 'Las pruebas aún no han terminado.' : !x.cabeza ? 'No sé qué commit tiene: vuelve a leer GitHub.' : '';
+function controlFusion(x) {
+  const id = ghId(x);
+  if (S.puerta === 'aparato') return '<p style="margin:0">Fusionar un PR solo se puede desde el ordenador.</p>';
+  const no = bloqueoPR(x); if (no) return `<p style="margin:0">${esc(no)}</p>`;
+  if (S.fusionando === id) return `<button class="b" disabled><span class="giro" aria-hidden="true"></span> Fusionando #${x.numero}…</button>`;
+  const sin = x.checks === 'sin pruebas' ? `<p class="calc" style="margin:0 0 6px">${esc(x.repo)} no tiene pruebas automáticas: lo que se fusiona es lo que has revisado tú.</p>` : '';
+  if (S.aprobar !== id) return sin + `<button class="b prim" data-act="gh-aprobar" data-id="${esc(id)}">Aprobar y fusionar el PR #${x.numero}</button><span class="ayuda">Fusionar no tiene vuelta atrás sencilla: te pediré que lo confirmes.</span>`;
+  return sin + `<form id="form-aprobar" class="dibujar" data-id="${esc(id)}" data-n="${x.numero}">
+    <p style="margin:0">Vas a fusionar <b>#${x.numero}</b> (${esc(x.rama)} → ${esc(x.base)}) en ${esc(x.repo)}. Si la rama ${esc(x.base)} despliega sola, también se desplegará.</p>
+    <label>Escribe ${x.numero} para confirmarlo <input name="confirma" inputmode="numeric" autocomplete="off"></label>
+    <div class="botones"><button class="b prim" type="submit" disabled>Fusionar</button><button class="b" type="button" data-act="gh-aprobar-no">Cancelar</button></div>
+    <span class="ayuda">Lo fusiona PactoCode con tu sesión de gh, con un commit de fusión y sin borrar la rama. Justo antes mira que su último commit sigue siendo ${esc(x.cabeza.slice(0, 7))}: si alguien ha subido algo desde que lo viste, no lo fusiona.</span></form>`;
+}
 function aprobarPR(x) {
   const id = ghId(x), ya = [...(S.peticiones || [])].reverse().find(p => p.tipo === 'aprobar' && p.ref === id);
-  let h = `<div class="tarjeta aprobar"><h3>Tu decisión</h3>`;
-  if (ya) return h + (ya.estado === 'hecha' ? `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. El agente respondió ${esc(aLas(ya.ts_resuelta, ya.resuelta))}: ${esc(ya.respuesta || '')}</p>` : `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. Esperando a que el agente lo fusione; el agente te pedirá permiso antes de hacerlo.</p>`) + `</div>`;
-  const no = x.borrador ? 'Es un borrador: aún no se puede aprobar.' : x.checks === 'fallan' ? 'Las pruebas fallan: no se puede aprobar hasta que pasen.' : x.checks && x.checks !== 'pasan' ? 'Las pruebas aún no han terminado.' : '';
-  if (no) return h + `<p style="margin:0">${esc(no)}</p></div>`;
-  if (S.aprobar !== id) return h + `<button class="b" data-act="gh-aprobar" data-id="${esc(id)}">Aprobar la fusión</button><span class="ayuda">Fusionar no tiene vuelta atrás sencilla: te pediré que lo confirmes.</span></div>`;
-  return h + `<form id="form-aprobar" class="dibujar" data-id="${esc(id)}" data-n="${x.numero}">
-    <p style="margin:0">Vas a aprobar que se fusione <b>#${x.numero}</b> (${esc(x.rama)} → ${esc(x.base)}) en ${esc(x.repo)}. Si la rama ${esc(x.base)} despliega sola, también se desplegará.</p>
-    <label>Escribe ${x.numero} para confirmarlo <input name="confirma" inputmode="numeric" autocomplete="off"></label>
-    <div class="botones"><button class="b prim" type="submit" disabled>Aprobar</button><button class="b" type="button" data-act="gh-aprobar-no">Cancelar</button></div>
-    <span class="ayuda">La fusión la hace el agente; el agente te pedirá permiso otra vez antes de ejecutarla.</span></form></div>`;
+  const h = `<div class="tarjeta aprobar"><h3>Tu decisión</h3>`;
+  // Lo aprobado antes, cuando lo fusionaba el agente: si aún está en marcha, se espera; si ya respondió, se dice y se puede fusionar.
+  if (ya?.estado === 'pendiente') return h + `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. Esperando a que el agente lo fusione; te pedirá permiso antes de hacerlo.</p></div>`;
+  const antes = ya?.estado === 'hecha' ? `<p class="calc" style="margin:0 0 6px">Lo aprobaste ${esc(aLas(ya.ts, ya.hora))} y el agente respondió: ${esc(ya.respuesta || '')}</p>` : '';
+  return h + antes + controlFusion(x) + '</div>';
 }
 // Despliegues: los flujos que se pueden lanzar a mano (leídos de .github/workflows, con su entorno y sus entradas)
 // y la última ejecución de cada uno. Lanzar pide escribir el nombre del entorno; lo lanza Claude con gh (Claude Code
@@ -2817,7 +2845,7 @@ function formDesp(x, prod) {
     <span class="ayuda">Lo lanza el agente con gh sobre la rama principal; el agente te pedirá permiso antes, y te contará cómo acaba.</span></form>`;
 }
 function panelGithub(m) {
-  let h = `<div><h2>GitHub</h2><p class="ayuda">Pull requests e issues abiertas de los repos de este sistema, unidas a las piezas que tocan, y el último despliegue. Solo se lee: fusionar o desplegar lo hace el agente cuando tú lo apruebas.</p></div>`;
+  let h = `<div><h2>GitHub</h2><p class="ayuda">Pull requests e issues abiertas de los repos de este sistema, unidas a las piezas que tocan, y el último despliegue. Solo se lee, salvo fusionar: un PR lo fusiona PactoCode cuando tú lo apruebas aquí. Desplegar lo hace el agente cuando tú lo apruebas.</p></div>`;
   if (!S.vivo) return h + `<div class="tarjeta"><p style="margin:0">Se ve con PactoCode en marcha (lee GitHub con tu sesión de gh).</p></div>`;
   if (!m.sistema.fuente?.ruta) return h + `<div class="tarjeta"><p style="margin:0">Este sistema no dice dónde está su código, así que no sé qué repos mirar. Ábrelo con "Abrir proyecto".</p></div>`;
   const g = GH[S.sis]; if (!g) { cargarGH(S.sis); return h + `<p class="calc">Leyendo GitHub…</p>`; }
@@ -2842,7 +2870,7 @@ function panelGithub(m) {
     ${pr && problemasDe(x).length ? `<span class="calc">Cambia el código de ${problemasDe(x).length === 1 ? 'un problema abierto' : problemasDe(x).length + ' problemas abiertos'}: ${problemasDe(x).slice(0, 3).map(h => `<b>${esc(h.gravedad || '')}</b> ${esc((h.frase || '').slice(0, 90))}${(h.frase || '').length > 90 ? '…' : ''}`).join('; ')}${problemasDe(x).length > 3 ? '…' : ''}. Puede arreglarlo o empeorarlo.</span>` : ''}
     ${pr && choques(x).length ? `<span class="calc" style="color:light-dark(#8a4b00,#ffb86b)">Comparte ficheros con ${choques(x).map(([o, c]) => `<span title="${esc(c.join('\n'))}" style="text-decoration:underline dotted">#${o.numero} (${c.length})</span>`).join(', ')}: al fusionar uno, el otro puede chocar.</span>` : ''}
     ${S.gh === ghId(x) && pr ? prEnMapa(m, ghId(x)) + aprobarPR(x) : ''}
-    ${pr && revisionDe(ghId(x)) ? `<span class="calc">${revisionVieja(x) ? `<b>Hay commits nuevos</b> desde la revisión del agente (${esc(revisionVieja(x))} → ${esc(x.commit.slice(0, 7))})` : `Ya lo ha revisado el agente`}: ${esc(EST_CAMBIO[revisionDe(ghId(x)).estado] || revisionDe(ghId(x)).estado || '')}.</span>` : ''}
+    ${pr && revisionDe(ghId(x)) ? `<span class="calc">${revisionVieja(x) ? `<b>Hay commits nuevos</b> desde la revisión del agente (${esc(revisionVieja(x))} → ${esc(x.cabeza.slice(0, 7))})` : `Ya lo ha revisado el agente`}: ${esc(EST_CAMBIO[revisionDe(ghId(x)).estado] || revisionDe(ghId(x)).estado || '')}.</span>` : ''}
     ${S.gh === ghId(x) ? `<div class="botones">${pr ? botonesRevision(x) : `<button class="b prim" data-act="gh-issue" data-id="${esc(ghId(x))}">Pedir al agente que la estudie</button>`}<a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir en GitHub</a></div>` : ''}</div>`;
   h += `<div><h3>Pull requests <span class="calc">${g.prs.length}</span></h3>${g.prs.length ? g.prs.map(x => tarjeta(x, true)).join('') : '<p class="calc">Ninguno abierto.</p>'}</div>`;
   h += `<div><h3>Issues <span class="calc">${g.issues.length}</span></h3>${g.issues.length ? g.issues.map(x => tarjeta(x, false)).join('') : '<p class="calc">Ninguna abierta.</p>'}</div>`;
@@ -2948,6 +2976,7 @@ function panelAgentes(m) {
   for (const h2 of a.hallazgos) h += `<div class="tarjeta" style="border-color:var(--cambia)"><p style="margin:0"><b>${esc(h2.frase)}</b></p>${h2.arreglo ? `<span class="ayuda">${esc(h2.arreglo)}</span>` : ''}</div>`;
   const q = a.cuota || {};
   h += `<div class="tarjeta"><h3>Cuota</h3>${(q.cuentas || []).map(c => `<div class="cuenta"><div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.sin_datos ? 'sin datos' : c.nivel)}</div>
+      ${c.comparte?.length ? `<p class="cu-aviso" style="margin:2px 0 4px;white-space:normal">⚠ Misma sesión que ${esc(c.comparte.join(' y '))} (${esc(c.sesion || '')}): es la misma cuota, no otra.</p>` : ''}
       ${barraCuota(c.semana, c.toca, 'Semana')}${graficaSemana(c)}${barraCuota(c.cinco_h, null, 'Ventana de 5 horas')}<span class="ayuda">${esc(c.motivo || '')}</span></div>`).join('')}
     <p class="calc" style="margin:0">La raya marca lo que tocaría llevar gastado para acabar la semana en el ${esc(q.mandos?.objetivo ?? 95)} %. Verde: se puede abrir trabajo nuevo. Ámbar: nada nuevo y bucles más espaciados. Rojo: solo lo que pidas en persona.</p>
     <p class="calc" style="margin:0">Mandos: objetivo ${esc(q.mandos?.objetivo ?? 95)} %, márgenes ${esc(q.mandos?.margenAmbar ?? 5)} y ${esc(q.mandos?.margenRojo ?? 15)} puntos, como mucho ${esc(q.mandos?.maxSesiones ?? 3)} sesiones de trabajo por área, piloto automático ${q.mandos?.piloto === false ? 'apagado' : 'encendido'}.</p>
@@ -2999,8 +3028,9 @@ function tarjetaReglas() {
     ${rs.map((r, i) => `<div class="reglas-fila"><input data-regla="${i}" data-campo="github" value="${esc(r.github)}" aria-label="Dueño en GitHub" placeholder="Dueño en GitHub"><span class="calc">→</span><input data-regla="${i}" data-campo="correo" value="${esc(r.correo)}" aria-label="Correo de la cuenta" placeholder="correo o *@dominio"><button class="b" data-act="regla-quitar" data-id="${i}" aria-label="Quitar regla">×</button></div>`).join('')}
     <div class="botones"><button class="b" data-act="regla-nueva">+ Regla</button></div>
     <h3 style="margin-top:14px">Correo de cada cuenta</h3>
-    <p class="ayuda" style="margin-top:0">Se lee de la configuración local de cada cuenta, que puede estar desactualizada: corrígelo aquí si no es el bueno.</p>
-    ${c.cuentas.map(x => `<div class="reglas-fila" style="grid-template-columns:auto 1fr auto"><b style="font-size:13px">${esc(x.cuenta)}</b><input data-correo="${esc(x.cuenta)}" value="${esc(cs[x.cuenta] || '')}" aria-label="Correo de la cuenta ${esc(x.cuenta)}" placeholder="correo de la cuenta"><span class="calc">${esc(NIVEL[x.nivel] || x.nivel)}${x.a_mano ? ' · indicado a mano' : ''}</span></div>`).join('')}
+    <p class="ayuda" style="margin-top:0">Se lee de la sesión iniciada en cada cuenta (su <code>.claude.json</code>). Lo que escribas aquí cuenta para las reglas, pero no cambia de usuario: si la sesión no es la que toca, inicia la buena con <code>/login</code> en esa cuenta.</p>
+    ${(c.avisos_cuentas || []).map(a => `<p class="cu-aviso" style="margin:0 0 6px">⚠ ${esc(a)}</p>`).join('')}
+    ${c.cuentas.map(x => `<div class="reglas-fila" style="grid-template-columns:auto 1fr auto"><b style="font-size:13px">${esc(x.cuenta)}</b><input data-correo="${esc(x.cuenta)}" value="${esc(cs[x.cuenta] || '')}" aria-label="Correo de la cuenta ${esc(x.cuenta)}" placeholder="correo de la cuenta"><span class="calc">${esc(NIVEL[x.nivel] || x.nivel)}${x.a_mano ? ' · indicado a mano' : ''}${x.sesion ? ` · sesión: ${esc(x.sesion)}` : ' · sin sesión iniciada'}</span></div>`).join('')}
     <div class="botones"><button class="b prim" data-act="reglas-guardar">Guardar</button></div></div>`;
 }
 // Las reglas viven en Inicio → Ajustes de las cuentas de Claude.
@@ -3588,7 +3618,7 @@ function tarjetaPRs(sis) {
       `<span class="bs"><button class="b" data-ir-sis="${esc(id)}" data-ir-lente="github" data-ir-gh="${esc(ghId(x))}" title="Lo abre en la lente GitHub: qué toca en el mapa, pedir a Claude que lo revise y aprobarlo">Revisar</button><a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">GitHub</a></span>`; };
   return `<div class="tarjeta"><h3>PR por fusionar <span class="calc">${vivos}</span></h3>${leyendo}` +
     (l.length ? `<div class="ini-prs">${l.map(fila).join('')}</div>` : `<p class="calc" style="margin:0">${S.ghTodos ? '' : 'Ningún PR abierto en los repositorios de tus proyectos.'}</p>`) +
-    `<p class="calc" style="margin:8px 0 0">Del más viejo al más nuevo. Fusionar lo decides tú: Revisar lo abre en su lente GitHub, y si lo apruebas allí, Claude lo fusiona con tu permiso.</p></div>`;
+    `<p class="calc" style="margin:8px 0 0">Del más viejo al más nuevo. Fusionar lo decides tú: Revisar lo abre en su lente GitHub, y si lo apruebas allí, PactoCode lo fusiona.</p></div>`;
 }
 function tarjetaTareas() {
   const l = (S.tareas || []).filter(t => t.estado !== 'sin carpeta'); if (!l.length || S.puerta === 'aparato') return '';
@@ -3662,7 +3692,7 @@ function pintarCons() {
   const pestana = t => `<span style="--c:${colorSis(t.sis)}" class="cons-tab ${t.viva ? '' : 'muerta'} ${avisoDe(t.id) ? 'pide' : ''}" role="tab" tabindex="0" aria-selected="${t.id === act}" data-cons="${t.id}" title="${esc(t.cwd)}${t.cuenta ? ' · cuenta ' + esc(t.cuenta) : ''}">${esc(etq(t))}${t.cuenta && (S.cuentaDe[sis]?.cuentas?.length > 1) ? `<span class="calc" style="margin-left:4px">· ${esc(t.cuenta)}</span>` : ''}${t.viva ? '' : ' (terminada)'}<button class="x" data-cons-cerrar="${t.id}" aria-label="Cerrar ${esc(t.titulo)}">×</button></span>`;
   // Con varias carpetas a la vista, las pestañas van en grupos con la etiqueta de su proyecto (que lleva a él).
   $('#cons-tabs').innerHTML = mias.map(pestana).join('')
-    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selAgente(sis)}${selCuenta(sis)}<button class="b prim" data-cons-nueva="${esc(ag.id)}">+ ${esc(ag.nombre)}</button><button class="b" data-cons-nueva="tarea" title="${esc(ag.nombre)} en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
+    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selAgente(sis)}${selCuenta(sis)}<button class="b prim" data-cons-nueva="${esc(ag.id)}"${S.cuentaDe[sis]?.cuenta ? ` title="Abre ${esc(ag.nombre)} con la cuenta ${esc(S.cuentaDe[sis].cuenta)}"` : ''}>+ ${esc(ag.nombre)}${S.cuentaDe[sis]?.cuenta ? ` · ${esc(S.cuentaDe[sis].cuenta)}` : ''}</button><button class="b" data-cons-nueva="tarea" title="${esc(ag.nombre)} en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
   $('#cons-aviso').textContent = puede ? (S.cuentaDe[sis]?.aviso || '') : '';
   $('#cons-vacio').hidden = !!act;
   $('#cons-vacio').textContent = fuera ? `${(MOD[sis].sistema.fuente.ruta || '').replace(/^\/home\/[^/]+/, '~')} no está en esta máquina: aquí no se pueden abrir consolas de ${nom}. Clona el proyecto en esa carpeta o trabaja en él desde el PactoCode del ordenador que lo tiene.`
@@ -3708,13 +3738,21 @@ const NIVEL = {VERDE: 'cuota en verde', AMBAR: 'cuota en ámbar', ROJO: 'cuota e
 function selCuenta(sis) {
   const c = S.cuentaDe[sis]; if (!c?.cuentas) { cargarCuenta(sis); return ''; }
   const auto = c.porque !== 'elegida por ti';
-  const op = x => `${x.cuenta}${x.correo ? ' · ' + x.correo : ''} · ${NIVEL[x.nivel] || x.nivel}`;
+  // Cada cuenta, con la sesión que tiene iniciada de verdad: con ella entran sus consolas.
+  const op = x => `${x.cuenta} · ${x.sesion || x.correo || 'sin sesión'}${x.distinta ? ` (no ${x.correo})` : ''} · ${NIVEL[x.nivel] || x.nivel}`;
   // La automática dice siempre qué cuenta pondría y por qué, también si ahora hay una elegida a mano. Cerrado, el
   // selector enseña solo la cuenta; el porqué, en la lista y al pasar por encima.
   const a = c.auto || (auto ? {cuenta: c.cuenta, porque: c.porque} : null);
   const ag = agenteDe(sis);
-  const tit = `Cuenta de ${ag.nombre} (${ag.empresa}) con que se abren las consolas nuevas de este proyecto: ${c.cuenta} (${c.porque}). No cambia la de git ni la de GitHub. Cada consola abierta lleva su cuenta en la pestaña.`;
-  return `<label>Cuenta <select data-cons-cuenta title="${esc(tit)}">
+  const tit = `Cuenta de ${ag.nombre} (${ag.empresa}) con que se abren las consolas NUEVAS de este proyecto: ${c.cuenta} (${c.porque}). Una consola abierta no cambia de cuenta: sigue con la suya, que lleva en la pestaña. No cambia la de git ni la de GitHub.`;
+  // Si la cuenta elegida entra con otra sesión, se dice al lado: elegirla no es cambiar de usuario. Si comparte sesión con
+  // otra, la que parece dueña de esa sesión (su nombre es el del correo) solo dice con cuál la comparte.
+  const yo = c.cuentas.find(x => x.cuenta === c.cuenta), otra = c.cuentas.find(x => x !== yo && x.sesion && yo?.sesion && x.sesion.toLowerCase() === yo.sesion.toLowerCase());
+  const quien = (yo?.sesion || '').split('@')[0], suya = quien.toLowerCase() === c.cuenta.toLowerCase();
+  const aviso = (c.avisos_cuentas || []).filter(a => a.includes(` ${c.cuenta} `) || a.includes(` ${c.cuenta}:`) || a.includes(` ${c.cuenta},`)).join(' ');
+  const marca = yo?.distinta || (otra && !suya) ? `<span class="cu-aviso" title="${esc(aviso)}">⚠ ${esc(c.cuenta)} entra como ${esc(quien)}</span>`
+    : otra ? `<span class="cu-aviso" title="${esc(aviso)}">⚠ misma sesión que ${esc(otra.cuenta)}</span>` : '';
+  return `${marca}<label>Cuenta para consolas nuevas <select data-cons-cuenta title="${esc(tit)}">
     <option value=""${auto ? ' selected' : ''}>${a ? `Automática → ${esc(a.cuenta)} (${esc(a.porque)})` : 'Automática'}</option>
     ${c.cuentas.map(x => `<option value="${esc(x.cuenta)}"${!auto && x.cuenta === c.cuenta ? ' selected' : ''}>${esc(op(x))}</option>`).join('')}</select></label>`;
 }
@@ -3756,7 +3794,9 @@ $('#cons-tabs').addEventListener('change', async e => {
   const sis = consSis();
   const r = await fetch('/api/cuenta', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, cuenta: e.target.value})});
   const v = await r.json(); if (v.error) return toast(v.error);
-  S.cuentaDe[sis] = v; pintarCons(); toast(`Las consolas nuevas de este proyecto se abrirán con la cuenta ${v.cuenta}.`);
+  S.cuentaDe[sis] = v; pintarCons();
+  const yo = (v.cuentas || []).find(x => x.cuenta === v.cuenta);
+  toast(`Las consolas nuevas se abrirán con ${v.cuenta}${yo?.sesion ? ` (${yo.sesion})` : ''}. Las abiertas siguen con la suya: una consola en marcha no cambia de cuenta; abre otra con "+ ${agenteDe(sis).nombre}".`);
 });
 async function abrirCons(que) {
   const sis = consSis();
@@ -3935,14 +3975,17 @@ function avisarPedido(id, texto) {
   $('#n-pets').classList.add('latido'); setTimeout(() => $('#n-pets').classList.remove('latido'), 1200);
 }
 /* ¿Sigue valiendo el mapa? El servidor compara las citas fichero:línea con el código de ahora (con git, desde el commit
-   en que se hizo; sin git, por la fecha). Se pregunta al cambiar de sistema y, como mucho, una vez por minuto. */
-S.fresc = {};
+   en que se hizo; sin git, por la fecha). Se pregunta al cambiar de sistema y, con el sistema abierto, cada 45 s. Si
+   cambió el HEAD de la copia (un git pull, un reset o un análisis hecho fuera de la pantalla), también se vuelve a
+   mirar GitHub, para que el aviso de la copia atrasada aparezca o se vaya sin recargar. */
+S.fresc = {}; S.headCopia = {};
 function avisoFrescura(m) {
   const id = m.sistema.id, f = S.fresc[id];
-  if (S.vivo && (!f || (Date.now() - f.t > 60000 && !f.leyendo))) {
+  if (S.vivo && (!f || (Date.now() - f.t > 45000 && !f.leyendo))) {
     S.fresc[id] = {...(f || {}), t: Date.now(), leyendo: true};
     fetch('/api/frescura?sis=' + encodeURIComponent(id)).then(r => r.json()).then(v => {
       const antes = S.fresc[id]?.v?.aviso; S.fresc[id] = {t: Date.now(), v};
+      const h = v?.ahora; if (h && S.headCopia[id] && h !== S.headCopia[id]) cargarGH(id, true); if (h) S.headCopia[id] = h;
       if ((v?.aviso || null) !== (antes || null) && S.sis === id && !S.inicio) pintarCabecera();
     }).catch(() => { S.fresc[id] = {t: Date.now(), v: null}; });
   }
@@ -3965,6 +4008,7 @@ function avisoCopia(m) {
 /* El resultado de "Poner al día": lo que trajo y qué piezas hay que repasar, o por qué no se tocó la copia. Se queda
    hasta que se cierra (el aviso de la copia desaparece en cuanto está al día). */
 S.alDia = {};
+setInterval(() => { if (S.vivo && S.sis && !S.inicio && MOD[S.sis]) avisoFrescura(MOD[S.sis]); }, 10000);
 function avisoAlDia(m) {
   const r = S.alDia[m.sistema.id]; if (!r || r.trabajando) return '';
   const cerrar = '<button class="b" data-act="al-dia-cerrar" title="Quitar este aviso">Cerrar</button>';
@@ -3984,7 +4028,8 @@ async function copiaAlDia() {
   catch (err) { r = {error: 'No llego al servidor: ' + err.message}; }
   S.alDia[id] = r;
   // Lo de GitHub y la frescura se vuelven a mirar con la copia nueva.
-  delete S.fresc[id]; if (r.commits) cargarGH(id, true);
+  // Siempre, aunque no trajera commits: el aviso pudo quedarse de antes de un git pull hecho fuera.
+  delete S.fresc[id]; cargarGH(id, true);
   toast(r.error ? 'No he tocado la copia: ' + r.error : r.commits ? `Copia al día: ${r.commits} ${r.commits === 1 ? 'commit' : 'commits'} traídos.` : 'Ya estaba al día.');
   if (S.sis === id && !S.inicio) pintar();
 }
