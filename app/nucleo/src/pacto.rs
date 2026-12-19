@@ -1,9 +1,9 @@
 //! Un programa Pacto como sistema de PactoCode, exacto: todo sale de las firmas (efectos, llaves, modos de paso,
 //! contratos) y del comprobador, no de adivinar. Cada hecho lleva `origen: firma` y su fichero:línea.
 //!
-//! El análisis del lenguaje lo hace hoy el prototipo (`python3 -m pacto modelo` y `check --json`); aquí solo se
-//! traduce a piezas, conexiones, datos, promesas, un recorrido y hallazgos. Cuando exista el compilador en Rust,
-//! cambiará la fuente y no la traducción.
+//! El análisis del lenguaje lo hace el binario `pacto` del compilador en Rust (`pacto modelo` y `check --json`), o,
+//! si no lo hay, el prototipo en Python (`python3 -m pacto`), que responde lo mismo; aquí solo se traduce a piezas,
+//! conexiones, datos, promesas, un recorrido y hallazgos.
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -21,31 +21,85 @@ pub fn raiz_prototipo(fichero: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Dónde se lanza el prototipo para un fichero: en la raíz del repositorio de Pacto que lo contiene, o, si no está
-/// en ninguno, con el prototipo que trae PactoCode instalado (`PACTOCODE_PROTOTIPO`) y en la carpeta del fichero,
-/// que es a la que llegan entonces sus llaves de disco. Devuelve (carpeta de trabajo, PYTHONPATH).
-fn donde(f: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
-    if let Some(r) = raiz_prototipo(f) {
-        return Some((r, None));
-    }
-    let p = PathBuf::from(std::env::var_os("PACTOCODE_PROTOTIPO")?);
-    p.join("pacto/__main__.py").is_file().then(|| (f.parent().unwrap_or(Path::new("/")).to_path_buf(), Some(p)))
+/// Con qué se analiza y ejecuta un programa: el binario `pacto` o, si no lo hay, el prototipo en Python (con su
+/// PYTHONPATH si no es el del repositorio).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Programa {
+    Binario(PathBuf),
+    Python(Option<PathBuf>),
 }
 
-/// Lo más que se espera al prototipo: el doble del plazo de la traza (10 s), para que esta corte antes y explique.
+/// Dónde y con qué se lanza Pacto para un fichero. `carpeta` es a la que llegan sus llaves de disco.
+#[derive(Debug, Clone)]
+pub struct Lanzador {
+    pub carpeta: PathBuf,
+    pub programa: Programa,
+}
+
+/// El binario `pacto`, por este orden: `PACTOCODE_PACTO`; el compilado en el repositorio de Pacto
+/// (`compilador/target/release/pacto`); `pacto` en el `PATH`.
+pub fn binario_pacto(raiz: Option<&Path>) -> Option<PathBuf> {
+    binario_con(raiz, std::env::var_os("PACTOCODE_PACTO"), std::env::var_os("PATH"))
+}
+
+fn binario_con(raiz: Option<&Path>, var: Option<std::ffi::OsString>, path: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    if let Some(b) = var.map(PathBuf::from).filter(|b| b.is_file()) {
+        return Some(b);
+    }
+    if let Some(b) = raiz.map(|r| r.join("compilador/target/release/pacto")).filter(|b| b.is_file()) {
+        return Some(b);
+    }
+    std::env::split_paths(&path?).map(|d| d.join("pacto")).find(|b| b.is_file())
+}
+
+/// Dónde se lanza Pacto para un fichero: en la raíz del repositorio de Pacto que lo contiene o, si no está en
+/// ninguno, en la carpeta del fichero. Con el binario si lo hay; si no, con el prototipo del repositorio o con el que
+/// trae PactoCode instalado (`PACTOCODE_PROTOTIPO`).
+fn donde(f: &Path) -> Option<Lanzador> {
+    donde_con(f, std::env::var_os("PACTOCODE_PACTO"), std::env::var_os("PATH"))
+}
+
+fn donde_con(f: &Path, var: Option<std::ffi::OsString>, path: Option<std::ffi::OsString>) -> Option<Lanzador> {
+    let raiz = raiz_prototipo(f);
+    let carpeta = raiz.clone().unwrap_or_else(|| f.parent().unwrap_or(Path::new("/")).to_path_buf());
+    if let Some(b) = binario_con(raiz.as_deref(), var, path) {
+        return Some(Lanzador { carpeta, programa: Programa::Binario(b) });
+    }
+    if raiz.is_some() {
+        return Some(Lanzador { carpeta, programa: Programa::Python(None) });
+    }
+    let p = PathBuf::from(std::env::var_os("PACTOCODE_PROTOTIPO")?);
+    p.join("pacto/__main__.py").is_file().then_some(Lanzador { carpeta, programa: Programa::Python(Some(p)) })
+}
+
+/// Lo que se dice cuando no hay con qué abrir un `.pacto`.
+const SIN_PACTO: &str = "No encuentro Pacto: ni el binario (PACTOCODE_PACTO, compilador/target/release/pacto o pacto en el PATH) ni el prototipo (una carpeta pacto/ con __main__.py) por encima del fichero.";
+
+/// Lo más que se espera a Pacto: el doble del plazo de la traza (10 s), para que esta corte antes y explique.
 const PLAZO: std::time::Duration = std::time::Duration::from_secs(20);
 
-/// Lanza el prototipo. `entrada` es lo que el programa leerá por teclado (`read_line`); sin ella, leer da `None`.
-fn prototipo((raiz, ruta_py): &(PathBuf, Option<PathBuf>), args: &[&str], entrada: &str) -> Result<Value, String> {
+/// Lanza Pacto. `entrada` es lo que el programa leerá por teclado (`read_line`); sin ella, leer da `None`.
+fn prototipo(l: &Lanzador, args: &[&str], entrada: &str) -> Result<Value, String> {
     use std::io::Write;
     use std::process::Stdio;
-    let mut c = crate::orden("python3");
-    if let Some(p) = ruta_py {
-        c.env("PYTHONPATH", p);
-    }
-    let mut h = c.arg("-m").arg("pacto").args(args).current_dir(raiz)
+    let mut c = match &l.programa {
+        Programa::Binario(b) => crate::orden(b),
+        Programa::Python(ruta_py) => {
+            let mut c = crate::orden("python3");
+            if let Some(p) = ruta_py {
+                c.env("PYTHONPATH", p);
+            }
+            c.arg("-m").arg("pacto");
+            c
+        }
+    };
+    let quien = match &l.programa {
+        Programa::Binario(b) => b.display().to_string(),
+        Programa::Python(_) => "python3 (el prototipo; compila compilador/ de Pacto o pon PACTOCODE_PACTO para usar el binario)".into(),
+    };
+    let mut h = c.args(args).current_dir(&l.carpeta)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-        .map_err(|e| format!("No puedo lanzar python3: {e}"))?;
+        .map_err(|e| format!("No puedo lanzar {quien}: {e}"))?;
     if let Some(mut i) = h.stdin.take() {
         let _ = i.write_all(entrada.as_bytes());
     }
@@ -66,15 +120,15 @@ fn prototipo((raiz, ruta_py): &(PathBuf, Option<PathBuf>), args: &[&str], entrad
             Ok(None) => {
                 let _ = h.kill();
                 let _ = h.wait();
-                return Err(format!("El prototipo de Pacto no terminó en {} s y lo he parado.", PLAZO.as_secs()));
+                return Err(format!("Pacto no terminó en {} s y lo he parado.", PLAZO.as_secs()));
             }
-            Err(e) => return Err(format!("El prototipo de Pacto falló: {e}")),
+            Err(e) => return Err(format!("Pacto falló: {e}")),
         }
     }
     let o = (so.join().unwrap_or_default(), se.join().unwrap_or_default());
     serde_json::from_slice(&o.0).map_err(|_| {
         let err = String::from_utf8_lossy(&o.1);
-        format!("El prototipo de Pacto no dio un modelo: {}", err.lines().last().unwrap_or("sin salida"))
+        format!("Pacto no dio un modelo: {}", err.lines().last().unwrap_or("sin salida"))
     })
 }
 
@@ -235,10 +289,14 @@ pub fn traducir(id: &str, ruta: &str, pm: &Value, chk: &Value) -> Value {
 /// El sistema de un fichero `.pacto`.
 pub fn modelo(fichero: &Path, id: &str) -> Result<Value, String> {
     let f = fichero.canonicalize().map_err(|e| format!("{}: {e}", fichero.display()))?;
-    let raiz = donde(&f).ok_or("No encuentro el prototipo de Pacto (una carpeta pacto/ con __main__.py) por encima del fichero.")?;
+    let l = donde(&f).ok_or(SIN_PACTO)?;
+    modelo_con(&l, &f, id)
+}
+
+fn modelo_con(l: &Lanzador, f: &Path, id: &str) -> Result<Value, String> {
     let s = f.to_string_lossy().to_string();
-    let pm = prototipo(&raiz, &["modelo", &s], "")?;
-    let chk = prototipo(&raiz, &["check", &s, "--json"], "").unwrap_or(json!({"ok": true, "diagnosticos": []}));
+    let pm = prototipo(l, &["modelo", &s], "")?;
+    let chk = prototipo(l, &["check", &s, "--json"], "").unwrap_or(json!({"ok": true, "diagnosticos": []}));
     Ok(traducir(id, &s, &pm, &chk))
 }
 
@@ -309,14 +367,14 @@ pub fn recorrido_de_traza(t: &Value, negadas: &[String], cuando: &str) -> Value 
         "salida": salida, "codigo_salida": t["codigo"], "negadas": negadas, "pasos": pasos})
 }
 
-/// Ejecuta un programa con el intérprete del prototipo (llaves limitadas a la carpeta del prototipo; con `negadas`,
+/// Ejecuta un programa con el intérprete de Pacto (llaves limitadas a la carpeta de `donde`; con `negadas`,
 /// esas llaves no se conceden) y devuelve su recorrido real.
 pub fn ejecutar(fichero: &Path, negadas: &[String], entrada: &str, cuando: &str) -> Result<Value, String> {
     if entrada.len() > 64 * 1024 {
         return Err("Lo que se escribe por teclado no puede pasar de 64 KB.".into());
     }
     let f = fichero.canonicalize().map_err(|e| format!("{}: {e}", fichero.display()))?;
-    let raiz = donde(&f).ok_or("No encuentro el prototipo de Pacto por encima del fichero.")?;
+    let l = donde(&f).ok_or(SIN_PACTO)?;
     let s = f.to_string_lossy().to_string();
     let mut args = vec!["traza".to_string(), s];
     for n in negadas {
@@ -330,7 +388,7 @@ pub fn ejecutar(fichero: &Path, negadas: &[String], entrada: &str, cuando: &str)
         args.push("--stdin".into());
     }
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    let t = prototipo(&raiz, &refs, entrada)?;
+    let t = prototipo(&l, &refs, entrada)?;
     let mut r = recorrido_de_traza(&t, negadas, cuando);
     if !entrada.is_empty() {
         r["entrada"] = json!(entrada);
@@ -352,6 +410,30 @@ mod tests {
         let r = ejecutar(&f.canonicalize().unwrap(), &[], "", "ahora").expect("la traza debe volver");
         assert!(t0.elapsed() < PLAZO, "tardó {:?}", t0.elapsed());
         assert!(r["pasos"].as_array().unwrap().iter().any(|p| p["lleva"] == "R0010" && p["problema"] == true), "sin el paso del fallo R0010: {r}");
+    }
+
+    /// Con un binario `pacto` (aquí, uno de mentira que apunta sus argumentos), PactoCode lo lanza a él y no a python3.
+    #[test]
+    fn usa_el_binario_si_existe() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("pactocode-binario-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let prog = dir.join("gastos.pacto");
+        std::fs::write(&prog, "module ej.gastos\nfn main() {}\n").unwrap();
+        let bin = dir.join("pacto");
+        let pm = r#"{"modulo": "ej.gastos", "nivel": 1, "llaves_pedidas": [], "tipos": [], "funciones": [{"nombre": "main", "doc": "", "linea": 2, "parametros": [], "devuelve": "()", "efectos": [], "pura": true, "requires": [], "ensures": [], "restricciones": [], "usos_de_llave": [], "llamadas": [], "explicacion": []}]}"#;
+        std::fs::write(&bin, format!("#!/bin/sh\necho \"$@\" >> \"{}\"\nif [ \"$1\" = modelo ]; then echo '{pm}'; else echo '{{\"ok\": true, \"diagnosticos\": []}}'; fi\n",
+                                     dir.join("llamadas").display())).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let f = prog.canonicalize().unwrap();
+        let l = donde_con(&f, Some(bin.clone().into_os_string()), Some("".into())).expect("debe encontrar el binario");
+        assert_eq!(l.programa, Programa::Binario(bin.clone()));
+        assert_eq!(l.carpeta, dir.canonicalize().unwrap());
+        let m = modelo_con(&l, &f, "gastos").expect("el binario da el modelo");
+        assert!(m["piezas"].as_array().unwrap().iter().any(|p| p["id"] == "f-main"), "sin la pieza main: {m}");
+        let llamadas = std::fs::read_to_string(dir.join("llamadas")).unwrap();
+        assert_eq!(llamadas, format!("modelo {0}\ncheck {0} --json\n", f.display()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
