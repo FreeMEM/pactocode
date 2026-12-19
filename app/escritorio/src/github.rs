@@ -179,7 +179,7 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
     for (pre, repo) in &rs {
         let sub = pre.starts_with('-');
         match gh(&["pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json",
-                   "number,title,author,headRefName,baseRefName,createdAt,updatedAt,isDraft,url,reviewDecision,files,statusCheckRollup"]) {
+                   "number,title,author,headRefName,headRefOid,baseRefName,createdAt,updatedAt,isDraft,url,reviewDecision,files,statusCheckRollup"]) {
             Ok(l) => for p in l.as_array().into_iter().flatten() {
                 let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
                 // Sistema dentro de un repo más grande: solo los PR que tocan su carpeta.
@@ -187,7 +187,7 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
                     continue;
                 }
                 let piezas = nucleo::auditar::piezas_de(ruta, fusionado, &fs);
-                prs.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "autor": p["author"]["login"], "rama": p["headRefName"],
+                prs.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "autor": p["author"]["login"], "rama": p["headRefName"], "commit": p["headRefOid"],
                     "base": p["baseRefName"], "borrador": p["isDraft"], "revision": p["reviewDecision"], "checks": checks(&p["statusCheckRollup"]),
                     "url": p["url"], "ficheros": fs.len(), "rutas": fs.iter().take(300).collect::<Vec<_>>(), "piezas": piezas, "creado": p["createdAt"], "actualizado": p["updatedAt"]}));
             },
