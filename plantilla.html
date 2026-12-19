@@ -1504,10 +1504,17 @@ function decisionCambio(m, ch, dec) {
     <button class="b" data-act="redecidir">Volver a decidir</button></div>`;
   if (e.bloquea) return `<div class="tarjeta dec dec-marcha"><div class="fila" style="justify-content:space-between"><h3 style="margin:0">Tu decisión: ${esc({aprobar: 'aprobado', cambios: 'pedir cambios'}[dec?.voto] || dec?.voto || '')}</h3>${chipCambio(e)}</div>
     ${sigue}${nota}${resp}${e.k === 'aprobado' && e.p?.estado === 'hecha' ? '<p class="calc" style="margin:0">Cuando el agente lo marque como aplicado, pasará a Aplicado.</p>' : ''}</div>`;
+  // Un cambio que es un PR se aprueba fusionándolo: un solo paso, aquí mismo (si el PR sigue abierto en GitHub).
+  const gh = ch.pr && S.vivo ? GH[m.sistema.id] : null; if (ch.pr && S.vivo && !gh) cargarGH(m.sistema.id);
+  const prx = gh?.prs?.find(p => ghId(p) === ch.pr), npr = (ch.pr || '').split('#')[1];
+  const boton = prx ? '' : ch.pr && S.vivo && !gh ? `<button class="b prim" disabled>Leyendo el PR #${esc(npr)} en GitHub…</button>`
+    : '<button class="b prim" data-act="voto" data-id="aprobar">Aprobar y que el agente lo aplique</button>';
   return `<div class="tarjeta dec"><h3>Tu decisión</h3>${e.k === 'rehecho' ? `<p style="margin:0">El agente rehízo la propuesta con tu nota. Míralo otra vez y decide.</p>${resp}` : ''}
     <label><span class="calc">Nota para el agente (opcional para aprobar o rechazar; obligatoria para pedir cambios)</span><textarea data-act="nota" placeholder="Por ejemplo: que la puerta delegada también respete el interruptor.">${esc(dec?.nota || '')}</textarea></label>
-    <div class="botones"><button class="b prim" data-act="voto" data-id="aprobar">Aprobar y que el agente lo aplique</button><button class="b" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" data-act="voto" data-id="rechazar">Rechazar</button></div>
-    <p class="calc" style="margin:0">Nada se aplica sin tu decisión. Al aprobar, una consola del agente de este proyecto lo aplica y el botón no deja pedirlo dos veces.</p></div>`;
+    ${prx ? `<div>${controlFusion(prx)}</div>` : ''}
+    <div class="botones">${boton}<button class="b" data-act="voto" data-id="cambios">Pedir cambios</button><button class="b" data-act="voto" data-id="rechazar">Rechazar</button></div>
+    <p class="calc" style="margin:0">${prx ? 'Nada se fusiona sin tu decisión. Al fusionar, el cambio pasa a Aplicado y sus problemas a arreglados; el agente no interviene.'
+      : `${gh && ch.pr ? `El PR #${esc(npr)} ya no está abierto en GitHub. ` : ''}Nada se aplica sin tu decisión. Al aprobar, una consola del agente de este proyecto lo aplica y el botón no deja pedirlo dos veces.`}</p></div>`;
 }
 /* Lo pedido en este proyecto que aún nadie ha recogido, arriba del panel y en cualquier modo: si no hay consola de
    Claude Code en su carpeta, nunca se hará; se dice y se ofrece abrirla. */
@@ -1949,12 +1956,21 @@ $('#panel').addEventListener('submit', async e => {
     try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo: 'issue', texto, ref: refIssue(m, x)})}); S.issueHall = null; toast('Pedido al agente: creará la issue y te pedirá permiso antes.'); }
     catch { toast('No se pudo: no hay servidor de PactoCode.'); }
     pintar(); return; }
-  if (e.target.id === 'form-aprobar') { e.preventDefault(); const f = e.target, id = f.dataset.id;
-    if (f.confirma.value.trim() !== f.dataset.n) return;
-    const x = GH[S.sis]?.prs.find(p => ghId(p) === id); if (!x) return;
-    const texto = `Apruebo fusionar el PR #${x.numero} de ${x.repo} ("${x.titulo}", ${x.rama} → ${x.base}). Antes de fusionar, comprueba que las pruebas siguen pasando y que no ha cambiado desde que lo vi (último cambio: ${x.actualizado}); si algo cambió, no lo fusiones y dímelo. Fusiona con gh pr merge usando el método que use el repo. Después vigila el despliegue, si lo hay, y cierra esta petición diciendo cómo acabó.`;
-    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, tipo: 'aprobar', texto, ref: id})}); S.aprobar = null; toast(`Aprobado #${x.numero}. El agente lo fusionará y te pedirá permiso antes.`); }
-    catch { toast('No se pudo: no hay servidor de PactoCode.'); }
+  if (e.target.id === 'form-aprobar') { e.preventDefault(); const f = e.target, id = f.dataset.id, confirma = f.confirma.value.trim();
+    if (confirma !== f.dataset.n) return;
+    const sis = S.sis, x = GH[sis]?.prs.find(p => ghId(p) === id); if (!x) return;
+    S.fusionando = id; S.aprobar = null; pintar();
+    let r;
+    try { const q = await fetch('/api/fusionar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, repo: x.repo, numero: x.numero, cabeza: x.cabeza, confirma})});
+      r = await q.json().catch(() => ({error: q.status === 403 ? 'Fusionar solo se puede desde el ordenador.' : `El servidor respondió ${q.status}.`})); }
+    catch (err) { r = {error: 'No llego al servidor: ' + err.message}; }
+    S.fusionando = null;
+    if (r.error) toast(r.error);
+    else {
+      for (const c of r.cambios || []) S.decision[c] = {...(S.decision[c] || {}), voto: 'aprobar', nota: 'Fusionado desde PactoCode.'};
+      toast(`Fusionado #${x.numero}${r.commit ? ` (commit ${r.commit.slice(0, 7)})` : ''}.${r.cambios?.length ? ' El cambio queda como Aplicado.' : ''} ${r.aviso || 'Tu copia local sigue como estaba: "Poner al día" la trae.'}`);
+      cargarGH(sis, true);
+    }
     pintar(); return; }
   if (e.target.id === 'form-unir') { e.preventDefault(); const f = new FormData(e.target);
     const ok = await disenar({tipo: 'conexion', op: 'poner', valor: {de: S.unir.de, a: S.unir.a, efecto: f.get('efecto'), lleva: String(f.get('lleva') || '').trim()}});
@@ -2746,20 +2762,31 @@ async function cargarGH(sis, fresco) {
 const NCHECK = {pasan: 'en-marcha', fallan: 'crítica', 'en curso': 'aviso', 'sin pruebas': 'info'};
 const NREV = {APPROVED: 'aprobado', CHANGES_REQUESTED: 'piden cambios', REVIEW_REQUIRED: 'falta revisión'};
 function cuandoGH(t) { if (!t) return ''; const s = (Date.now() - Date.parse(t)) / 1000; return s < 3600 ? `hace ${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} días`; }
-// Aprobar un PR: la persona escribe su número para confirmarlo y eso queda como petición para Claude, que lo
-// fusiona con gh (y Claude Code vuelve a pedir permiso). La página nunca fusiona ni despliega por su cuenta.
+/* Fusionar un PR: la persona pulsa, escribe su número y lo fusiona PactoCode (/api/fusionar, github::fusionar), que
+   justo antes mira en GitHub que nadie ha subido nada desde que lo vio. El agente no fusiona. Solo desde el ordenador.
+   Sirve en la lente GitHub y en Revisar, en un cambio que es un PR. */
+const bloqueoPR = x => x.borrador ? 'Es un borrador: aún no se puede fusionar.' : x.checks === 'fallan' ? 'Las pruebas fallan: no se puede fusionar hasta que pasen.'
+  : x.checks === 'en curso' ? 'Las pruebas aún no han terminado.' : !x.cabeza ? 'No sé qué commit tiene: vuelve a leer GitHub.' : '';
+function controlFusion(x) {
+  const id = ghId(x);
+  if (S.puerta === 'aparato') return '<p style="margin:0">Fusionar un PR solo se puede desde el ordenador.</p>';
+  const no = bloqueoPR(x); if (no) return `<p style="margin:0">${esc(no)}</p>`;
+  if (S.fusionando === id) return `<button class="b" disabled><span class="giro" aria-hidden="true"></span> Fusionando #${x.numero}…</button>`;
+  const sin = x.checks === 'sin pruebas' ? `<p class="calc" style="margin:0 0 6px">${esc(x.repo)} no tiene pruebas automáticas: lo que se fusiona es lo que has revisado tú.</p>` : '';
+  if (S.aprobar !== id) return sin + `<button class="b prim" data-act="gh-aprobar" data-id="${esc(id)}">Aprobar y fusionar el PR #${x.numero}</button><span class="ayuda">Fusionar no tiene vuelta atrás sencilla: te pediré que lo confirmes.</span>`;
+  return sin + `<form id="form-aprobar" class="dibujar" data-id="${esc(id)}" data-n="${x.numero}">
+    <p style="margin:0">Vas a fusionar <b>#${x.numero}</b> (${esc(x.rama)} → ${esc(x.base)}) en ${esc(x.repo)}. Si la rama ${esc(x.base)} despliega sola, también se desplegará.</p>
+    <label>Escribe ${x.numero} para confirmarlo <input name="confirma" inputmode="numeric" autocomplete="off"></label>
+    <div class="botones"><button class="b prim" type="submit" disabled>Fusionar</button><button class="b" type="button" data-act="gh-aprobar-no">Cancelar</button></div>
+    <span class="ayuda">Lo fusiona PactoCode con tu sesión de gh, con un commit de fusión y sin borrar la rama. Justo antes mira que su último commit sigue siendo ${esc(x.cabeza.slice(0, 7))}: si alguien ha subido algo desde que lo viste, no lo fusiona.</span></form>`;
+}
 function aprobarPR(x) {
   const id = ghId(x), ya = [...(S.peticiones || [])].reverse().find(p => p.tipo === 'aprobar' && p.ref === id);
-  let h = `<div class="tarjeta aprobar"><h3>Tu decisión</h3>`;
-  if (ya) return h + (ya.estado === 'hecha' ? `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. El agente respondió ${esc(aLas(ya.ts_resuelta, ya.resuelta))}: ${esc(ya.respuesta || '')}</p>` : `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. Esperando a que el agente lo fusione; el agente te pedirá permiso antes de hacerlo.</p>`) + `</div>`;
-  const no = x.borrador ? 'Es un borrador: aún no se puede aprobar.' : x.checks === 'fallan' ? 'Las pruebas fallan: no se puede aprobar hasta que pasen.' : x.checks && x.checks !== 'pasan' ? 'Las pruebas aún no han terminado.' : '';
-  if (no) return h + `<p style="margin:0">${esc(no)}</p></div>`;
-  if (S.aprobar !== id) return h + `<button class="b" data-act="gh-aprobar" data-id="${esc(id)}">Aprobar la fusión</button><span class="ayuda">Fusionar no tiene vuelta atrás sencilla: te pediré que lo confirmes.</span></div>`;
-  return h + `<form id="form-aprobar" class="dibujar" data-id="${esc(id)}" data-n="${x.numero}">
-    <p style="margin:0">Vas a aprobar que se fusione <b>#${x.numero}</b> (${esc(x.rama)} → ${esc(x.base)}) en ${esc(x.repo)}. Si la rama ${esc(x.base)} despliega sola, también se desplegará.</p>
-    <label>Escribe ${x.numero} para confirmarlo <input name="confirma" inputmode="numeric" autocomplete="off"></label>
-    <div class="botones"><button class="b prim" type="submit" disabled>Aprobar</button><button class="b" type="button" data-act="gh-aprobar-no">Cancelar</button></div>
-    <span class="ayuda">La fusión la hace el agente; el agente te pedirá permiso otra vez antes de ejecutarla.</span></form></div>`;
+  const h = `<div class="tarjeta aprobar"><h3>Tu decisión</h3>`;
+  // Lo aprobado antes, cuando lo fusionaba el agente: si aún está en marcha, se espera; si ya respondió, se dice y se puede fusionar.
+  if (ya?.estado === 'pendiente') return h + `<p style="margin:0">Aprobado ${esc(aLas(ya.ts, ya.hora))}. Esperando a que el agente lo fusione; te pedirá permiso antes de hacerlo.</p></div>`;
+  const antes = ya?.estado === 'hecha' ? `<p class="calc" style="margin:0 0 6px">Lo aprobaste ${esc(aLas(ya.ts, ya.hora))} y el agente respondió: ${esc(ya.respuesta || '')}</p>` : '';
+  return h + antes + controlFusion(x) + '</div>';
 }
 // Despliegues: los flujos que se pueden lanzar a mano (leídos de .github/workflows, con su entorno y sus entradas)
 // y la última ejecución de cada uno. Lanzar pide escribir el nombre del entorno; lo lanza Claude con gh (Claude Code
@@ -2799,7 +2826,7 @@ function formDesp(x, prod) {
     <span class="ayuda">Lo lanza el agente con gh sobre la rama principal; el agente te pedirá permiso antes, y te contará cómo acaba.</span></form>`;
 }
 function panelGithub(m) {
-  let h = `<div><h2>GitHub</h2><p class="ayuda">Pull requests e issues abiertas de los repos de este sistema, unidas a las piezas que tocan, y el último despliegue. Solo se lee: fusionar o desplegar lo hace el agente cuando tú lo apruebas.</p></div>`;
+  let h = `<div><h2>GitHub</h2><p class="ayuda">Pull requests e issues abiertas de los repos de este sistema, unidas a las piezas que tocan, y el último despliegue. Solo se lee, salvo fusionar: un PR lo fusiona PactoCode cuando tú lo apruebas aquí. Desplegar lo hace el agente cuando tú lo apruebas.</p></div>`;
   if (!S.vivo) return h + `<div class="tarjeta"><p style="margin:0">Se ve con PactoCode en marcha (lee GitHub con tu sesión de gh).</p></div>`;
   if (!m.sistema.fuente?.ruta) return h + `<div class="tarjeta"><p style="margin:0">Este sistema no dice dónde está su código, así que no sé qué repos mirar. Ábrelo con "Abrir proyecto".</p></div>`;
   const g = GH[S.sis]; if (!g) { cargarGH(S.sis); return h + `<p class="calc">Leyendo GitHub…</p>`; }
@@ -3571,7 +3598,7 @@ function tarjetaPRs(sis) {
       `<span class="bs"><button class="b" data-ir-sis="${esc(id)}" data-ir-lente="github" data-ir-gh="${esc(ghId(x))}" title="Lo abre en la lente GitHub: qué toca en el mapa, pedir a Claude que lo revise y aprobarlo">Revisar</button><a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">GitHub</a></span>`; };
   return `<div class="tarjeta"><h3>PR por fusionar <span class="calc">${vivos}</span></h3>${leyendo}` +
     (l.length ? `<div class="ini-prs">${l.map(fila).join('')}</div>` : `<p class="calc" style="margin:0">${S.ghTodos ? '' : 'Ningún PR abierto en los repositorios de tus proyectos.'}</p>`) +
-    `<p class="calc" style="margin:8px 0 0">Del más viejo al más nuevo. Fusionar lo decides tú: Revisar lo abre en su lente GitHub, y si lo apruebas allí, Claude lo fusiona con tu permiso.</p></div>`;
+    `<p class="calc" style="margin:8px 0 0">Del más viejo al más nuevo. Fusionar lo decides tú: Revisar lo abre en su lente GitHub, y si lo apruebas allí, PactoCode lo fusiona.</p></div>`;
 }
 function tarjetaTareas() {
   const l = (S.tareas || []).filter(t => t.estado !== 'sin carpeta'); if (!l.length || S.puerta === 'aparato') return '';

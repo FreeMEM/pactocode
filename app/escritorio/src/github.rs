@@ -1,8 +1,9 @@
 //! GitHub de un sistema, solo para leer: pull requests abiertos (con las piezas que tocan), issues abiertas (con las
 //! piezas que nombran) y las últimas ejecuciones de despliegue. Usa `gh`, con la sesión que ya tenga la persona.
 //!
-//! Nada se escribe en GitHub desde aquí: fusionar, comentar, abrir issues o desplegar lo hace Claude con la
-//! aprobación de la persona, o la persona misma.
+//! Lo único que se escribe en GitHub desde aquí es fusionar un PR (`fusionar`), y solo cuando la persona lo pulsa en
+//! PactoCode y escribe su número. Comentar, abrir issues o desplegar lo hace el agente con la aprobación de la persona,
+//! o la persona misma.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -162,6 +163,64 @@ fn checks(v: &Value) -> &'static str {
     }
 }
 
+/// Olvida lo leído de GitHub para un sistema: lo siguiente se vuelve a pedir (tras fusionar, para que el PR no siga
+/// saliendo como abierto en Te espera ni en la pantalla).
+pub fn olvidar(sis: &str) {
+    if let Some(c) = CACHE.lock().unwrap().as_mut() {
+        c.remove(sis);
+    }
+}
+
+/// Lo que impide fusionar un PR tal como está ahora en GitHub, o None si se puede. `cabeza` es el último commit que vio
+/// la persona: si el PR tiene otro, cambió desde que lo miró.
+fn impide_fusionar(p: &Value, cabeza: &str) -> Option<String> {
+    Some(match p["state"].as_str() {
+        Some("OPEN") => {
+            if p["isDraft"] == true {
+                "es un borrador.".into()
+            } else if p["headRefOid"].as_str() != Some(cabeza) {
+                "ha cambiado desde que lo viste (tiene commits nuevos). Míralo otra vez antes de decidir.".into()
+            } else if checks(&p["statusCheckRollup"]) == "fallan" {
+                "sus pruebas fallan.".into()
+            } else if checks(&p["statusCheckRollup"]) == "en curso" {
+                "sus pruebas aún no han terminado.".into()
+            } else {
+                match p["mergeable"].as_str() {
+                    Some("MERGEABLE") => return None,
+                    Some("CONFLICTING") => "choca con su rama base (hay conflictos): hay que ponerlo al día antes.".into(),
+                    _ => "GitHub aún está calculando si se puede fusionar; prueba otra vez en unos segundos.".into(),
+                }
+            }
+        }
+        Some("MERGED") => "ya está fusionado.".into(),
+        Some("CLOSED") => "está cerrado sin fusionar.".into(),
+        _ => "GitHub no dice en qué estado está.".into(),
+    })
+}
+
+/// Fusiona un PR que la persona acaba de aprobar en PactoCode (pulsando y escribiendo su número). Justo antes vuelve a
+/// mirar en GitHub que sigue abierto, que no es borrador, que sus pruebas no fallan ni están en marcha, que GitHub lo da
+/// por fusionable y que su último commit es `cabeza`, el que vio la persona. Fusiona con `--match-head-commit`, así que
+/// si alguien sube algo entre medias GitHub tampoco lo fusiona. Con un commit de fusión, como los PR de siempre, y sin
+/// borrar la rama.
+pub fn fusionar(ruta: &Path, repo: &str, numero: u64, cabeza: &str) -> Result<Value, String> {
+    if cabeza.len() != 40 || !cabeza.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("No sé qué commit del PR viste: vuelve a leer GitHub y prueba otra vez.".into());
+    }
+    if !repos(ruta).iter().any(|(_, r)| r == repo) {
+        return Err(format!("{repo} no es un repo de este sistema."));
+    }
+    let n = numero.to_string();
+    let p = gh(&["pr", "view", &n, "-R", repo, "--json", "state,isDraft,mergeable,headRefOid,statusCheckRollup,baseRefName,title"])?;
+    if let Some(no) = impide_fusionar(&p, cabeza) {
+        return Err(format!("No lo he fusionado: {no}"));
+    }
+    gh_texto(&["pr", "merge", &n, "-R", repo, "--merge", "--match-head-commit", cabeza]).map_err(|e| format!("GitHub no lo ha fusionado: {e}"))?;
+    let d = gh(&["pr", "view", &n, "-R", repo, "--json", "state,mergeCommit"]).unwrap_or(Value::Null);
+    Ok(json!({"repo": repo, "numero": numero, "titulo": p["title"], "base": p["baseRefName"], "cabeza": cabeza,
+        "commit": d["mergeCommit"]["oid"], "estado": d["state"]}))
+}
+
 /// Lee GitHub para un sistema. `fusionado` es su modelo completo (para unir ficheros y textos con piezas).
 pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
     if !fresco {
@@ -179,7 +238,7 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
     for (pre, repo) in &rs {
         let sub = pre.starts_with('-');
         match gh(&["pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json",
-                   "number,title,author,headRefName,baseRefName,createdAt,updatedAt,isDraft,url,reviewDecision,files,statusCheckRollup"]) {
+                   "number,title,author,headRefName,headRefOid,baseRefName,createdAt,updatedAt,isDraft,url,reviewDecision,files,statusCheckRollup"]) {
             Ok(l) => for p in l.as_array().into_iter().flatten() {
                 let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
                 // Sistema dentro de un repo más grande: solo los PR que tocan su carpeta.
@@ -187,7 +246,7 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
                     continue;
                 }
                 let piezas = nucleo::auditar::piezas_de(ruta, fusionado, &fs);
-                prs.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "autor": p["author"]["login"], "rama": p["headRefName"],
+                prs.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "autor": p["author"]["login"], "rama": p["headRefName"], "cabeza": p["headRefOid"],
                     "base": p["baseRefName"], "borrador": p["isDraft"], "revision": p["reviewDecision"], "checks": checks(&p["statusCheckRollup"]),
                     "url": p["url"], "ficheros": fs.len(), "rutas": fs.iter().take(300).collect::<Vec<_>>(), "piezas": piezas, "creado": p["createdAt"], "actualizado": p["updatedAt"]}));
             },
@@ -412,5 +471,25 @@ mod tests {
         assert_eq!(slug("git@github.com-secundaria:Mientras-Esperas-S-L/opentimetrack-core.git").as_deref(), Some("Mientras-Esperas-S-L/opentimetrack-core"));
         assert_eq!(slug("https://github.com/FreeMEM/dashos").as_deref(), Some("FreeMEM/dashos"));
         assert_eq!(slug("git@gitlab.com:a/b.git"), None);
+    }
+
+    #[test]
+    fn fusionar_solo_si_nada_cambio() {
+        let c = "a".repeat(40);
+        let ok = json!({"state": "OPEN", "isDraft": false, "headRefOid": c, "statusCheckRollup": [], "mergeable": "MERGEABLE"});
+        // Sin pruebas automáticas se puede: no es lo mismo que "no han terminado".
+        assert_eq!(impide_fusionar(&ok, &c), None);
+        let con = |k: &str, v: Value| { let mut p = ok.clone(); p[k] = v; impide_fusionar(&p, &c) };
+        assert!(con("headRefOid", json!("b".repeat(40))).unwrap().contains("ha cambiado"));
+        assert!(con("isDraft", json!(true)).unwrap().contains("borrador"));
+        assert!(con("statusCheckRollup", json!([{"conclusion": "FAILURE"}])).unwrap().contains("fallan"));
+        assert!(con("statusCheckRollup", json!([{"status": "IN_PROGRESS", "conclusion": ""}])).unwrap().contains("no han terminado"));
+        assert!(con("mergeable", json!("CONFLICTING")).unwrap().contains("choca"));
+        assert!(con("mergeable", json!("UNKNOWN")).unwrap().contains("calculando"));
+        assert!(con("state", json!("MERGED")).unwrap().contains("ya está fusionado"));
+        assert_eq!(con("statusCheckRollup", json!([{"conclusion": "SUCCESS"}])), None);
+        // Sin el commit que vio la persona, o de otro repo, ni se pregunta a GitHub.
+        assert!(fusionar(Path::new("/nada"), "FreeMEM/pactocode", 4, "123").unwrap_err().contains("qué commit"));
+        assert!(fusionar(Path::new("/nada"), "FreeMEM/pactocode", 4, &c).unwrap_err().contains("no es un repo de este sistema"));
     }
 }
