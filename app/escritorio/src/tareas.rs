@@ -79,7 +79,7 @@ pub fn crear(e: &Arc<Estado>, sis: &str, nombre: &str, encargo: &str) -> Result<
     // La consola, con el encargo como primer mensaje. Si no se puede abrir, la tarea queda y se abre luego a mano.
     let primer = format!("{encargo}\n\n(Tarea \"{nombre}\" de {nombre_sis}: trabajas en la rama {rama}, en una carpeta propia; \
         no cambies de rama ni toques la carpeta principal del proyecto. Haz commits en esta rama; fusionar lo decide la persona en PactoCode.)");
-    match crate::terminal::abrir_en(e, sis, "claude", Some(dentro), Some(format!("Tarea {nombre}")), Some(primer)) {
+    match crate::terminal::abrir_en(e, sis, "agente", Some(dentro), Some(format!("Tarea {nombre}")), Some(primer)) {
         Ok(c) => {
             // En una carpeta nueva, Claude Code pregunta primero si te fías de ella, y ahí sus ganchos aún no avisan:
             // el aviso lo pone PactoCode. Si ya era de confianza, el gancho del primer mensaje ("sigue") lo quita.
@@ -127,6 +127,19 @@ pub fn lista(e: &Estado) -> Value {
     }).collect::<Vec<_>>())
 }
 
+/// Tras reabrir las consolas (un apagón), la de una tarea tiene otro número.
+pub fn cambiar_consola(e: &Estado, viejo: u64, nuevo: u64) {
+    let mut l = leer(e);
+    let mut cambia = false;
+    for t in l.iter_mut().filter(|t| t["consola"].as_u64() == Some(viejo)) {
+        t["consola"] = json!(nuevo);
+        cambia = true;
+    }
+    if cambia {
+        let _ = guardar(e, &l);
+    }
+}
+
 /// Abre otra consola de Claude Code en la carpeta de una tarea (la suya se cerró).
 pub fn abrir_consola(e: &Arc<Estado>, sis: &str, nombre: &str) -> Result<Value, String> {
     let mut l = leer(e);
@@ -135,7 +148,7 @@ pub fn abrir_consola(e: &Arc<Estado>, sis: &str, nombre: &str) -> Result<Value, 
     if !cwd.is_dir() {
         return Err("La carpeta de la tarea ya no existe.".into());
     }
-    let c = crate::terminal::abrir_en(e, sis, "claude", Some(cwd), Some(format!("Tarea {nombre}")), None)?;
+    let c = crate::terminal::abrir_en(e, sis, "agente", Some(cwd), Some(format!("Tarea {nombre}")), None)?;
     t["consola"] = c["id"].clone();
     guardar(e, &l)?;
     e.emitir("tareas", &lista(e));
