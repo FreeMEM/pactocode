@@ -924,6 +924,49 @@ async fn github_pr(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Qu
 }
 
 /// Unas líneas de código alrededor de una cita del modelo (solo lo citado, dentro del sistema, con secretos tapados).
+/// El modo Ficheros: el árbol (`/api/ficheros`), un fichero entero (`/leer`) y los bytes de una imagen (`/crudo`). Solo
+/// lectura y solo dentro de las carpetas del proyecto (nucleo::ficheros).
+async fn ficheros(State(e): State<Arc<Estado>>, h: HeaderMap, ruta: axum::http::Uri, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (sis, r) = (q.get("sis").cloned().unwrap_or_default(), q.get("ruta").cloned().unwrap_or_default());
+    let Some(m) = e.modelos.lock().unwrap().get(&sis).cloned() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let que = ruta.path().to_string();
+    if que == "/api/ficheros/crudo" {
+        return match tokio::task::spawn_blocking(move || nucleo::ficheros::crudo(&m, &r)).await {
+            Ok(Ok((b, tipo))) => {
+                let mut res = (StatusCode::OK, b).into_response();
+                let hs = res.headers_mut();
+                hs.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(tipo));
+                hs.insert("x-content-type-options", header::HeaderValue::from_static("nosniff"));
+                hs.insert(header::CONTENT_SECURITY_POLICY, header::HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; script-src 'none'"));
+                hs.insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
+                res
+            }
+            Ok(Err(err)) => (StatusCode::NOT_FOUND, err).into_response(),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+    }
+    let v = tokio::task::spawn_blocking(move || if que == "/api/ficheros/leer" { nucleo::ficheros::leer(&m, &r) } else { Ok(nucleo::ficheros::arbol(&m)) }).await;
+    match v {
+        Ok(Ok(v)) => sin_cache(Json(v)),
+        Ok(Err(err)) => sin_cache(Json(json!({"error": err}))),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// El editor elegido en esta máquina y los que hay instalados.
+async fn editor(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let datos = e.datos.clone();
+    sin_cache(Json(tokio::task::spawn_blocking(move || crate::editor::elegido(&datos)).await.unwrap_or_default()))
+}
+
 async fn fragmento(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
     if !propia(&e, &h) {
         return StatusCode::FORBIDDEN.into_response();
@@ -1274,6 +1317,35 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        "/api/editor" | "/api/editor/abrir" if por_aparato => return StatusCode::FORBIDDEN.into_response(),
+        "/api/editor" => {
+            let datos = e.datos.clone();
+            let r = tokio::task::spawn_blocking(move || crate::editor::guardar(&datos, v["editor"].as_str().unwrap_or(""), v["otra"].as_str().unwrap_or("")))
+                .await.unwrap_or_else(|_| Err("Falló al guardar.".into()));
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
+        "/api/editor/abrir" => {
+            let Some(m) = e.modelos.lock().unwrap().get(v["sis"].as_str().unwrap_or("")).cloned() else {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error": "No conozco ese proyecto."}))).into_response();
+            };
+            let datos = e.datos.clone();
+            let r = tokio::task::spawn_blocking(move || {
+                let carpeta = m["sistema"]["fuente"]["ruta"].as_str().filter(|c| std::path::Path::new(c).is_dir())
+                    .ok_or("Este proyecto no tiene su carpeta en esta máquina.")?.to_string();
+                let f = match v["ruta"].as_str().filter(|r| !r.is_empty()) {
+                    Some(r) => Some(nucleo::ficheros::absoluta(&m, r)?.to_string_lossy().into_owned()),
+                    None => None,
+                };
+                crate::editor::abrir(&datos, &carpeta, f.as_deref(), v["linea"].as_u64().map(|l| l as usize))
+            }).await.unwrap_or_else(|_| Err("Falló al abrir el editor.".into()));
+            return match r {
+                Ok(()) => sin_cache(Json(json!({"ok": true}))),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/pendiente/cerrar" => {
             if h.contains_key("x-pactocode-aparato") {
                 return StatusCode::FORBIDDEN.into_response();
@@ -1452,6 +1524,11 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/github", get(github))
         .route("/api/inventario", get(inventario))
         .route("/api/fragmento", get(fragmento))
+        .route("/api/ficheros", get(ficheros))
+        .route("/api/ficheros/leer", get(ficheros))
+        .route("/api/ficheros/crudo", get(ficheros))
+        .route("/api/editor", get(editor).post(recibir))
+        .route("/api/editor/abrir", post(recibir))
         .route("/api/github/pr", get(github_pr))
         .route("/api/captura", get(captura))
         .with_state(e.clone());

@@ -24,6 +24,7 @@ mod aparatos;
 mod terminal;
 mod tareas;
 mod correo;
+mod editor;
 
 use std::path::PathBuf;
 
