@@ -37,7 +37,8 @@ Cada hecho dice de dónde sale, en el campo `origen`, para que la interfaz disti
   "cambios": [{"id": "", "titulo": "", "estado": "propuesto | aplicado | rechazado", "hallazgos": ["frase del problema que arregla"],
                "commit": "", "piezas": {}, "conexiones": {}, "datos": {}, "promesas": {}, "recorridos": {}}],
   "hallazgos": [{"tipo": "seguridad | flujo | muerto | rendimiento | fiabilidad | documentacion | otro", "gravedad": "alta | media | baja",
-                 "frase": "", "piezas": [], "codigo": [], "verificado": false, "arreglo": "", "estado": "abierto | arreglado | aceptado", "auto": false}],
+                 "frase": "", "piezas": [], "codigo": [], "verificado": false, "arreglo": "", "estado": "abierto | arreglado | aceptado", "auto": false,
+                 "pruebas": [{"donde": "ruta:línea", "commit": "", "fecha": "AAAA-MM-DD", "quien": "analizar | agente | persona"}]}],
   "mediciones": [{"de": "", "a": "", "pieza": "", "recorrido": "", "p50_ms": 0, "p95_ms": 0, "max_ms": 0, "muestras": 0,
                   "fuente": "prueba | traza | registro | estimacion", "cuando": "", "como": "", "trafico": 0}],
   "pantallas": [{"id": "", "nombre": "", "ruta": "", "pieza": "", "captura": "fichero en capturas/", "que": "",
@@ -82,6 +83,12 @@ Reglas:
 - Un cambio lleva `estado`: `propuesto` mientras espera la decisión de la persona en Revisar, `aplicado` cuando ya está en
   el código y `rechazado` si lo descartó. Si arregla problemas apuntados, `hallazgos` lleva sus frases exactas: Auditar
   enseña la propuesta junto a cada problema y, al aplicarla, esos problemas se marcan como arreglados.
+- Un hallazgo lleva en `pruebas` cada vez que alguien lo vio: dónde, en qué commit, qué día y quién (`analizar`, un
+  agente o la persona). No se escribe a mano: `cambiar_modelo` y `analizar` la añaden al poner un problema que ya estaba
+  (la misma frase, o una cita a tres líneas o menos y la mitad de las palabras en común) en vez de repetirlo; si quien y
+  commit son los de la última, solo cambia su fecha. Uno aceptado sigue aceptado; uno arreglado que se vuelve a ver se
+  reabre. Un problema abierto cuyo código citado ha cambiado desde el commit de su última prueba (o, sin pruebas, desde
+  `sistema.fuente.commit`) queda **por comprobar**: lo dicen `/api/frescura` (`por_comprobar`), Auditar y el mapa.
 - Los ids son cortos y estables: la interfaz los usa para enlazar piezas, datos, recorridos y cambios.
 - Ningún texto lleva HTML: la interfaz lo escapa todo.
 - Un recorrido solo usa piezas que existen en `piezas`.

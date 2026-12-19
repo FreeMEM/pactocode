@@ -23,6 +23,15 @@ fn donde(v: &Value) -> String {
     }
 }
 
+/// Lo que se sabe de cuándo se vio un problema: "· visto 2 veces, la última el …" y, si su código ha cambiado desde
+/// entonces, "· por comprobar".
+fn notas_hallazgo(h: &Value, revisar: &[String]) -> String {
+    let mut o = String::new();
+    if let Some(r) = crate::evidencias::resumen(h) { o += &format!(" · {r}"); }
+    if revisar.iter().any(|f| f == s(h, "frase")) { o += " · por comprobar: su código ha cambiado desde que se vio"; }
+    o
+}
+
 struct Vista<'a> {
     by: HashMap<&'a str, &'a Value>,
     visibles: HashSet<&'a str>,
@@ -183,13 +192,14 @@ pub fn mapa(m: &Value, nivel: u64, foco: Option<&str>) -> String {
     if !proms.is_empty() && foco.is_none() {
         let _ = writeln!(o, "\n## Promesas\n{}", proms.join("\n"));
     }
+    let revisar = crate::evidencias::por_comprobar(m);
     let halls: Vec<String> = lista(m, "hallazgos").iter().filter(|h| !matches!(s(h, "estado"), "arreglado" | "aceptado")).filter(|h| {
         let ids: Vec<&str> = lista(h, "piezas").iter().filter_map(Value::as_str).collect();
         toca(&ids)
     }).map(|h| {
         let ids: Vec<&str> = lista(h, "piezas").iter().filter_map(Value::as_str).collect();
-        format!("- [{} {}{}] {}{}{}", s(h, "gravedad"), s(h, "tipo"), if h["verificado"] == true { "" } else { ", sin comprobar" }, s(h, "frase"),
-            if ids.is_empty() { String::new() } else { format!(" · piezas: {}", ids.join(", ")) }, donde(h))
+        format!("- [{} {}{}] {}{}{}{}", s(h, "gravedad"), s(h, "tipo"), if h["verificado"] == true { "" } else { ", sin comprobar" }, s(h, "frase"),
+            if ids.is_empty() { String::new() } else { format!(" · piezas: {}", ids.join(", ")) }, donde(h), notas_hallazgo(h, &revisar))
     }).collect();
     if !halls.is_empty() {
         let _ = writeln!(o, "\n## Problemas abiertos\n{}", halls.join("\n"));
@@ -267,9 +277,10 @@ pub fn impacto(m: &Value, pieza: &str) -> String {
     if !datos.is_empty() {
         let _ = writeln!(o, "\n## Datos que guarda\n{}", datos.join("\n"));
     }
+    let revisar = crate::evidencias::por_comprobar(m);
     let halls: Vec<String> = lista(m, "hallazgos").iter().filter(|h| !matches!(s(h, "estado"), "arreglado" | "aceptado"))
         .filter(|h| lista(h, "piezas").iter().filter_map(Value::as_str).any(|x| dentro.contains(x)))
-        .map(|h| format!("- [{} {}] {}{}", s(h, "gravedad"), s(h, "tipo"), s(h, "frase"), donde(h))).collect();
+        .map(|h| format!("- [{} {}] {}{}{}", s(h, "gravedad"), s(h, "tipo"), s(h, "frase"), donde(h), notas_hallazgo(h, &revisar))).collect();
     if !halls.is_empty() {
         let _ = writeln!(o, "\n## Problemas abiertos aquí (aprovecha)\n{}", halls.join("\n"));
     }

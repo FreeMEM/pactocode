@@ -352,15 +352,19 @@ pub fn conexiones_por_rutas(raiz: &Path, m: &Value) -> Vec<Value> {
 pub fn sustituir(m: &mut Value, mut nuevos: Vec<Value>) -> (usize, usize) {
     let lista = m["hallazgos"].as_array_mut().map(std::mem::take).unwrap_or_default();
     let antes = lista.iter().filter(|h| h["auto"] == true).count();
-    // Lo que decidió la persona sobre un problema automático (aceptado, arreglado, su nota) se conserva si vuelve a salir.
+    let commit = crate::evidencias::commit_del(m);
+    let hoy = crate::busqueda::fecha(crate::busqueda::hoy());
+    // Lo que decidió la persona sobre un problema automático (aceptado, arreglado, su nota) y sus pruebas se conservan si
+    // vuelve a salir; volver a verlo suma una prueba de `analizar`.
     for n in nuevos.iter_mut() {
         if let Some(v) = lista.iter().find(|h| h["auto"] == true && h["frase"] == n["frase"]) {
-            for k in ["estado", "nota"] {
+            for k in ["estado", "nota", "pruebas"] {
                 if !v[k].is_null() {
                     n[k] = v[k].clone();
                 }
             }
         }
+        crate::evidencias::anotar(n, "analizar", commit.as_deref(), &hoy);
     }
     let mut quedan: Vec<Value> = lista.into_iter().filter(|h| h["auto"] != true).collect();
     // Un aviso automático de una sola cita que ya cubre uno escrito a mano (mismo fichero, a tres líneas o menos) sobra:

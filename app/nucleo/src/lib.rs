@@ -19,6 +19,7 @@ pub mod flujos;
 pub mod diferencia;
 pub mod mapa;
 pub mod busqueda;
+pub mod evidencias;
 pub mod operar;
 pub mod pacto;
 pub mod permisos;

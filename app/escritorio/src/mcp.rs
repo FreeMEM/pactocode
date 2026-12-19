@@ -307,6 +307,9 @@ pub(crate) fn cambiar_modelo(e: &Estado, a: &Value) -> R {
 /// Aplica las operaciones de cambiar_modelo sobre el modelo en memoria (sin guardar) y dice qué hizo con cada una.
 fn aplicar_operaciones(m: &mut Value, a: &Value) -> Result<Vec<String>, String> {
     let mut hecho = Vec::new();
+    // El commit de ahora, para las pruebas de los hallazgos: solo se pregunta a git si hace falta.
+    let commit = a["operaciones"].as_array().is_some_and(|o| o.iter().any(|x| x["tipo"] == "hallazgo" && x["op"] == "poner"))
+        .then(|| nucleo::evidencias::commit_del(m)).flatten();
     for op in a["operaciones"].as_array().ok_or("Faltan las operaciones.")? {
         let (tipo, accion) = (op["tipo"].as_str().unwrap_or(""), op["op"].as_str().unwrap_or(""));
         let valor = op.get("valor").cloned().unwrap_or(json!({}));
@@ -335,6 +338,12 @@ fn aplicar_operaciones(m: &mut Value, a: &Value) -> Result<Vec<String>, String> 
         let lista = lista.as_array_mut().ok_or("Lista rota en el modelo.")?;
         let i = if sin_clave { None } else { lista.iter().position(|x| clave(x, campos) == k) };
         let km = mostrar(&k);
+        // Un problema que ya estaba (la misma frase, o el mismo sitio contado parecido) no se repite: suma una prueba.
+        if tipo == "hallazgo" && accion == "poner" {
+            let (commit, hoy) = (commit.clone(), nucleo::busqueda::fecha(nucleo::busqueda::hoy()));
+            hecho.push(nucleo::evidencias::poner(lista, valor, commit.as_deref(), &hoy));
+            continue;
+        }
         match (accion, i) {
             ("poner", None) => {
                 lista.push(valor);
@@ -673,7 +682,7 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "ver_modelo", "description": "Devuelve el modelo de un sistema (formato en pactocode/FORMATO.md). Por defecto el fichero fuente, que es lo que se edita; con fusionado=true, lo que ve la pantalla, con lo añadido por el análisis automático.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fusionado": {"type": "boolean"}}, "required": ["sistema"]}},
-        {"name": "cambiar_modelo", "description": "Cambia un sistema con una lista de operaciones y lo guarda. Se valida entero antes de guardar: si algo no cuadra (una conexión a una pieza que no existe, un recorrido roto), no se guarda nada y se devuelven los problemas. La pantalla del usuario se actualiza sola y resalta lo que cambió.",
+        {"name": "cambiar_modelo", "description": "Cambia un sistema con una lista de operaciones y lo guarda. Se valida entero antes de guardar: si algo no cuadra (una conexión a una pieza que no existe, un recorrido roto), no se guarda nada y se devuelven los problemas. La pantalla del usuario se actualiza sola y resalta lo que cambió. Poner un hallazgo que ya estaba (la misma frase, o el mismo sitio contado parecido) no lo repite: le suma una prueba (quién, cuándo, en qué commit); pon \"quien\": \"persona\" en el valor si lo vio la persona (por defecto, agente). Así se sabe cuántas veces se ha visto y si su código ha cambiado desde entonces (por comprobar).",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "operaciones": {"type": "array", "items": operacion}}, "required": ["sistema", "operaciones"]}},
         {"name": "crear_sistema", "description": "Crea un sistema nuevo a partir de un modelo completo (al menos sistema.id, sistema.nombre, capas y piezas).",
          "inputSchema": {"type": "object", "properties": {"modelo": {"type": "object"}}, "required": ["modelo"]}},

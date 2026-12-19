@@ -274,7 +274,8 @@ pub fn dia(t: &str) -> Option<i64> {
     (p.len() == 3 && (1..=12).contains(&p[1]) && (1..=31).contains(&p[2])).then(|| dias(p[0], p[1], p[2]))
 }
 
-fn fecha(z: i64) -> String {
+/// AAAA-MM-DD de unos días desde 1970-01-01.
+pub fn fecha(z: i64) -> String {
     let (y, m, d) = civil(z);
     format!("{y:04}-{m:02}-{d:02}")
 }
