@@ -397,6 +397,34 @@ dialog::backdrop{background:#0008}
 .que{margin:0;color:var(--mute);max-width:90ch}
 .que b{color:var(--ink)}
 .mapa-caja{position:relative;flex:1;display:flex;min-height:420px}
+/* Ficheros: el árbol del proyecto y el fichero entero en el lienzo, en lugar del mapa. */
+#fich{display:none}
+body.en-ficheros .mapa-caja,body.en-ficheros #leyenda,body.en-ficheros #que{display:none}
+body.en-ficheros #fich{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:12px;flex:1;min-height:420px}
+.fich-izq{display:flex;flex-direction:column;gap:6px;min-height:0;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg2,transparent)}
+#fich-filtro{min-height:34px}
+#fich-arbol{overflow:auto;min-height:0;flex:1;font-size:13px}
+#fich-arbol details>summary{cursor:pointer;padding:2px 4px;border-radius:6px;list-style:none;white-space:nowrap}
+#fich-arbol details>summary::before{content:"▸ ";color:var(--mute)}
+#fich-arbol details[open]>summary::before{content:"▾ "}
+#fich-arbol details>div{padding-left:14px}
+#fich-arbol [data-fich]{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:2px 6px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fich-arbol [data-fich]:hover,#fich-arbol details>summary:hover{background:var(--hover,rgba(127,127,127,.12))}
+#fich-arbol [data-fich][aria-current=true]{background:var(--sel,rgba(127,127,127,.22));font-weight:600}
+#fich-ver{overflow:auto;min-height:0;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#fich-ver .cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;position:sticky;top:-10px;background:var(--bg);padding:6px 0;z-index:1}
+#fich-ver .cab b{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
+#fich-ver .lineas{font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.5;margin:0;white-space:pre;tab-size:4}
+#fich-ver .lineas span{display:block}
+#fich-ver .lineas span.aqui{background:var(--sel,rgba(255,200,0,.18))}
+#fich-ver .lineas i{display:inline-block;min-width:4ch;margin-right:12px;text-align:right;color:var(--mute);font-style:normal;user-select:none}
+#fich-ver .md{max-width:90ch;line-height:1.55}
+#fich-ver .md pre{background:var(--bg2,rgba(127,127,127,.1));padding:8px 10px;border-radius:8px;overflow:auto}
+#fich-ver .md code{font-family:ui-monospace,monospace;font-size:.92em}
+#fich-ver .md table{border-collapse:collapse}#fich-ver .md th,#fich-ver .md td{border:1px solid var(--line);padding:4px 8px}
+#fich-ver .md img,#fich-ver .img img{max-width:100%}
+#fich-ver .md blockquote{margin:0;padding-left:12px;border-left:3px solid var(--line);color:var(--mute)}
+@media(max-width:800px){body.en-ficheros #fich{grid-template-columns:minmax(0,1fr)}.fich-izq{max-height:40vh}}
 .mapa-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--card);flex:1;min-height:420px}
 .buscar{position:absolute;bottom:10px;right:164px;z-index:3;width:min(240px,45%)}
 .buscar input{width:100%;box-sizing:border-box;font:inherit;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit}
@@ -621,6 +649,8 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
     <div class="mapa-caja"><div class="buscar"><input id="buscar" type="search" placeholder="Buscar ( / )" aria-label="Buscar piezas, recorridos, datos y problemas" autocomplete="off"><div id="buscar-l"></div></div><div class="zoom" role="group" aria-label="Zoom"><button class="b" data-z="-" aria-label="Alejar">−</button><button class="b" data-z="0">Ajustar</button><button class="b" data-z="+" aria-label="Acercar">+</button></div>
     <div class="mapa-wrap"><svg id="mapa" role="img" aria-label="Mapa de piezas del sistema"></svg></div></div>
     <div class="leyenda" id="leyenda"></div>
+    <div id="fich"><div class="fich-izq"><input id="fich-filtro" type="search" placeholder="Filtrar por nombre" aria-label="Filtrar ficheros por nombre" autocomplete="off"><nav id="fich-arbol" aria-label="Ficheros del proyecto"></nav></div>
+      <section id="fich-ver" aria-label="Fichero" aria-live="polite"></section></div>
   </section>
   <div class="tirador v" id="tirador-panel" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Ancho del panel (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el ancho; doble clic: como estaba" tabindex="0"></div>
   <aside class="panel" id="panel" aria-live="polite"></aside>
@@ -1551,7 +1581,7 @@ function pintarPanel() {
   const m = M();
   const card = S.sel && !['radio'].includes(S.lente) ? tarjetaPieza(m) : '';
   const f = {recorridos: panelRecorridos, conversacion: panelConversacion, datos: panelDatos, radio: panelRadio, preguntas: panelPreguntas, cambios: panelCambios,
-    auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub}[S.lente];
+    auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub, ficheros: panelFicheros}[S.lente];
   let foco = '';
   const fp = focoDe(S.sis);
   if (!S.inicio && (fp?.texto || fp?.piezas?.length)) { const f = fp, aqui = (!f.lente || f.lente === S.lente) && !f.recorrido && !f.dato;
@@ -1610,6 +1640,7 @@ function pintar() {
   // Agentes solo tiene su vista; un proyecto no tiene la de agentes (p. ej. al llegar por un enlace viejo).
   if (!S.inicio && S.sis === 'agentes') S.lente = 'agentes'; else if (S.lente === 'agentes') S.lente = 'recorridos';
   document.body.classList.toggle('en-agentes', !S.inicio && S.sis === 'agentes');
+  document.body.classList.toggle('en-ficheros', !S.inicio && S.lente === 'ficheros');
   document.body.classList.toggle('en-inicio', !!S.inicio); document.body.classList.toggle('disenando', !S.inicio && S.lente === 'disenar' && !!S.vivo); $('#inicio').hidden = !S.inicio;
   if (S._consPag !== consPagina()) { S._consPag = consPagina();
     if (S.consVer == null || (S.cons || []).some(t => (t.sis || '') === consPagina())) S.consVer = consPagina();
@@ -1623,8 +1654,185 @@ function pintar() {
   else if (rv && S.paso >= 0) S.paso = Math.min(S.paso, pasosVis(M(), rv).length - 1);
   if (S.sel && !M().by[S.sel]) S.sel = null;
   pintarCabecera(); dibujar(); pintarPanel(); guardarHash(); avisarSeleccion();
+  if (S.lente === 'ficheros') pintarFicheros();
   iniciarVisto(); marcarVisto(S.sis);
 }
+
+/* ---------- Ficheros: el árbol del proyecto y cada fichero entero, de solo lectura ---------- */
+// S.fich[sis] = {ruta, linea, texto (el .md en bruto), filtro}; lo abierto se recuerda por proyecto en localStorage.
+S.fich = {}; const ARBOL = {}; let FDATO = null, FPINTADO = '', APINTADO = '';
+const fichDe = sis => (S.fich[sis] ||= (() => { try { return JSON.parse(localStorage.getItem('pc-fich-' + sis)) || {}; } catch { return {}; } })());
+const guardarFich = sis => { try { const f = fichDe(sis); localStorage.setItem('pc-fich-' + sis, JSON.stringify({ruta: f.ruta, linea: f.linea})); } catch {} };
+const qFich = (sis, ruta) => `sis=${encodeURIComponent(sis)}&ruta=${encodeURIComponent(ruta)}`;
+const tamano = b => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1).replace('.', ',')} KB` : `${(b / 1048576).toFixed(1).replace('.', ',')} MB`;
+// Una ruta relativa a la de un fichero, sin salir por arriba (los .. de más se quedan en la raíz).
+function juntarRuta(base, rel) {
+  const partes = base.split('/').slice(0, -1);
+  for (const x of rel.split(/[?#]/)[0].split('/')) { if (x === '..') partes.pop(); else if (x && x !== '.') partes.push(x); }
+  return partes.join('/');
+}
+function abrirFichero(sis, ruta, linea) {
+  const f = fichDe(sis); f.ruta = ruta; f.linea = linea || null; f.texto = false; guardarFich(sis);
+  if (S.inicio || S.sis !== sis || S.lente !== 'ficheros') {
+    if (S.sis !== sis && MOD[sis]) cambiarSistema(sis);
+    S.inicio = false; S.lente = 'ficheros'; S.ultima.ficheros = 'ficheros';
+  }
+  FPINTADO = ''; pintar();
+}
+async function cargarArbol(sis, forzar) {
+  if (ARBOL[sis] && !forzar) return;
+  ARBOL[sis] = {cargando: true};
+  try { ARBOL[sis] = await fetch('/api/ficheros?sis=' + encodeURIComponent(sis)).then(r => r.json()); }
+  catch { ARBOL[sis] = {error: 'No se pudo leer el árbol: ¿está en marcha el servidor?'}; }
+  APINTADO = ''; if (S.sis === sis && S.lente === 'ficheros') pintarFicheros();
+}
+// El árbol como carpetas anidadas: {d: {nombre: hijo}, f: [ruta completa]}.
+function anidar(rutas, prefijo) {
+  const raiz = {d: {}, f: []};
+  for (const r of rutas) { const ps = r.split('/'); let n = raiz; for (const x of ps.slice(0, -1)) n = n.d[x] ||= {d: {}, f: []}; n.f.push(prefijo + r); }
+  return raiz;
+}
+function pintarArbol(sis) {
+  const a = ARBOL[sis], f = fichDe(sis), filtro = (f.filtro || '').toLowerCase().trim();
+  const clave = JSON.stringify([sis, f.ruta, filtro, !!a?.raices, a?.error]);
+  if (clave === APINTADO) return; APINTADO = clave;
+  const caja = $('#fich-arbol');
+  if (!a || a.cargando) { caja.innerHTML = '<p class="calc">Leyendo el árbol…</p>'; return; }
+  if (a.error || !a.raices) { caja.innerHTML = `<p class="calc">${esc(a.error || 'Sin árbol.')}</p>`; return; }
+  if (!a.raices.length) { caja.innerHTML = '<p class="calc">La carpeta de este proyecto no está en esta máquina.</p>'; return; }
+  const abrir = (camino) => !!filtro || (f.ruta || '').startsWith(camino + '/');
+  const nodo = (n, camino) => Object.keys(n.d).sort((x, y) => x.localeCompare(y)).map(k => {
+      const c = camino ? camino + '/' + k : k;
+      return `<details${abrir(c) ? ' open' : ''}><summary>${esc(k)}</summary><div>${nodo(n.d[k], c)}</div></details>`; }).join('')
+    + n.f.sort((x, y) => x.localeCompare(y)).map(r => `<button data-fich="${esc(r)}" aria-current="${r === f.ruta}" title="${esc(r)}">${esc(r.split('/').pop())}</button>`).join('');
+  caja.innerHTML = a.raices.map(r => {
+    const rs = filtro ? r.ficheros.filter(x => x.toLowerCase().includes(filtro)) : r.ficheros;
+    const cab = a.raices.length > 1 ? `<p class="calc" style="margin:6px 0 2px"><b>${esc(r.nombre)}</b></p>` : '';
+    return cab + nodo(anidar(rs, r.prefijo), r.prefijo.replace(/\/$/, ''))
+      + (r.truncado ? `<p class="calc">Hay más ficheros: solo se enseñan los ${r.ficheros.length} primeros.</p>` : '')
+      + (filtro && !rs.length ? '<p class="calc">Nada encaja.</p>' : '');
+  }).join('');
+}
+async function cargarFichero(sis, ruta) {
+  FDATO = {sis, ruta, cargando: true}; FPINTADO = ''; pintarVisor(sis);
+  let v; try { v = await fetch(`/api/ficheros/leer?${qFich(sis, ruta)}`).then(r => r.json()); } catch { v = {error: 'No se pudo leer: ¿está en marcha el servidor?'}; }
+  if (FDATO?.sis !== sis || FDATO?.ruta !== ruta) return;
+  FDATO = {sis, ruta, v}; FPINTADO = ''; pintarVisor(sis);
+}
+function pintarVisor(sis) {
+  const f = fichDe(sis), ver = $('#fich-ver');
+  if (!f.ruta) { ver.dataset.ruta = ''; ver.innerHTML = '<p class="calc">Elige un fichero a la izquierda para leerlo. Es de solo lectura: para cambiarlo, «Abrir en el editor».</p>'; return; }
+  if (FDATO?.sis !== sis || FDATO?.ruta !== f.ruta) { cargarFichero(sis, f.ruta); return; }
+  const clave = JSON.stringify([sis, f.ruta, f.linea, f.texto, !!FDATO.cargando]);
+  if (clave === FPINTADO) return; FPINTADO = clave;
+  ver.dataset.ruta = f.ruta;
+  if (FDATO.cargando) { ver.innerHTML = `<p class="calc cargando">Leyendo ${esc(f.ruta)}…</p>`; return; }
+  const v = FDATO.v, md = v.tipo === 'markdown';
+  const cab = `<div class="cab"><b>${esc(f.ruta)}</b>${v.error ? '' : `<span class="calc">${v.total ? pl(v.total, 'línea', 'líneas') + ' · ' : ''}${tamano(v.tamano || 0)}${v.ocultos ? ` · ${v.ocultos === 1 ? 'un valor oculto' : v.ocultos + ' valores ocultos'} por si son secretos` : ''}</span>`}
+    ${md ? `<button class="b" data-act="fich-texto" aria-pressed="${!!f.texto}">${f.texto ? 'Formateado' : 'Texto'}</button>` : ''}
+    <button class="b" data-act="fich-editor" title="Abre la carpeta del proyecto en tu editor${v.error ? '' : ', en este fichero'}">Abrir en el editor</button></div>`;
+  let cuerpo;
+  if (v.error) cuerpo = `<p class="calc">${esc(v.error)}</p>`;
+  else if (v.tipo === 'imagen') cuerpo = `<div class="img"><img src="/api/ficheros/crudo?${qFich(sis, f.ruta)}" alt="${esc(f.ruta)}"></div>`;
+  else if (v.tipo === 'binario') cuerpo = `<p>No es de texto: no se puede enseñar aquí. Ocupa ${tamano(v.tamano)}.</p>`;
+  else if (v.tipo === 'grande') cuerpo = `<p>Es demasiado grande para enseñarlo aquí: ocupa ${tamano(v.tamano)} (el máximo son 2 MB). Ábrelo en el editor.</p>`;
+  else if (md && !f.texto) cuerpo = `<div class="md">${pintarMd(v.lineas.join('\n'), f.ruta, sis)}</div>`;
+  else cuerpo = `<pre class="lineas">${v.lineas.map((t, i) => `<span class="${i + 1 === f.linea ? 'aqui' : ''}"><i>${i + 1}</i>${esc(t)}</span>`).join('')}</pre>`;
+  ver.innerHTML = cab + cuerpo;
+  const aqui = ver.querySelector('.aqui'); if (aqui) aqui.scrollIntoView({block: 'center'}); else ver.scrollTop = 0;
+}
+function pintarFicheros() {
+  const sis = S.sis; cargarArbol(sis);
+  const f = fichDe(sis), filtro = $('#fich-filtro');
+  if (document.activeElement !== filtro) filtro.value = f.filtro || '';
+  pintarArbol(sis); pintarVisor(sis);
+}
+/* Un markdown pequeño y propio (la CSP no deja cargar librerías): todo el texto pasa por esc() antes de llevar marcas,
+   y solo salen etiquetas conocidas. Los enlaces http(s) se abren aparte; los relativos, en este mismo explorador; los de
+   cualquier otro esquema (javascript:, data:…) se quedan en texto. Las imágenes, solo las del propio proyecto. */
+function pintarMd(texto, ruta, sis) {
+  const enLinea = t => {
+    const trozos = []; t = t.replace(/`([^`]+)`/g, (_, c) => { trozos.push(`<code>${esc(c)}</code>`); return `\u0000${trozos.length - 1}\u0000`; });
+    t = esc(t);
+    const destino = u => u.replace(/&amp;/g, '&');
+    t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (m, alt, u) => { u = destino(u);
+      if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('/')) return alt;
+      return `<img src="/api/ficheros/crudo?${esc(qFich(sis, juntarRuta(ruta, u)))}" alt="${alt}">`; });
+    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, (m, txt, u) => { u = destino(u);
+      if (/^https?:\/\//i.test(u)) return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${txt}</a>`;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('#') || u.startsWith('/')) return txt;
+      return `<a href="#" data-fich-ir="${esc(juntarRuta(ruta, u))}">${txt}</a>`; });
+    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+    return t.replace(/\u0000(\d+)\u0000/g, (_, i) => trozos[+i]);
+  };
+  const ls = texto.split('\n'); let h = '', i = 0;
+  const celdas = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  while (i < ls.length) {
+    const l = ls[i];
+    if (/^\s*```/.test(l)) { const cod = []; i++; while (i < ls.length && !/^\s*```/.test(ls[i])) cod.push(ls[i++]); i++; h += `<pre><code>${esc(cod.join('\n'))}</code></pre>`; continue; }
+    const t = /^(#{1,6})\s+(.*)$/.exec(l); if (t) { h += `<h${t[1].length}>${enLinea(t[2])}</h${t[1].length}>`; i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { h += '<hr>'; i++; continue; }
+    if (l.includes('|') && i + 1 < ls.length && /^\s*\|?\s*:?-{3,}/.test(ls[i + 1])) {
+      const cab = celdas(l); i += 2; const filas = []; while (i < ls.length && ls[i].includes('|') && ls[i].trim()) filas.push(celdas(ls[i++]));
+      h += `<table><thead><tr>${cab.map(c => `<th>${enLinea(c)}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(c => `<td>${enLinea(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; continue; }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      const ord = /^\s*\d/.test(l); let lis = '', sub = '';
+      const cerrarSub = () => { if (sub) { lis = lis.replace(/<\/li>$/, sub + '</ul></li>'); sub = ''; } };
+      while (i < ls.length && /^\s*([-*+]|\d+[.)])\s+/.test(ls[i])) {
+        const m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(ls[i]);
+        if (m[1].length >= 2) { sub = (sub || '<ul>') + `<li>${enLinea(m[3])}</li>`; } else { cerrarSub(); lis += `<li>${enLinea(m[3])}</li>`; }
+        i++;
+      }
+      cerrarSub(); h += ord ? `<ol>${lis}</ol>` : `<ul>${lis}</ul>`; continue; }
+    if (/^\s*>/.test(l)) { const q = []; while (i < ls.length && /^\s*>/.test(ls[i])) q.push(ls[i++].replace(/^\s*>\s?/, '')); h += `<blockquote>${enLinea(q.join(' '))}</blockquote>`; continue; }
+    if (!l.trim()) { i++; continue; }
+    const par = []; while (i < ls.length && ls[i].trim() && !/^(#{1,6}\s|\s*```|\s*>|\s*([-*+]|\d+[.)])\s+)/.test(ls[i])) par.push(ls[i++]);
+    h += `<p>${enLinea(par.join(' '))}</p>`;
+  }
+  return h;
+}
+// El panel: qué piezas, conexiones, datos y problemas citan el fichero abierto, y con qué editor se abre.
+S.editor = null;
+function panelFicheros(m) {
+  const f = fichDe(S.sis), r = f.ruta;
+  if (!S.editor) { S.editor = {cargando: true}; fetch('/api/editor').then(x => x.json()).then(v => { S.editor = v; if (S.lente === 'ficheros') pintarPanel(); }).catch(() => { S.editor = {error: true}; }); }
+  const cita = x => (x.codigo || []).concat(x.cumple || [], x.pruebas || []).filter(c => c.ruta === r).map(c => c.linea).filter(Boolean);
+  const lineas = ls => ls.length ? ` · ${ls.length === 1 ? 'línea' : 'líneas'} ${ls.join(', ')}` : '';
+  let h = `<div class="tarjeta"><h3>Ficheros</h3><p class="calc" style="margin:0">El árbol y cada fichero entero, de solo lectura y con los secretos tapados. Los .md se ven formateados.</p></div>`;
+  if (r) {
+    const ps = m.piezas.map(p => [p, cita(p)]).filter(([, l]) => l.length);
+    const cs = m.conexiones.map(c => [c, cita(c)]).filter(([, l]) => l.length);
+    const hs = (m.hallazgos || []).map(x => [x, cita(x)]).filter(([, l]) => l.length);
+    h += `<div class="tarjeta"><h3>Lo citan en el mapa</h3>${!ps.length && !cs.length && !hs.length ? '<p class="calc" style="margin:0">Nada del mapa cita este fichero.</p>' : ''}
+      ${ps.map(([p, l]) => `<div class="fila"><button class="b" data-ir-pieza="${esc(p.id)}">${esc(p.nombre)}</button><span class="calc">pieza${lineas(l)}</span></div>`).join('')}
+      ${cs.map(([c, l]) => `<div class="fila"><button class="b" data-ir-pieza="${esc(c.de)}">${esc(m.by[c.de]?.nombre || c.de)} → ${esc(m.by[c.a]?.nombre || c.a)}</button><span class="calc">conexión${lineas(l)}</span></div>`).join('')}
+      ${hs.map(([x, l]) => `<p style="margin:4px 0"><b>${esc(x.gravedad || '')}</b> ${esc(x.frase)} <span class="calc">${lineas(l).slice(3)}</span></p>`).join('')}</div>`;
+  }
+  const e = S.editor;
+  if (e?.hay) h += `<div class="tarjeta"><h3>Editor</h3><label>Abrir con <select data-editor>${e.hay.map(x => `<option value="${esc(x.id)}"${x.id === e.editor ? ' selected' : ''}>${esc(x.nombre)}${x.instalado ? '' : ' (no está)'}</option>`).join('')}<option value="otro"${e.editor === 'otro' ? ' selected' : ''}>Otro…</option></select></label>
+    ${e.editor === 'otro' ? `<label>Orden <input data-editor-otra value="${esc(e.otra || '')}" placeholder="nvim-qt +{linea} {fichero}"></label><span class="ayuda">Sin shell: {carpeta}, {fichero} y {linea} se sustituyen dentro de cada palabra.</span>` : ''}
+    <span class="ayuda">Se abre en el ordenador donde corre este PactoCode.</span></div>`;
+  return h;
+}
+async function guardarEditor(editor, otra) {
+  const v = await fetch('/api/editor', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({editor, otra})}).then(r => r.json()).catch(() => ({error: 'No se pudo guardar.'}));
+  if (v.error) return toast(v.error, 'Editor'); S.editor = v; pintarPanel();
+}
+$('#panel').addEventListener('change', e => { if (e.target.matches('[data-editor]')) guardarEditor(e.target.value, S.editor?.otra || '');
+  else if (e.target.matches('[data-editor-otra]')) guardarEditor('otro', e.target.value); });
+$('#panel').addEventListener('click', e => { const b = e.target.closest('[data-ir-pieza]'); if (!b) return;
+  const id = b.dataset.irPieza; S.lente = S.ultima.entender && S.ultima.entender !== 'ficheros' ? S.ultima.entender : 'recorridos'; S.sel = id; pintar(); irAPieza?.(id); });
+$('#fich').addEventListener('click', async e => {
+  const b = e.target.closest('[data-fich]'); if (b) { abrirFichero(S.sis, b.dataset.fich); return; }
+  const ir = e.target.closest('[data-fich-ir]'); if (ir) { e.preventDefault(); abrirFichero(S.sis, ir.dataset.fichIr); return; }
+  const a = e.target.closest('[data-act]')?.dataset.act; const f = fichDe(S.sis);
+  if (a === 'fich-texto') { f.texto = !f.texto; pintarVisor(S.sis); }
+  else if (a === 'fich-editor') {
+    const v = await fetch('/api/editor/abrir', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, ruta: FDATO?.v?.error ? '' : f.ruta, linea: f.linea || 1})}).then(r => r.json()).catch(() => ({error: 'No se pudo abrir el editor.'}));
+    toast(v.error || 'Abierto en el editor, en el ordenador donde corre este PactoCode.', 'Editor');
+  }
+});
+$('#fich-filtro').addEventListener('input', e => { fichDe(S.sis).filtro = e.target.value; pintarArbol(S.sis); });
 
 /* ---------- eventos ---------- */
 function irPaso(i) {
@@ -1984,7 +2192,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- modos de trabajo ---------- */
-const NLENTE = {recorridos: 'Recorridos', pantallas: 'Pantallas', datos: 'Datos', radio: 'Radio de daño', preguntas: 'Preguntas', cambios: 'Revisar cambio',
+const NLENTE = {ficheros: 'Ficheros', recorridos: 'Recorridos', pantallas: 'Pantallas', datos: 'Datos', radio: 'Radio de daño', preguntas: 'Preguntas', cambios: 'Revisar cambio',
   auditar: 'Auditar', medir: 'Medir', disenar: 'Diseñar', operar: 'Estado', alertas: 'Alertas', tareas: 'Tareas', agentes: 'Agentes', github: 'GitHub', conversacion: 'Conversación'};
 const abiertos = m => m.hallazgos.filter(h => !['arreglado', 'aceptado'].includes(h.estado));
 /* ---------- Proyectos: sistemas que van juntos ---------- */
@@ -2338,6 +2546,7 @@ const MODOS = [
   {id: 'medir', t: 'Medir', lentes: ['medir'], d: 'Tiempos, tráfico y cuellos de botella.', cuenta: m => ({n: (m.mediciones || []).length})},
   {id: 'disenar', t: 'Diseñar', lentes: ['disenar'], d: 'Proponer piezas y conexiones nuevas, ver el plan de construcción y mandar construir.',
     cuenta: m => ({n: m.piezas.filter(p => p.origen === 'diseno').length})},
+  {id: 'ficheros', t: 'Ficheros', lentes: ['ficheros'], d: 'El árbol del proyecto y cada fichero entero, de solo lectura; los .md formateados.'},
   {id: 'revisar', t: 'Revisar', lentes: ['cambios', 'github'], d: 'Cambios propuestos por la IA y pull requests de GitHub: antes y después, y tu decisión.',
     cuenta: m => ({n: porDecidir(m).length + (GH[S.sis]?.prs.length || 0)})},
   {id: 'operar', t: 'Operar', lentes: ['operar', 'alertas', 'tareas'], d: 'Máquinas, contenedores, copias, alertas y tareas programadas.',
