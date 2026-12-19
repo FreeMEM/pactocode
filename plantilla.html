@@ -3928,14 +3928,17 @@ function avisarPedido(id, texto) {
   $('#n-pets').classList.add('latido'); setTimeout(() => $('#n-pets').classList.remove('latido'), 1200);
 }
 /* ¿Sigue valiendo el mapa? El servidor compara las citas fichero:línea con el código de ahora (con git, desde el commit
-   en que se hizo; sin git, por la fecha). Se pregunta al cambiar de sistema y, como mucho, una vez por minuto. */
-S.fresc = {};
+   en que se hizo; sin git, por la fecha). Se pregunta al cambiar de sistema y, con el sistema abierto, cada 45 s. Si
+   cambió el HEAD de la copia (un git pull, un reset o un análisis hecho fuera de la pantalla), también se vuelve a
+   mirar GitHub, para que el aviso de la copia atrasada aparezca o se vaya sin recargar. */
+S.fresc = {}; S.headCopia = {};
 function avisoFrescura(m) {
   const id = m.sistema.id, f = S.fresc[id];
-  if (S.vivo && (!f || (Date.now() - f.t > 60000 && !f.leyendo))) {
+  if (S.vivo && (!f || (Date.now() - f.t > 45000 && !f.leyendo))) {
     S.fresc[id] = {...(f || {}), t: Date.now(), leyendo: true};
     fetch('/api/frescura?sis=' + encodeURIComponent(id)).then(r => r.json()).then(v => {
       const antes = S.fresc[id]?.v?.aviso; S.fresc[id] = {t: Date.now(), v};
+      const h = v?.ahora; if (h && S.headCopia[id] && h !== S.headCopia[id]) cargarGH(id, true); if (h) S.headCopia[id] = h;
       if ((v?.aviso || null) !== (antes || null) && S.sis === id && !S.inicio) pintarCabecera();
     }).catch(() => { S.fresc[id] = {t: Date.now(), v: null}; });
   }
@@ -3958,6 +3961,7 @@ function avisoCopia(m) {
 /* El resultado de "Poner al día": lo que trajo y qué piezas hay que repasar, o por qué no se tocó la copia. Se queda
    hasta que se cierra (el aviso de la copia desaparece en cuanto está al día). */
 S.alDia = {};
+setInterval(() => { if (S.vivo && S.sis && !S.inicio && MOD[S.sis]) avisoFrescura(MOD[S.sis]); }, 10000);
 function avisoAlDia(m) {
   const r = S.alDia[m.sistema.id]; if (!r || r.trabajando) return '';
   const cerrar = '<button class="b" data-act="al-dia-cerrar" title="Quitar este aviso">Cerrar</button>';
@@ -3977,7 +3981,8 @@ async function copiaAlDia() {
   catch (err) { r = {error: 'No llego al servidor: ' + err.message}; }
   S.alDia[id] = r;
   // Lo de GitHub y la frescura se vuelven a mirar con la copia nueva.
-  delete S.fresc[id]; if (r.commits) cargarGH(id, true);
+  // Siempre, aunque no trajera commits: el aviso pudo quedarse de antes de un git pull hecho fuera.
+  delete S.fresc[id]; cargarGH(id, true);
   toast(r.error ? 'No he tocado la copia: ' + r.error : r.commits ? `Copia al día: ${r.commits} ${r.commits === 1 ? 'commit' : 'commits'} traídos.` : 'Ya estaba al día.');
   if (S.sis === id && !S.inicio) pintar();
 }
