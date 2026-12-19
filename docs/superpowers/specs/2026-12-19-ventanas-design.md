@@ -1,6 +1,6 @@
 # Ventanas: sacar la franja y abrir más PactoCode, para repartirlo en tres monitores
 
-Fecha: 2026-12-19. Estado: propuesto, pendiente de que Francisco lo apruebe.
+Fecha: 2026-12-19. Estado: aprobado por Francisco el 2026-12-19.
 
 ## Para qué
 
