@@ -119,6 +119,11 @@ pub fn leer(m: &Value, ruta: &str) -> Result<Value, String> {
     Ok(json!({"ruta": ruta, "tipo": if md { "markdown" } else { "texto" }, "tamano": tamano, "total": lineas.len(), "lineas": lineas, "ocultos": ocultos}))
 }
 
+/// La ruta absoluta de un fichero del proyecto, solo si queda dentro de sus carpetas (para abrirlo en el editor).
+pub fn absoluta(m: &Value, ruta: &str) -> Result<PathBuf, String> {
+    resolver(m, ruta).ok_or_else(|| "Ese fichero no está en las carpetas del proyecto.".to_string())
+}
+
 /// Los bytes de una imagen del proyecto, con su tipo MIME. Nada que no sea imagen.
 pub fn crudo(m: &Value, ruta: &str) -> Result<(Vec<u8>, &'static str), String> {
     let f = resolver(m, ruta).ok_or("Ese fichero no está en las carpetas del proyecto.")?;
@@ -249,6 +254,16 @@ mod tests {
         let gr = leer(&m, "grande.txt").unwrap();
         assert_eq!((gr["tipo"].as_str(), gr["tamano"].as_u64()), (Some("grande"), Some(2_000_001)));
         assert!(gr["lineas"].as_array().unwrap().is_empty());
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn absoluta_solo_dentro() {
+        let d = carpeta("absoluta");
+        escribir(&d, "src/a.py", "x\n");
+        let m = modelo(&d);
+        assert_eq!(absoluta(&m, "src/a.py").unwrap(), d.canonicalize().unwrap().join("src/a.py"));
+        assert!(absoluta(&m, "../../etc/passwd").is_err());
         std::fs::remove_dir_all(&d).ok();
     }
 
