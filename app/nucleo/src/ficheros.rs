@@ -109,6 +109,14 @@ fn tapar_lineas(m: &Value, ruta: &str, texto: &str, env: bool) -> (Vec<String>, 
     (lineas, ocultos)
 }
 
+/// Ficheros que son credenciales enteros (`.env*`, `*.env`, `.netrc`, `.pgpass`, `.git-credentials`, `.npmrc`,
+/// `.pypirc`, `credentials` de AWS…): se tapan todas sus líneas salvo comentarios y vacías.
+fn de_credenciales(f: &Path) -> bool {
+    let nombre = f.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+    nombre.starts_with(".env") || nombre.ends_with(".env")
+        || [".netrc", "_netrc", ".pgpass", ".git-credentials", ".npmrc", ".pypirc", ".dockercfg", "credentials"].contains(&nombre.as_str())
+}
+
 /// Un fichero del proyecto entero: texto o markdown con sus líneas tapadas; de una imagen, un binario o uno de más de
 /// 2 MB, solo qué es y cuánto ocupa.
 pub fn leer(m: &Value, ruta: &str) -> Result<Value, String> {
@@ -119,9 +127,8 @@ pub fn leer(m: &Value, ruta: &str) -> Result<Value, String> {
     if mime(&f).is_some() { return Ok(solo("imagen")); }
     let b = std::fs::read(&f).map_err(|e| e.to_string())?;
     if b.iter().take(8000).any(|&c| c == 0) { return Ok(solo("binario")); }
-    let nombre = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let md = f.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"));
-    let (lineas, ocultos) = tapar_lineas(m, ruta, &String::from_utf8_lossy(&b), nombre.starts_with(".env"));
+    let (lineas, ocultos) = tapar_lineas(m, ruta, &String::from_utf8_lossy(&b), de_credenciales(&f));
     Ok(json!({"ruta": ruta, "tipo": if md { "markdown" } else { "texto" }, "tamano": tamano, "total": lineas.len(), "lineas": lineas, "ocultos": ocultos}))
 }
 
@@ -251,6 +258,29 @@ mod tests {
         assert_eq!(e["lineas"], json!(["DB_PASS=•••", "# nota", ""]));
         let p = leer(&m, "clave.pem").unwrap();
         assert_eq!(p["lineas"], json!(["antes", "•••", "•••", "•••", "despues"]));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn leer_tapa_enteros_los_ficheros_de_credenciales() {
+        let d = carpeta("credenciales");
+        let casos = [(".netrc", "machine gh.com login yo password s3cretoLargo99\n"),
+            ("_netrc", "machine gh.com login yo password s3cretoLargo99\n"),
+            (".pgpass", "db:5432:*:yo:s3cretoLargo99\n"),
+            (".git-credentials", "https://yo:s3cretoLargo99@github.com\n"),
+            (".npmrc", "//registry.npmjs.org/:_authToken=s3cretoLargo99\n"),
+            (".pypirc", "[pypi]\npassword = s3cretoLargo99\n"),
+            ("aws/credentials", "[default]\naws_secret_access_key = s3cretoLargo99\n"),
+            ("prod.env", "DB_PASS=s3cretoLargo99\n"),
+            ("conf/app.ENV", "DB_PASS=s3cretoLargo99\n")];
+        for (r, t) in casos { escribir(&d, r, t); }
+        let m = modelo(&d);
+        for (r, _) in casos {
+            let v = leer(&m, r).unwrap();
+            let todo = v["lineas"].to_string();
+            assert!(!todo.contains("s3creto"), "{r} deja ver el secreto: {todo}");
+            assert!(v["ocultos"].as_u64().unwrap() >= 1, "{r}");
+        }
         std::fs::remove_dir_all(&d).ok();
     }
 
