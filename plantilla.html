@@ -91,6 +91,7 @@ a.sis-chip:hover::after{content:"→";font-weight:400}
 .cp .bajo .esp{color:var(--on)}
 .cp .aqui{font-size:11px;color:var(--mute);font-weight:400}
 @media(max-width:800px){.cons-cuerpo{grid-template-columns:minmax(0,1fr)}.tirador.vc{display:none}#cons-proys{flex-direction:row;overflow-x:auto;max-height:none}.cp{width:auto;min-width:160px}}
+.cu-aviso{font-size:12.5px;font-weight:600;color:var(--sens);white-space:nowrap}
 .ini-cons{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center}
 .ini-cons .est-c{font-size:12.5px;color:var(--mute)}
 .ini-cons .est-c.trab{color:var(--claude)}
@@ -2257,7 +2258,7 @@ function pintarInicio() {
       <div id="ini-cons">${consolasInicio()}</div>
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
-      ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div>`;
+      ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${c.comparte?.length ? `<span class="cu-aviso">misma sesión que ${esc(c.comparte.join(' y '))}</span> · ` : ''}${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div>`;
   h += tarjetaPRs(sis);
   h += tarjetaClaude();
   h += tarjetaTareas();
@@ -2928,6 +2929,7 @@ function panelAgentes(m) {
   for (const h2 of a.hallazgos) h += `<div class="tarjeta" style="border-color:var(--cambia)"><p style="margin:0"><b>${esc(h2.frase)}</b></p>${h2.arreglo ? `<span class="ayuda">${esc(h2.arreglo)}</span>` : ''}</div>`;
   const q = a.cuota || {};
   h += `<div class="tarjeta"><h3>Cuota</h3>${(q.cuentas || []).map(c => `<div class="cuenta"><div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.sin_datos ? 'sin datos' : c.nivel)}</div>
+      ${c.comparte?.length ? `<p class="cu-aviso" style="margin:2px 0 4px;white-space:normal">⚠ Misma sesión que ${esc(c.comparte.join(' y '))} (${esc(c.sesion || '')}): es la misma cuota, no otra.</p>` : ''}
       ${barraCuota(c.semana, c.toca, 'Semana')}${graficaSemana(c)}${barraCuota(c.cinco_h, null, 'Ventana de 5 horas')}<span class="ayuda">${esc(c.motivo || '')}</span></div>`).join('')}
     <p class="calc" style="margin:0">La raya marca lo que tocaría llevar gastado para acabar la semana en el ${esc(q.mandos?.objetivo ?? 95)} %. Verde: se puede abrir trabajo nuevo. Ámbar: nada nuevo y bucles más espaciados. Rojo: solo lo que pidas en persona.</p>
     <p class="calc" style="margin:0">Mandos: objetivo ${esc(q.mandos?.objetivo ?? 95)} %, márgenes ${esc(q.mandos?.margenAmbar ?? 5)} y ${esc(q.mandos?.margenRojo ?? 15)} puntos, como mucho ${esc(q.mandos?.maxSesiones ?? 3)} sesiones de trabajo por área, piloto automático ${q.mandos?.piloto === false ? 'apagado' : 'encendido'}.</p>
@@ -2979,8 +2981,9 @@ function tarjetaReglas() {
     ${rs.map((r, i) => `<div class="reglas-fila"><input data-regla="${i}" data-campo="github" value="${esc(r.github)}" aria-label="Dueño en GitHub" placeholder="Dueño en GitHub"><span class="calc">→</span><input data-regla="${i}" data-campo="correo" value="${esc(r.correo)}" aria-label="Correo de la cuenta" placeholder="correo o *@dominio"><button class="b" data-act="regla-quitar" data-id="${i}" aria-label="Quitar regla">×</button></div>`).join('')}
     <div class="botones"><button class="b" data-act="regla-nueva">+ Regla</button></div>
     <h3 style="margin-top:14px">Correo de cada cuenta</h3>
-    <p class="ayuda" style="margin-top:0">Se lee de la configuración local de cada cuenta, que puede estar desactualizada: corrígelo aquí si no es el bueno.</p>
-    ${c.cuentas.map(x => `<div class="reglas-fila" style="grid-template-columns:auto 1fr auto"><b style="font-size:13px">${esc(x.cuenta)}</b><input data-correo="${esc(x.cuenta)}" value="${esc(cs[x.cuenta] || '')}" aria-label="Correo de la cuenta ${esc(x.cuenta)}" placeholder="correo de la cuenta"><span class="calc">${esc(NIVEL[x.nivel] || x.nivel)}${x.a_mano ? ' · indicado a mano' : ''}</span></div>`).join('')}
+    <p class="ayuda" style="margin-top:0">Se lee de la sesión iniciada en cada cuenta (su <code>.claude.json</code>). Lo que escribas aquí cuenta para las reglas, pero no cambia de usuario: si la sesión no es la que toca, inicia la buena con <code>/login</code> en esa cuenta.</p>
+    ${(c.avisos_cuentas || []).map(a => `<p class="cu-aviso" style="margin:0 0 6px">⚠ ${esc(a)}</p>`).join('')}
+    ${c.cuentas.map(x => `<div class="reglas-fila" style="grid-template-columns:auto 1fr auto"><b style="font-size:13px">${esc(x.cuenta)}</b><input data-correo="${esc(x.cuenta)}" value="${esc(cs[x.cuenta] || '')}" aria-label="Correo de la cuenta ${esc(x.cuenta)}" placeholder="correo de la cuenta"><span class="calc">${esc(NIVEL[x.nivel] || x.nivel)}${x.a_mano ? ' · indicado a mano' : ''}${x.sesion ? ` · sesión: ${esc(x.sesion)}` : ' · sin sesión iniciada'}</span></div>`).join('')}
     <div class="botones"><button class="b prim" data-act="reglas-guardar">Guardar</button></div></div>`;
 }
 // Las reglas viven en Inicio → Ajustes de las cuentas de Claude.
@@ -3642,7 +3645,7 @@ function pintarCons() {
   const pestana = t => `<span style="--c:${colorSis(t.sis)}" class="cons-tab ${t.viva ? '' : 'muerta'} ${avisoDe(t.id) ? 'pide' : ''}" role="tab" tabindex="0" aria-selected="${t.id === act}" data-cons="${t.id}" title="${esc(t.cwd)}${t.cuenta ? ' · cuenta ' + esc(t.cuenta) : ''}">${esc(etq(t))}${t.cuenta && (S.cuentaDe[sis]?.cuentas?.length > 1) ? `<span class="calc" style="margin-left:4px">· ${esc(t.cuenta)}</span>` : ''}${t.viva ? '' : ' (terminada)'}<button class="x" data-cons-cerrar="${t.id}" aria-label="Cerrar ${esc(t.titulo)}">×</button></span>`;
   // Con varias carpetas a la vista, las pestañas van en grupos con la etiqueta de su proyecto (que lleva a él).
   $('#cons-tabs').innerHTML = mias.map(pestana).join('')
-    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selAgente(sis)}${selCuenta(sis)}<button class="b prim" data-cons-nueva="${esc(ag.id)}">+ ${esc(ag.nombre)}</button><button class="b" data-cons-nueva="tarea" title="${esc(ag.nombre)} en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
+    + (puede ? `<span class="cons-acc" role="group" aria-label="Abrir consola nueva">${selAgente(sis)}${selCuenta(sis)}<button class="b prim" data-cons-nueva="${esc(ag.id)}"${S.cuentaDe[sis]?.cuenta ? ` title="Abre ${esc(ag.nombre)} con la cuenta ${esc(S.cuentaDe[sis].cuenta)}"` : ''}>+ ${esc(ag.nombre)}${S.cuentaDe[sis]?.cuenta ? ` · ${esc(S.cuentaDe[sis].cuenta)}` : ''}</button><button class="b" data-cons-nueva="tarea" title="${esc(ag.nombre)} en una carpeta y rama propias, para que varias tareas no se pisen">+ Tarea…</button><button class="b" data-cons-nueva="shell">+ Shell</button></span>` : '');
   $('#cons-aviso').textContent = puede ? (S.cuentaDe[sis]?.aviso || '') : '';
   $('#cons-vacio').hidden = !!act;
   $('#cons-vacio').textContent = fuera ? `${(MOD[sis].sistema.fuente.ruta || '').replace(/^\/home\/[^/]+/, '~')} no está en esta máquina: aquí no se pueden abrir consolas de ${nom}. Clona el proyecto en esa carpeta o trabaja en él desde el PactoCode del ordenador que lo tiene.`
@@ -3688,13 +3691,21 @@ const NIVEL = {VERDE: 'cuota en verde', AMBAR: 'cuota en ámbar', ROJO: 'cuota e
 function selCuenta(sis) {
   const c = S.cuentaDe[sis]; if (!c?.cuentas) { cargarCuenta(sis); return ''; }
   const auto = c.porque !== 'elegida por ti';
-  const op = x => `${x.cuenta}${x.correo ? ' · ' + x.correo : ''} · ${NIVEL[x.nivel] || x.nivel}`;
+  // Cada cuenta, con la sesión que tiene iniciada de verdad: con ella entran sus consolas.
+  const op = x => `${x.cuenta} · ${x.sesion || x.correo || 'sin sesión'}${x.distinta ? ` (no ${x.correo})` : ''} · ${NIVEL[x.nivel] || x.nivel}`;
   // La automática dice siempre qué cuenta pondría y por qué, también si ahora hay una elegida a mano. Cerrado, el
   // selector enseña solo la cuenta; el porqué, en la lista y al pasar por encima.
   const a = c.auto || (auto ? {cuenta: c.cuenta, porque: c.porque} : null);
   const ag = agenteDe(sis);
-  const tit = `Cuenta de ${ag.nombre} (${ag.empresa}) con que se abren las consolas nuevas de este proyecto: ${c.cuenta} (${c.porque}). No cambia la de git ni la de GitHub. Cada consola abierta lleva su cuenta en la pestaña.`;
-  return `<label>Cuenta <select data-cons-cuenta title="${esc(tit)}">
+  const tit = `Cuenta de ${ag.nombre} (${ag.empresa}) con que se abren las consolas NUEVAS de este proyecto: ${c.cuenta} (${c.porque}). Una consola abierta no cambia de cuenta: sigue con la suya, que lleva en la pestaña. No cambia la de git ni la de GitHub.`;
+  // Si la cuenta elegida entra con otra sesión, se dice al lado: elegirla no es cambiar de usuario. Si comparte sesión con
+  // otra, la que parece dueña de esa sesión (su nombre es el del correo) solo dice con cuál la comparte.
+  const yo = c.cuentas.find(x => x.cuenta === c.cuenta), otra = c.cuentas.find(x => x !== yo && x.sesion && yo?.sesion && x.sesion.toLowerCase() === yo.sesion.toLowerCase());
+  const quien = (yo?.sesion || '').split('@')[0], suya = quien.toLowerCase() === c.cuenta.toLowerCase();
+  const aviso = (c.avisos_cuentas || []).filter(a => a.includes(` ${c.cuenta} `) || a.includes(` ${c.cuenta}:`) || a.includes(` ${c.cuenta},`)).join(' ');
+  const marca = yo?.distinta || (otra && !suya) ? `<span class="cu-aviso" title="${esc(aviso)}">⚠ ${esc(c.cuenta)} entra como ${esc(quien)}</span>`
+    : otra ? `<span class="cu-aviso" title="${esc(aviso)}">⚠ misma sesión que ${esc(otra.cuenta)}</span>` : '';
+  return `${marca}<label>Cuenta para consolas nuevas <select data-cons-cuenta title="${esc(tit)}">
     <option value=""${auto ? ' selected' : ''}>${a ? `Automática → ${esc(a.cuenta)} (${esc(a.porque)})` : 'Automática'}</option>
     ${c.cuentas.map(x => `<option value="${esc(x.cuenta)}"${!auto && x.cuenta === c.cuenta ? ' selected' : ''}>${esc(op(x))}</option>`).join('')}</select></label>`;
 }
@@ -3736,7 +3747,9 @@ $('#cons-tabs').addEventListener('change', async e => {
   const sis = consSis();
   const r = await fetch('/api/cuenta', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis, cuenta: e.target.value})});
   const v = await r.json(); if (v.error) return toast(v.error);
-  S.cuentaDe[sis] = v; pintarCons(); toast(`Las consolas nuevas de este proyecto se abrirán con la cuenta ${v.cuenta}.`);
+  S.cuentaDe[sis] = v; pintarCons();
+  const yo = (v.cuentas || []).find(x => x.cuenta === v.cuenta);
+  toast(`Las consolas nuevas se abrirán con ${v.cuenta}${yo?.sesion ? ` (${yo.sesion})` : ''}. Las abiertas siguen con la suya: una consola en marcha no cambia de cuenta; abre otra con "+ ${agenteDe(sis).nombre}".`);
 });
 async function abrirCons(que) {
   const sis = consSis();
