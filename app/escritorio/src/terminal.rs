@@ -395,10 +395,39 @@ pub fn cuenta_para(e: &Estado, sis: &str, ag: &dyn crate::agente::Agente) -> Val
         Some(c) => (c.to_string(), "elegida por ti".to_string()),
         None => (ca.clone(), porque_a.clone()),
     };
+    // La sesión iniciada de verdad en cada cuenta (la que el agente tiene guardada en su carpeta: oauthAccount del
+    // .claude.json en Claude Code): con ella entran sus consolas. Si no es el correo indicado a mano, o dos cuentas tienen
+    // la misma, se dice: el selector no puede prometer otra cosa.
+    let sesiones: Vec<(String, Option<String>)> = todas.iter().map(|t| (t.clone(), ag.correo(t))).collect();
+    let mano = |t: &str| aj["correos"][clave_correo(ag, t)].as_str().filter(|m| m.contains('@')).map(String::from);
+    let mut avisos = Vec::new();
+    for (t, s) in &sesiones {
+        let Some(s) = s else { continue };
+        if let Some(m) = mano(t).filter(|m| !m.eq_ignore_ascii_case(s)) {
+            avisos.push(format!("La cuenta {t} tiene iniciada la sesión de {s}, no la de {m}: sus consolas entran como {s}. Para volver a {m}: {}", como_login(ag, t, &m)));
+        }
+        if let Some((o, _)) = sesiones.iter().find(|(o, so)| o < t && so.as_deref().is_some_and(|so| so.eq_ignore_ascii_case(s))) {
+            avisos.push(format!("Las cuentas {o} y {t} tienen iniciada la misma sesión, {s}: elegir una u otra no cambia de usuario."));
+        }
+    }
     json!({"agente": ag.id(), "agente_nombre": ag.nombre(), "empresa": ag.empresa(), "agentes": crate::agente::lista(),
-        "cuenta": c, "porque": porque, "auto": {"cuenta": ca, "porque": porque_a}, "aviso": aviso, "github": dueno, "reglas": aj["reglas"],
-        "cuentas": correos.iter().map(|(t, co)| json!({"cuenta": t, "correo": co, "a_mano": aj["correos"][clave_correo(ag, t)].is_string(),
+        "cuenta": c, "porque": porque, "auto": {"cuenta": ca, "porque": porque_a}, "aviso": aviso, "avisos_cuentas": avisos, "github": dueno, "reglas": aj["reglas"],
+        "cuentas": correos.iter().zip(&sesiones).map(|((t, co), (_, se))| json!({"cuenta": t, "correo": co, "sesion": se,
+            "a_mano": aj["correos"][clave_correo(ag, t)].is_string(),
+            "distinta": matches!((mano(t), se), (Some(m), Some(s)) if !m.eq_ignore_ascii_case(s)),
             "nivel": if claude { json!(crate::agentes::nivel_cuota(t)) } else { json!("SIN") }})).collect::<Vec<_>>()})
+}
+
+/// Cómo se inicia en una cuenta la sesión de otro correo. En Claude Code, la orden exacta con su carpeta (`~/.claude` es
+/// la de siempre); en los demás agentes, dónde: cada uno inicia sesión a su manera.
+fn como_login(ag: &dyn crate::agente::Agente, cuenta: &str, correo: &str) -> String {
+    if ag.id() != "claude" {
+        return format!("inicia en {} la sesión de {correo} con la cuenta {cuenta} (su carpeta: {}).", ag.nombre(), ag.config(cuenta).display());
+    }
+    let dir = ag.config(cuenta);
+    let orden = if dir == casa().join(".claude") { "claude".to_string() }
+        else { format!("CLAUDE_CONFIG_DIR={} claude", dir.display().to_string().replacen(&casa().display().to_string(), "~", 1)) };
+    format!("en una shell, {orden} y /login con {correo}.")
 }
 
 /// Elige a mano la cuenta de un proyecto (del agente del proyecto); vacía, vuelve a la automática.
