@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 const ALREDEDOR: usize = 6;
-const MAX_BYTES: u64 = 2_000_000;
+pub(crate) const MAX_BYTES: u64 = 2_000_000;
 const MAX_ANCHO: usize = 240;
 
 /// ¿Cita el modelo esta ruta en algún sitio (`{"ruta": ...}`)?
@@ -35,7 +35,7 @@ fn raices(m: &Value) -> Vec<PathBuf> {
     r.into_iter().filter_map(|p| p.canonicalize().ok()).collect()
 }
 
-fn resolver(m: &Value, r: &str) -> Option<PathBuf> {
+pub(crate) fn resolver(m: &Value, r: &str) -> Option<PathBuf> {
     let raices = raices(m);
     let p = Path::new(r);
     let mut candidatos: Vec<PathBuf> = if p.is_absolute() { vec![p.to_path_buf()] } else { raices.iter().map(|b| b.join(r)).collect() };
@@ -87,7 +87,7 @@ pub fn tapar(l: &str) -> (String, bool) {
 
 /// Líneas de este fichero que un problema del modelo señala como secreto ("Hay un secreto escrito…", "clave privada"):
 /// esas y las dos siguientes se tapan enteras, aunque el nombre no suene a contraseña o el valor siga en otra línea.
-fn lineas_secretas(m: &Value, ruta: &str) -> Vec<usize> {
+pub(crate) fn lineas_secretas(m: &Value, ruta: &str) -> Vec<usize> {
     m["hallazgos"].as_array().into_iter().flatten()
         .filter(|h| h["tipo"] == "secreto" || h["frase"].as_str().is_some_and(|f| { let f = f.to_lowercase(); f.contains("secreto") || f.contains("clave privada") }))
         .flat_map(|h| h["codigo"].as_array().into_iter().flatten())
@@ -97,7 +97,7 @@ fn lineas_secretas(m: &Value, ruta: &str) -> Vec<usize> {
 }
 
 /// Deja el nombre (hasta el primer `:` o `=`) y tapa el resto de la línea.
-fn tapar_entera(l: &str) -> String {
+pub(crate) fn tapar_entera(l: &str) -> String {
     match l.find([':', '=']) {
         Some(i) => format!("{}•••", &l[..=i]),
         None => format!("{}•••", &l[..l.len() - l.trim_start().len()]),

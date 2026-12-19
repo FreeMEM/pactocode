@@ -23,6 +23,7 @@ pub mod pacto;
 pub mod permisos;
 pub mod rutas;
 pub mod fragmento;
+pub mod ficheros;
 pub mod vivo;
 
 use serde_json::{json, Map, Value};
