@@ -1657,7 +1657,12 @@ function pintar() {
   else if (rv && S.paso >= 0) S.paso = Math.min(S.paso, pasosVis(M(), rv).length - 1);
   if (S.sel && !M().by[S.sel]) S.sel = null;
   pintarCabecera(); dibujar(); pintarPanel(); guardarHash(); avisarSeleccion();
-  if (S.lente === 'ficheros') pintarFicheros();
+  // Al entrar en Ficheros (o cambiar de proyecto dentro), el árbol y el fichero se vuelven a leer: un agente puede
+  // haberlos cambiado mientras tanto.
+  const enFich = !S.inicio && S.lente === 'ficheros' ? S.sis : '';
+  if (enFich && S.fichEn !== enFich) { delete ARBOL[enFich]; FDATO = null; }
+  S.fichEn = enFich;
+  if (enFich) pintarFicheros();
   iniciarVisto(); marcarVisto(S.sis);
 }
 
@@ -1675,7 +1680,8 @@ function juntarRuta(base, rel) {
   return partes.join('/');
 }
 function abrirFichero(sis, ruta, linea) {
-  const f = fichDe(sis); f.ruta = ruta; f.linea = linea || null; f.texto = false; guardarFich(sis);
+  // Con línea, en texto (un .md formateado no tiene números de línea); abrir siempre vuelve a leer del disco.
+  const f = fichDe(sis); f.ruta = ruta; f.linea = linea || null; f.texto = !!linea; guardarFich(sis); FDATO = null;
   if (S.inicio || S.sis !== sis || S.lente !== 'ficheros') {
     if (S.sis !== sis && MOD[sis]) cambiarSistema(sis);
     S.inicio = false; S.lente = 'ficheros'; S.ultima.ficheros = 'ficheros';
@@ -1703,11 +1709,13 @@ function pintarArbol(sis) {
   if (!a || a.cargando) { caja.innerHTML = '<p class="calc">Leyendo el árbol…</p>'; return; }
   if (a.error || !a.raices) { caja.innerHTML = `<p class="calc">${esc(a.error || 'Sin árbol.')}</p>`; return; }
   if (!a.raices.length) { caja.innerHTML = '<p class="calc">La carpeta de este proyecto no está en esta máquina.</p>'; return; }
-  const abrir = (camino) => !!filtro || (f.ruta || '').startsWith(camino + '/');
+  const abiertas = new Set(f.abiertas || []);
+  const abrir = (camino) => !!filtro || abiertas.has(camino) || (f.ruta || '').startsWith(camino + '/');
   const nodo = (n, camino) => Object.keys(n.d).sort((x, y) => x.localeCompare(y)).map(k => {
       const c = camino ? camino + '/' + k : k;
-      return `<details${abrir(c) ? ' open' : ''}><summary>${esc(k)}</summary><div>${nodo(n.d[k], c)}</div></details>`; }).join('')
+      return `<details data-camino="${esc(c)}"${abrir(c) ? ' open' : ''}><summary>${esc(k)}</summary><div>${nodo(n.d[k], c)}</div></details>`; }).join('')
     + n.f.sort((x, y) => x.localeCompare(y)).map(r => `<button data-fich="${esc(r)}" aria-current="${r === f.ruta}" title="${esc(r)}">${esc(r.split('/').pop())}</button>`).join('');
+  const arriba = caja.scrollTop;
   caja.innerHTML = a.raices.map(r => {
     const rs = filtro ? r.ficheros.filter(x => x.toLowerCase().includes(filtro)) : r.ficheros;
     const cab = a.raices.length > 1 ? `<p class="calc" style="margin:6px 0 2px"><b>${esc(r.nombre)}</b></p>` : '';
@@ -1715,6 +1723,7 @@ function pintarArbol(sis) {
       + (r.truncado ? `<p class="calc">Hay más ficheros: solo se enseñan los ${r.ficheros.length} primeros.</p>` : '')
       + (filtro && !rs.length ? '<p class="calc">Nada encaja.</p>' : '');
   }).join('');
+  caja.scrollTop = arriba;
 }
 async function cargarFichero(sis, ruta) {
   FDATO = {sis, ruta, cargando: true}; FPINTADO = ''; pintarVisor(sis);
@@ -1779,11 +1788,12 @@ function pintarMd(texto, ruta, sis) {
       const cab = celdas(l); i += 2; const filas = []; while (i < ls.length && ls[i].includes('|') && ls[i].trim()) filas.push(celdas(ls[i++]));
       h += `<table><thead><tr>${cab.map(c => `<th>${enLinea(c)}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(c => `<td>${enLinea(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; continue; }
     if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
-      const ord = /^\s*\d/.test(l); let lis = '', sub = '';
+      // La sangría del primer elemento es el nivel de la lista; dos espacios más, una sublista.
+      const ord = /^\s*\d/.test(l), base = /^\s*/.exec(l)[0].length; let lis = '', sub = '';
       const cerrarSub = () => { if (sub) { lis = lis.replace(/<\/li>$/, sub + '</ul></li>'); sub = ''; } };
       while (i < ls.length && /^\s*([-*+]|\d+[.)])\s+/.test(ls[i])) {
         const m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(ls[i]);
-        if (m[1].length >= 2) { sub = (sub || '<ul>') + `<li>${enLinea(m[3])}</li>`; } else { cerrarSub(); lis += `<li>${enLinea(m[3])}</li>`; }
+        if (m[1].length >= base + 2 && lis) { sub = (sub || '<ul>') + `<li>${enLinea(m[3])}</li>`; } else { cerrarSub(); lis += `<li>${enLinea(m[3])}</li>`; }
         i++;
       }
       cerrarSub(); h += ord ? `<ol>${lis}</ol>` : `<ul>${lis}</ul>`; continue; }
@@ -1835,6 +1845,12 @@ $('#fich').addEventListener('click', async e => {
     toast(v.error || 'Abierto en el editor, en el ordenador donde corre este PactoCode.', 'Editor');
   }
 });
+// Lo que la persona abre o cierra a mano se recuerda (no mientras filtra, que lo abre todo).
+$('#fich-arbol').addEventListener('toggle', e => {
+  const d = e.target, c = d.dataset?.camino, f = fichDe(S.sis);
+  if (c === undefined || (f.filtro || '').trim()) return;
+  const s = new Set(f.abiertas || []); if (d.open) s.add(c); else s.delete(c); f.abiertas = [...s];
+}, true);
 $('#fich-filtro').addEventListener('input', e => { fichDe(S.sis).filtro = e.target.value; pintarArbol(S.sis); });
 
 /* ---------- eventos ---------- */

@@ -41,6 +41,7 @@ escribir('docs/guia.md', ['# Guía', '', 'Texto con **negrita** y `código`.', '
   '```', 'let x = 1;', '```', '', '[otro](../src/a.py) y [fuera](https://example.com) y [malo](javascript:window.__x=3)', '',
   '<script>window.__x=1</script>', '<img src=x onerror="window.__x=2">', '', '![logo](../logo.png)', ''].join('\n'));
 escribir('src/a.py', 'def a():\n    pass\n\ndef b():\n    return 1\n');
+escribir('docs/sangria.md', '# Sangría\n\n  - sangrado uno\n  - sangrado dos\n');
 escribir('config.py', "API_KEY = 'aB3dE5fG7hJ9kL1mN'\n");
 escribir('.env', 'DB_PASS=hunter2hunter2\n');
 fs.writeFileSync(path.join(proy, 'logo.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
@@ -167,6 +168,25 @@ comprobar(!!await hasta(`S.lente !== 'ficheros' && S.sel === 'pa' && getComputed
 await ev(`abrirFichero(${JSON.stringify(SIS)}, 'src/a.py', 4)`); await espera(500);
 await cdp('Page.reload'); await espera(500);
 comprobar(!!await hasta(`document.querySelector('#fich-ver')?.dataset.ruta === 'src/a.py'`, 10000), 'al recargar, sigue el fichero que estaba abierto');
+
+// 9b. Lo que dijo la revisión: listas con sangría, .md citado en una línea, releer y carpetas que siguen abiertas.
+await abrir('docs/sangria.md');
+comprobar(await ev(`document.getElementById('fich-ver').textContent.includes('sangrado uno') && document.getElementById('fich-ver').textContent.includes('sangrado dos')`), 'una lista con sangría no desaparece del .md formateado');
+await ev(`abrirFichero(${JSON.stringify(SIS)}, 'docs/guia.md', 3)`);
+comprobar(!!await hasta(`document.querySelector('#fich-ver')?.dataset.ruta === 'docs/guia.md' && document.querySelector('#fich-ver .aqui i')?.textContent === '3'`, 5000), 'un .md abierto en una línea sale en texto con la línea marcada');
+await abrir('src/a.py');
+escribir('src/a.py', 'def a():\n    return "NUEVO"\n');
+await ev(`document.querySelector('#fich-arbol [data-fich="src/a.py"]').click()`);
+comprobar(!!await hasta(`document.getElementById('fich-ver').textContent.includes('NUEVO')`, 5000), 'volver a pulsar un fichero lo relee del disco');
+escribir('src/nuevo.py', 'x = 1\n');
+await ev(`(() => { S.lente = 'recorridos'; pintar(); })()`); await espera(300);
+await ev(`document.querySelector('#lentes [data-modo="ficheros"]').click()`);
+comprobar(!!await hasta(`!!document.querySelector('#fich-arbol [data-fich="src/nuevo.py"]')`, 5000), 'al volver al modo, el árbol trae los ficheros nuevos');
+await ev(`(() => { for (const d of document.querySelectorAll('#fich-arbol details')) if (['docs', 'src'].includes(d.querySelector('summary').textContent)) d.open = true; })()`); await espera(200);
+await ev(`document.querySelector('#fich-arbol [data-fich="docs/guia.md"]').click()`);
+await hasta(`document.querySelector('#fich-ver')?.dataset.ruta === 'docs/guia.md'`, 5000);
+comprobar(await ev(`[...document.querySelectorAll('#fich-arbol details')].find(d => d.querySelector('summary').textContent === 'src')?.open === true`), 'una carpeta abierta a mano sigue abierta al elegir otro fichero');
+escribir('src/a.py', 'def a():\n    pass\n\ndef b():\n    return 1\n');
 
 // 10. «Abrir entero» desde una cita del mapa.
 await cdp('Page.navigate', {url: `${U}/#${SIS}/recorridos/avanzado`}); await espera(800);

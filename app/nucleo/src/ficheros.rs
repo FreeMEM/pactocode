@@ -35,12 +35,18 @@ fn carpetas(m: &Value) -> Vec<(PathBuf, String)> {
     v
 }
 
-/// Lo que sigue git más lo nuevo sin ignorar; sin git, un recorrido que salta `SALTAR` y no entra en enlaces.
+/// Lo que sigue git y después lo nuevo sin ignorar, sin `SALTAR` (en un repositorio sin .gitignore, node_modules se
+/// comería el límite y dejaría fuera el código propio); sin git, un recorrido que salta `SALTAR` y no entra en enlaces.
 fn candidatos(raiz: &Path) -> Vec<String> {
-    if let Some(o) = crate::orden("git").arg("-C").arg(raiz).args(["ls-files", "-co", "--exclude-standard", "-z"]).output().ok().filter(|o| o.status.success()) {
+    let git = |args: &[&str]| crate::orden("git").arg("-C").arg(raiz).args(args).output().ok().filter(|o| o.status.success()).map(|o| {
         let mut v: Vec<String> = o.stdout.split(|&b| b == 0).filter(|x| !x.is_empty()).map(|x| String::from_utf8_lossy(x).into_owned()).collect();
         v.sort();
         v.dedup();
+        v
+    });
+    if let Some(mut v) = git(&["ls-files", "-c", "-z"]) {
+        let nuevos = git(&["ls-files", "-o", "--exclude-standard", "-z"]).unwrap_or_default();
+        v.extend(nuevos.into_iter().filter(|r| !r.split('/').any(|c| SALTAR.contains(&c))));
         return v;
     }
     let mut v = Vec::new();
@@ -170,6 +176,18 @@ mod tests {
         assert_eq!(lista(&a), vec![".gitignore", "a.md", "src/b.rs"]);
         assert_eq!(a["raices"][0]["prefijo"], "");
         assert_eq!(a["raices"][0]["truncado"], false);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn arbol_con_git_sin_gitignore_salta_node_modules() {
+        // Sin .gitignore, lo no seguido de node_modules no debe comerse el límite ni salir en el árbol.
+        let d = carpeta("git-sin-ignore");
+        crate::orden("git").arg("-C").arg(&d).args(["init", "-q"]).status().unwrap();
+        escribir(&d, "node_modules/x.js", "x\n");
+        escribir(&d, "target/y", "y\n");
+        escribir(&d, "src/a.js", "a\n");
+        assert_eq!(lista(&arbol(&modelo(&d))), vec!["src/a.js"]);
         std::fs::remove_dir_all(&d).ok();
     }
 
