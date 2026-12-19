@@ -260,6 +260,15 @@ body.en-inicio .cuerpo,body.en-inicio #lentes,body.en-inicio #niveles{display:no
 body.en-agentes #lentes,body.en-agentes #niveles{display:none}
 #btn-agentes .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;font-size:12px;line-height:20px;background:var(--zona);color:var(--ink)}
 #btn-agentes .n.alta{background:var(--sens);color:#fff}
+#btn-avisos .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;font-size:12px;line-height:20px;background:var(--claude);color:#fff}
+#dlg-avisos .sen-grupo{border-top:1px solid var(--line);padding-top:10px}
+#dlg-avisos .sen-grupo h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:15px}
+#dlg-avisos .sen-grupo h3 .punto{width:10px;height:10px;border-radius:50%;background:var(--c,var(--line));flex:none}
+#dlg-avisos .sen{border-left:3px solid var(--claude);padding:6px 10px;margin:0 0 8px;display:grid;gap:4px}
+#dlg-avisos .sen.leido{border-left-color:var(--line);opacity:.62}
+#dlg-avisos .sen p{margin:0}
+#dlg-avisos .sen .botones{display:flex;gap:6px;flex-wrap:wrap}
+#dlg-avisos .lista{overflow:auto;max-height:70vh;display:grid;gap:10px}
 .ini-sis{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 .ini-proy h4{margin:14px 0 6px;font-size:15px}
 #org-proys{margin-top:18px}
@@ -605,7 +614,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-avisos" hidden title="Lo que te han señalado los agentes, de todos los proyectos. Cerrar un aviso es marcarlo leído: no se borra.">Avisos</button><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -626,6 +635,11 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
   <div class="tirador v" id="tirador-panel" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Ancho del panel (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el ancho; doble clic: como estaba" tabindex="0"></div>
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </main>
+<dialog id="dlg-avisos" aria-labelledby="dlg-avt"><div class="dlg">
+  <div class="fila"><h2 id="dlg-avt" style="margin:0">Avisos de los agentes</h2><button class="cerrar" id="av-cerrar" aria-label="Cerrar">×</button></div>
+  <p class="calc" style="margin:0">Lo que te han señalado los agentes, por proyecto, lo más nuevo arriba. Marcarlo leído no lo borra; se guardan los 200 últimos.</p>
+  <div class="lista" id="av-lista"></div>
+</div></dialog>
 <dialog id="dlg-correo" aria-labelledby="dlg-ct"><div class="dlg">
   <div class="fila" style="gap:10px"><h2 id="dlg-ct" style="margin:0">Correo</h2>
     <input id="co-q" type="search" placeholder="Buscar en todas las cuentas (remitente, asunto, texto)" style="flex:1;min-height:38px" autocomplete="off">
@@ -1538,14 +1552,18 @@ function avisoCola(m) {
 // Llevar la pantalla a lo que señaló Claude: su proyecto, su pestaña, su recorrido o dato, con sus piezas a la vista.
 /* Lo que señala el agente se guarda por proyecto: con varias sesiones a la vez, lo último de Tachyon pisaba lo de Pacto y
    salía en su panel. Cada proyecto enseña solo lo suyo; lo de otro proyecto llega como aviso flotante con su nombre. */
-const focoDe = sis => (S.focos || {})[sis];
+/* Ahora viven en la bandeja de avisos (S.senales, del servidor): el panel ya no los enseña. En el mapa late lo
+   señalado del último aviso sin leer del proyecto, o el que se abrió con «Verlo en el mapa». */
+const focoDe = sis => { const l = S.senales || [];
+  return l.find(x => x.id === S.focoVer && x.sis === sis) || [...l].reverse().find(x => x.sis === sis && !x.leido); };
 // La franja de abajo es de todos los proyectos: lo que no es del que miras lleva delante su nombre.
 function franjaMsg(html, sis) {
   const otro = sis && MOD[sis] && (sis !== S.sis || S.inicio);
   $('#franja-msg').innerHTML = (otro ? `<b>En ${esc(MOD[sis].sistema.nombre)}:</b> ` : '') + html;
 }
-function irAlFoco() {
-  const f = focoDe(S.sis); if (!f) return;
+function irAlFoco(f) {
+  if (!f || !MOD[f.sis]) return;
+  if (S.sis !== f.sis) cambiarSistema(f.sis);
   parar();
   S.inicio = false;
   if (f.lente && NLENTE[f.lente]) S.lente = f.lente;
@@ -1560,17 +1578,12 @@ function pintarPanel() {
   const card = S.sel && !['radio'].includes(S.lente) ? tarjetaPieza(m) : '';
   const f = {recorridos: panelRecorridos, conversacion: panelConversacion, datos: panelDatos, radio: panelRadio, preguntas: panelPreguntas, cambios: panelCambios,
     auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub}[S.lente];
-  let foco = '';
-  const fp = focoDe(S.sis);
-  if (!S.inicio && (fp?.texto || fp?.piezas?.length)) { const f = fp, aqui = (!f.lente || f.lente === S.lente) && !f.recorrido && !f.dato;
-    foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>El agente te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div>
-      ${f.texto ? `<p style="margin:0">${enlazarCitas(f.texto, f.sis)}</p>` : ''}${aqui ? '' : `<button class="b prim" data-act="ver-foco">Verlo${f.recorrido ? ' (el recorrido)' : f.lente ? ` (en ${esc(NLENTE[f.lente] || f.lente)})` : ''}</button>`}</div>`; }
   const modo = modoDe(S.lente), sub = modo.lentes.length > 1
     ? `<div class="sublentes seg" role="group" aria-label="${esc(modo.t)}">${modo.lentes.map(l => `<button data-lente="${l}" aria-pressed="${l === S.lente}">${esc(NLENTE[l])}</button>`).join('')}</div>` : '';
   // Al redibujar (llega un modelo nuevo cada poco) no se pierde lo que la persona está escribiendo ni dónde está.
   const campos = [...$('#panel').querySelectorAll('input[name], textarea, input[id], select[name]')].filter(x => x.type !== 'checkbox')
     .filter(x => x.name || x.id).map(x => ({k: (x.closest('form')?.id || '') + '|' + (x.name || x.id), v: x.value, foco: x === document.activeElement, sel: [x.selectionStart, x.selectionEnd]}));
-  $('#panel').innerHTML = foco + avisoCola(m) + tarjetaEsqueleto(m) + sub + card + f(m);
+  $('#panel').innerHTML = avisoCola(m) + tarjetaEsqueleto(m) + sub + card + f(m);
   for (const c of campos) {
     const [fid, n] = c.k.split('|');
     const x = $('#panel').querySelector(`${fid ? '#' + CSS.escape(fid) + ' ' : ''}[name="${CSS.escape(n)}"], ${fid ? '#' + CSS.escape(fid) + ' ' : ''}#${CSS.escape(n)}`);
@@ -1920,8 +1933,6 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'carga') { pedir('medir', `Busca cuánto aguanta y cuánto tráfico recibe cada pieza de ${M().sistema.nombre} (servidores, bases de datos, cachés, colas, trabajadores). La capacidad, de una prueba de carga o de la configuración (procesos de gunicorn por su tiempo medio, tamaño del pool de la base de datos, límites de la cola); el tráfico, de los registros de acceso (si tienes uno, importar_registro lo saca solo) o del código. Apúntalo con cambiar_modelo en carga de cada pieza (capacidad, trafico, unidad, como, origen, codigo con fichero:línea). No inventes cifras: si solo sabes una, pon esa.`); return; }
   else if (a === 'medir') { pedir('medir', `Mide ${M().sistema.nombre}: si hay registros de acceso o trazas (OpenTelemetry, Jaeger), impórtalos con importar_registro o importar_trazas (pide permiso si son de producción); si no, lanza los recorridos principales o una prueba de carga, cronometra cada conexión y cada recorrido, y apunta las mediciones en PactoCode (de, a o recorrido; p50_ms, p95_ms, muestras, fuente, como, cuando). No inventes cifras: solo lo que midas.`); return; }
   else if (a === 'auditar') { pedir('auditar', `Audita ${M().sistema.nombre} y apunta los problemas en PactoCode como hallazgos (tipo seguridad, flujo, muerto, rendimiento o fiabilidad; gravedad; piezas; fichero:línea; cómo arreglarlo). Comprueba a mano cada uno antes de marcarlo como verificado.`); return; }
-  else if (a === 'cerrar-foco') { if (S.focos) delete S.focos[S.sis]; }
-  else if (a === 'ver-foco') { irAlFoco(); return; }
   else if (a === 'ir-dato') { S.lente = 'datos'; S.dato = id; }
   else if (a === 'ir-rec') { S.lente = 'recorridos'; S.rec = id; S.paso = -1; }
   pintar();
@@ -3554,6 +3565,60 @@ function enchufar(t) {
 /* ---------- Te necesita: las consolas que esperan a la persona ----------
    Lo avisa el gancho de Claude Code de cada consola (~/.claude/pactocode-aviso.sh): pide un permiso, lleva rato
    esperando o ha terminado su turno. Escribir en esa consola lo quita. */
+/* ---------- Bandeja de avisos de los agentes ----------
+   Lo que señalan (senalar) y lo que responden a una petición, de todos los proyectos, guardado en el servidor
+   (estado.json) con leído o no. Sin sistema, el servidor lo asigna por la carpeta de la sesión; si no es de ningún
+   proyecto, «Sin proyecto». Cerrar es marcar leído: no se borra. */
+const sinLeer = () => (S.senales || []).filter(x => !x.leido).length;
+function pintarBtnAvisos() {
+  const b = $('#btn-avisos'), n = sinLeer();
+  b.hidden = !S.vivo && !(S.senales || []).length;
+  b.innerHTML = 'Avisos' + (n ? `<span class="n" title="${pl(n, 'aviso sin leer', 'avisos sin leer')}">${n}</span>` : '');
+}
+function pintarBandeja() {
+  if (!$('#dlg-avisos').open) return;
+  const l = S.senales || [], g = {};
+  for (const x of l) (g[x.sis || ''] ||= []).push(x);
+  const nuevo = id => Math.max(...g[id].map(x => x.ts || 0));
+  const ids = Object.keys(g).sort((a, b) => (a === '') - (b === '') || nuevo(b) - nuevo(a));
+  $('#av-lista').innerHTML = ids.length ? ids.map(id => {
+    const xs = [...g[id]].reverse(), n = xs.filter(x => !x.leido).length;
+    const nom = id ? (MOD[id]?.sistema.nombre || id) : 'Sin proyecto';
+    return `<section class="sen-grupo" data-grupo="${esc(id)}"><h3><span class="punto" style="--c:${id ? colorSis(id) : 'var(--line)'}"></span>${esc(nom)}
+      <span class="calc">${n ? pl(n, 'sin leer', 'sin leer') : 'todo leído'}</span>${n ? `<button class="b" data-senal-leido-sis="${esc(id)}" style="margin-left:auto">Marcar todo leído</button>` : ''}</h3>
+      ${xs.map(x => `<div class="sen ${x.leido ? 'leido' : ''}" data-senal="${x.id}">
+        ${x.texto ? `<p>${enlazarCitas(x.texto, id || S.sis)}</p>` : x.piezas?.length ? `<p>Te señala ${pl(x.piezas.length, 'pieza', 'piezas')} en el mapa.</p>` : ''}
+        <span class="calc">${esc(cuandoT(x.ts))}${x.peticion ? ` · respuesta a la petición ${esc(String(x.peticion))}` : ''}${x.carpeta ? ` · desde ${esc(x.carpeta.replace(/^\/home\/[^/]+/, '~'))}` : ''}</span>
+        <div class="botones">${id && MOD[id] ? `<button class="b prim" data-senal-ver="${x.id}">Verlo en el mapa</button>` : ''}${x.leido ? '' : `<button class="b" data-senal-leido="${x.id}">Leído</button>`}</div>
+      </div>`).join('')}</section>`;
+  }).join('') : '<p class="calc">Ningún agente te ha señalado nada todavía.</p>';
+}
+function leerSenales(q) {
+  const ids = new Set(q.ids || []);
+  for (const x of S.senales || []) if (ids.has(x.id) || (q.sis != null && (x.sis || '') === q.sis)) x.leido = true;
+  pintarBtnAvisos(); pintarBandeja(); pintar();
+  fetch('/api/leido', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(q)}).catch(() => {});
+}
+$('#btn-avisos').addEventListener('click', () => { $('#dlg-avisos').showModal(); pintarBandeja(); });
+$('#dlg-avisos').addEventListener('click', e => {
+  const t = e.target;
+  if (t === $('#dlg-avisos') || t.closest('#av-cerrar') || t.closest('[data-cita]')) return $('#dlg-avisos').close();
+  const v = t.closest('[data-senal-ver]'), l = t.closest('[data-senal-leido]'), g = t.closest('[data-senal-leido-sis]');
+  if (l) leerSenales({ids: [+l.dataset.senalLeido]});
+  else if (g) leerSenales({sis: g.dataset.senalLeidoSis});
+  else if (v) {
+    const f = (S.senales || []).find(x => x.id === +v.dataset.senalVer); if (!f) return;
+    $('#dlg-avisos').close(); S.focoVer = f.id;
+    if (!f.leido) leerSenales({ids: [f.id]});
+    irAlFoco(f);
+  }
+});
+function ponerSenales(l) {
+  const antes = JSON.stringify(focoDe(S.sis) || null);
+  S.senales = l; pintarBtnAvisos(); pintarBandeja();
+  if (JSON.stringify(focoDe(S.sis) || null) !== antes) pintar();
+}
+
 const avisoDe = id => (S.avisos || []).find(a => a.id === id);
 function pintarAvisos() {
   const n = (S.avisos || []).length;
@@ -4340,7 +4405,7 @@ async function conectar() {
   if (!S.rec && M()) S.rec = M().recorridos[0]?.id || null;
   pintar();
   const es = new EventSource('/api/eventos'); const pill = $('#vivo');
-  es.onopen = () => { const antes = S.vivo; S.vivo = true; pill.hidden = false; pill.className = 'vivo'; pill.textContent = 'En vivo'; avisarSeleccion(); $('#btn-abrir').hidden = false; $('#btn-mapa').hidden = false; $('#btn-correo').hidden = S.puerta === 'aparato';
+  es.onopen = () => { const antes = S.vivo; S.vivo = true; pill.hidden = false; pill.className = 'vivo'; pill.textContent = 'En vivo'; avisarSeleccion(); $('#btn-abrir').hidden = false; $('#btn-mapa').hidden = false; $('#btn-correo').hidden = S.puerta === 'aparato'; pintarBtnAvisos();
     $('#franja').hidden = false; document.body.classList.add('con-franja');
     // Lo pintado antes de conectar no tenía los botones de Claude ni GitHub: se repinta al conectar.
     if (!antes) pintar();
@@ -4348,10 +4413,12 @@ async function conectar() {
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
       document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarFranja(); pintarActividad();
       fetch('/api/avisos').then(r => r.json()).then(l => { S.avisos = l; pintarAvisos(); }).catch(() => {});
+      fetch('/api/senales').then(r => r.json()).then(ponerSenales).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/tareas').then(r => r.json()).then(l => { S.tareas = l; if (S.inicio) pintarInicio(); }).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
   es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('avisos', ev => { S.avisos = JSON.parse(ev.data); pintarAvisos(); });
+  es.addEventListener('senales', ev => ponerSenales(JSON.parse(ev.data)));
   es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); Object.keys(TERMS).forEach(aTamReal); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
@@ -4378,12 +4445,12 @@ async function conectar() {
   es.addEventListener('foco', ev => {
     const f = JSON.parse(ev.data);
     // Lo que señala el agente no te cambia de proyecto ni de pestaña: con varias sesiones trabajando, la pantalla saltaba
-    // sola mientras mirabas otra cosa. Se guarda en su proyecto (su panel, sus piezas resaltadas y "Verlo"); si es de
-    // otro, el aviso flotante y la franja dicen de cuál.
-    const sis = f.sis && MOD[f.sis] ? f.sis : S.sis;
-    (S.focos ||= {})[sis] = {...f, sis, t: Date.now()};
-    if (f.texto) franjaMsg(enlazarCitas(f.texto, sis), sis);
-    pintar(); if (f.texto) toast(f.texto, sis === S.sis && !S.inicio ? 'El agente te señala algo' : `El agente, en ${MOD[sis]?.sistema.nombre || sis}`);
+    // sola mientras mirabas otra cosa. Va a la bandeja de avisos con el proyecto que le dio el servidor (nunca el que
+    // miras); el aviso flotante y la franja dicen de cuál.
+    const sis = f.sis || '';
+    if (f.id != null && !(S.senales || []).some(x => x.id === f.id)) ponerSenales([...(S.senales || []), f]);
+    if (f.texto) franjaMsg(enlazarCitas(f.texto, sis || S.sis), sis);
+    pintar(); if (f.texto) toast(f.texto, sis && sis === S.sis && !S.inicio ? 'El agente te señala algo' : sis ? `El agente, en ${MOD[sis]?.sistema.nombre || sis}` : 'Un agente, sin proyecto');
   });
 }
 
