@@ -191,6 +191,16 @@ html{scroll-padding-top:var(--alto-top,72px)}
 #pets{display:flex;flex-direction:column;gap:8px;padding:0 12px 12px;max-height:40vh;overflow:auto}
 #pets[hidden]{display:none}
 #cons{padding:0 8px 8px}
+/* Ventanas: la franja suelta en otra ventana (?vista=franja) y, en la principal, una tira para devolverla. */
+#franja-tira{display:flex;align-items:center;gap:10px;padding:6px 12px}
+#franja-tira[hidden]{display:none}
+body.franja-fuera #franja>:not(#franja-tira){display:none}
+body.franja-fuera{--alto-franja:44px}
+body.vista-franja>header.top,body.vista-franja>#lentes,body.vista-franja>#inicio,body.vista-franja>main.cuerpo,body.vista-franja #tirador-cons{display:none!important}
+body.vista-franja{padding:0!important}
+body.vista-franja #franja{position:static;right:0!important;max-height:none;height:100vh;box-sizing:border-box;border-top:0;box-shadow:none}
+body.vista-franja #cons-area{height:calc(100vh - 150px)}
+body.vista-franja #cons-proys{max-height:calc(100vh - 110px)}
 #cons[hidden]{display:none}
 .cons-tabs{display:flex;gap:2px;align-items:flex-end;flex-wrap:wrap;border-bottom:2px solid #0d1117}
 .cons-tabs .donde{align-self:center;margin-right:8px}
@@ -605,7 +615,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -667,7 +677,9 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
     <span id="franja-msg" class="calc">Conectado. Pídele algo o usa los botones de cada modo.</span>
     <button class="b" id="btn-cons" aria-expanded="false" hidden title="Consolas de este proyecto: su agente o la shell, en su carpeta">Consolas <span class="n" id="n-cons"></span><span class="pide" id="n-pide" title="Consolas que te necesitan"></span></button>
     <button class="b" id="btn-pets" aria-expanded="false">Peticiones <span class="n" id="n-pets"></span></button>
+    <button class="b" id="btn-sacar" hidden title="Lleva el agente, las consolas y las peticiones a una ventana aparte, para ponerla en otro monitor">⧉ Sacar</button>
   </div>
+  <div id="franja-tira" hidden><span class="calc">Agente y consolas en otra ventana</span><button class="b" data-devolver>Devolver</button></div>
   <div id="cons" hidden>
     <div class="tirador h" id="tirador-cons" role="separator" aria-orientation="horizontal" aria-controls="cons-area" aria-label="Alto de las consolas (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el alto; doble clic: como estaba" tabindex="0"></div>
     <p id="cons-aviso" role="status"></p>
@@ -4326,7 +4338,7 @@ async function conectar() {
     if (!antes) pintar();
     fetch('/api/estado').then(r => r.json()).then(v => { S.peticiones = v.peticiones || []; S.puerta = v.puerta || 'ordenador'; S.aparatos = v.aparatos || []; S.puertaAparatos = v.puerta_aparatos || null; S.sinCarpeta = v.sin_carpeta || [];
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
-      document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarFranja(); pintarActividad();
+      document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarVentanas(); pintarFranja(); pintarActividad();
       fetch('/api/avisos').then(r => r.json()).then(l => { S.avisos = l; pintarAvisos(); }).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/tareas').then(r => r.json()).then(l => { S.tareas = l; if (S.inicio) pintarInicio(); }).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
@@ -4418,6 +4430,76 @@ document.addEventListener('keydown', e => {
   if (e.altKey && e.key === 'Home') { e.preventDefault(); location.hash = '#inicio'; return; }
   if (e.key === '?' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.target.closest?.('#cons-area, .xterm')) { e.preventDefault(); verAtajos(); }
 }, true);
+
+/* ---------- Ventanas ----------
+   La franja (agente, consolas, peticiones) puede ir a otra ventana (?vista=franja), para ponerla en otro monitor, y
+   volver. Las ventanas se hablan por BroadcastChannel (mismo origen; vale en la aplicación y en el navegador): la
+   suelta late cada 2 s; si la principal no la oye en 7 s, recupera la franja. Las consolas viven en su proceso
+   (pactocode --consolas): la principal suelta las suyas al sacarla y la suelta se conecta; al volver, al revés. */
+const VISTA = new URLSearchParams(location.search).get('vista') || '';
+const CANAL = 'BroadcastChannel' in window ? new BroadcastChannel('pactocode') : null;
+const FR_K = 'pactocode.franja';
+let ultLate = 0, suelta = null;
+const estaFuera = () => document.body.classList.contains('franja-fuera');
+function pintarVentanas() {
+  const b = $('#btn-sacar');
+  b.hidden = !CANAL || S.puerta === 'aparato';
+  b.textContent = VISTA === 'franja' ? '↙ Devolver' : '⧉ Sacar';
+  b.title = VISTA === 'franja' ? 'Devuelve el agente, las consolas y las peticiones a la ventana principal' : b.title;
+  $('#btn-ventana').hidden = VISTA === 'franja' || S.puerta === 'aparato';
+}
+function franjaFuera(si) {
+  document.body.classList.toggle('franja-fuera', si); $('#franja-tira').hidden = !si;
+  try { si ? localStorage.setItem(FR_K, 'fuera') : localStorage.removeItem(FR_K); } catch {}
+  if (si) {
+    $('#cons').hidden = true; $('#btn-cons').setAttribute('aria-expanded', false);
+    $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false);
+    Object.keys(TERMS).forEach(soltar);
+  }
+  pintarVentanas();
+}
+function sacarFranja() {
+  const w = window.open(`${location.pathname}?vista=franja${location.hash}`, 'pactocode-franja', 'width=1400,height=760');
+  if (!w) { franjaFuera(false); toast('Esta PactoCode no puede abrir ventanas. Si es la aplicación, actualízala en este ordenador.', 'Ventanas'); return; }
+  suelta = w; ultLate = Date.now(); franjaFuera(true);
+}
+function devolverFranja() {
+  CANAL?.postMessage({t: 'cierra'}); try { suelta?.close(); } catch {} suelta = null;
+  franjaFuera(false);
+}
+if (VISTA === 'franja') {
+  document.body.classList.add('vista-franja'); document.title = 'PactoCode · Agente y consolas';
+  $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true);
+  const late = () => CANAL?.postMessage({t: 'late'});
+  late(); setInterval(late, 2000);
+  addEventListener('pagehide', () => CANAL?.postMessage({t: 'devuelta'}));
+  addEventListener('hashchange', () => CANAL?.postMessage({t: 'ir', hash: location.hash}));
+  if (CANAL) CANAL.onmessage = e => {
+    const m = e.data || {};
+    if (m.t === 'cierra') window.close();
+    else if (m.t === 'aqui' && m.hash && m.hash !== location.hash) location.hash = m.hash;
+  };
+  $('#btn-sacar').addEventListener('click', () => { CANAL?.postMessage({t: 'devuelta'}); window.close(); });
+} else {
+  if (CANAL) CANAL.onmessage = e => {
+    const m = e.data || {};
+    if (m.t === 'late') { ultLate = Date.now(); if (!estaFuera()) franjaFuera(true); }
+    else if (m.t === 'devuelta') { suelta = null; if (estaFuera()) franjaFuera(false); }
+    else if (m.t === 'ir' && m.hash && m.hash !== location.hash) location.hash = m.hash;
+  };
+  addEventListener('hashchange', () => CANAL?.postMessage({t: 'aqui', hash: location.hash}));
+  $('#btn-sacar').addEventListener('click', sacarFranja);
+  $('#franja-tira').addEventListener('click', e => { if (e.target.closest('[data-devolver]')) devolverFranja(); });
+  $('#btn-ventana').addEventListener('click', () => {
+    if (!window.open(location.pathname + location.hash, '_blank')) toast('Esta PactoCode no puede abrir ventanas. Si es la aplicación, actualízala en este ordenador.', 'Ventanas');
+  });
+  // Al volver a abrir: si estaba suelta y sigue latiendo, se deja; si no late en 3 s, se vuelve a abrir.
+  let fuera = false; try { fuera = localStorage.getItem(FR_K) === 'fuera'; } catch {}
+  if (fuera && CANAL) { franjaFuera(true); ultLate = Date.now();
+    setTimeout(() => { if (estaFuera() && !suelta && Date.now() - ultLate > 2500) sacarFranja(); }, 3000); }
+  setInterval(() => { if (estaFuera() && Date.now() - ultLate > 7000) { suelta = null; franjaFuera(false); toast('La ventana del agente y las consolas no responde: vuelven aquí.', 'Ventanas'); } }, 1000);
+}
+pintarVentanas();
 
 leerHash();
 if (!S.sis) S.sis = Object.keys(MOD)[0];
