@@ -1892,7 +1892,9 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'construir-pieza') { const p = M().by[id]; pedir('construir', `Construye "${p.nombre}" de ${M().sistema.nombre} (${p.que}). Primero propón el cambio en Revisar (cambiar_modelo, tipo cambio, estado "propuesto": qué ficheros, qué firmas, qué efectos y llaves) sin tocar el código; cuando lo apruebe, escríbelo, ponle estado "aplicado" y quita origen diseno de lo que ya exista.`); return; }
   else if (a === 'discutir-pieza') { const p = M().by[id]; pedir('disenar', `Dame dos o tres alternativas para "${p.nombre}" de ${M().sistema.nombre} (${p.que}), con sus ventajas, riesgos y qué cambia en el mapa. Dibuja la que recomiendes como cambio en Revisar.`); return; }
   else if (a === 'gh-recargar') { cargarGH(S.sis, true); return; }
-  else if (a === 'gh-revisar') { const x = GH[S.sis]?.prs.find(y => ghId(y) === id); pedir('github', `Revisa el pull request ${id} ("${x?.titulo}"). Usa la herramienta impacto con las piezas que toca (${(x?.piezas || []).join(', ') || 'mira sus ficheros'}) y crea un cambio en el modelo de ${M().sistema.nombre} (tipo cambio, con pr: "${id}") con el antes y el después, lo que puede romper y qué probar. No lo fusiones ni comentes en GitHub: decido yo en Revisar.`); return; }
+  else if (a === 'gh-revisar') {
+    const x = GH[S.sis]?.prs.find(y => ghId(y) === id), rev = revisionDe(id), sha = (x?.cabeza || '').slice(0, 7);
+    pedir('github', `Revisa el pull request ${id} ("${x?.titulo}")${sha ? ` en su commit ${sha}` : ''}. Usa la herramienta impacto con las piezas que toca (${(x?.piezas || []).join(', ') || 'mira sus ficheros'}) y ${rev ? `rehaz su revisión en el modelo de ${M().sistema.nombre} (el cambio ${rev.id}, mismo id, estado "propuesto"; no crees otro)` : `crea un cambio en el modelo de ${M().sistema.nombre} (tipo cambio, con pr: "${id}")`} con el antes y el después, lo que puede romper y qué probar${sha ? `; pon en su ref la rama y el commit ${sha}` : ''}. No lo fusiones ni comentes en GitHub: decido yo en Revisar.`); return; }
   else if (a === 'gh-issue') { const x = GH[S.sis]?.issues.find(y => ghId(y) === id); pedir('github', `Estudia la issue ${id} ("${x?.titulo}") de ${M().sistema.nombre}: qué piezas afecta de verdad, dónde está el fallo (fichero:línea) y cómo lo arreglarías. Apúntalo como hallazgo en el modelo. No toques el código ni GitHub todavía.`); return; }
   else if (a === 'gh-desplegar') { pedir('github', `Prepara un despliegue de ${M().sistema.nombre}: qué commits entrarían desde el último despliegue, qué piezas cambian, qué riesgos hay y cómo se deshace. Déjalo como cambio en el modelo para que lo apruebe en Revisar. No lances nada.`); return; }
   else if (a === 'ver-agentes') { cambiarSistema('agentes'); S.lente = 'agentes'; pintar(); return; }
@@ -2762,6 +2764,23 @@ async function cargarGH(sis, fresco) {
 const NCHECK = {pasan: 'en-marcha', fallan: 'crítica', 'en curso': 'aviso', 'sin pruebas': 'info'};
 const NREV = {APPROVED: 'aprobado', CHANGES_REQUESTED: 'piden cambios', REVIEW_REQUIRED: 'falta revisión'};
 function cuandoGH(t) { if (!t) return ''; const s = (Date.now() - Date.parse(t)) / 1000; return s < 3600 ? `hace ${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} días`; }
+/* La revisión que ya hizo el agente de un PR (el cambio con su pr), y si el PR ha recibido commits después: el commit
+   revisado va en el ref del cambio. Con revisión, el botón lleva a ella en vez de pedir otra igual. */
+const EST_CAMBIO = {propuesto: 'te espera en Cambios', aplicado: 'aplicada', rechazado: 'la rechazaste'};
+const revisionDe = id => (M()?.cambios || []).find(c => c.pr === id);
+function revisionVieja(x) {
+  const rev = revisionDe(ghId(x)), sha = (x.cabeza || '').slice(0, 7);
+  if (!rev || !sha) return '';
+  const visto = (rev.ref || '').match(/\b[0-9a-f]{7,40}\b/g)?.pop();
+  return visto && !sha.startsWith(visto.slice(0, 7)) ? visto.slice(0, 7) : '';
+}
+function botonesRevision(x) {
+  const id = ghId(x), rev = revisionDe(id);
+  const pedir = (txt, prim) => `<button class="b${prim ? ' prim' : ''}" data-act="gh-revisar" data-id="${esc(id)}">${txt}</button>`;
+  if (!rev) return pedir('Pedir al agente que lo revise', true);
+  const ver = prim => `<button class="b${prim ? ' prim' : ''}" data-ircambio="${esc(rev.id)}">${prim ? 'Ver la revisión' : 'Ver la revisión anterior'}</button>`;
+  return revisionVieja(x) ? pedir('Revisarlo de nuevo', true) + ver(false) : ver(true) + pedir('Revisarlo de nuevo', false);
+}
 /* Fusionar un PR: la persona pulsa, escribe su número y lo fusiona PactoCode (/api/fusionar, github::fusionar), que
    justo antes mira en GitHub que nadie ha subido nada desde que lo vio. El agente no fusiona. Solo desde el ordenador.
    Sirve en la lente GitHub y en Revisar, en un cambio que es un PR. */
@@ -2851,7 +2870,8 @@ function panelGithub(m) {
     ${pr && problemasDe(x).length ? `<span class="calc">Cambia el código de ${problemasDe(x).length === 1 ? 'un problema abierto' : problemasDe(x).length + ' problemas abiertos'}: ${problemasDe(x).slice(0, 3).map(h => `<b>${esc(h.gravedad || '')}</b> ${esc((h.frase || '').slice(0, 90))}${(h.frase || '').length > 90 ? '…' : ''}`).join('; ')}${problemasDe(x).length > 3 ? '…' : ''}. Puede arreglarlo o empeorarlo.</span>` : ''}
     ${pr && choques(x).length ? `<span class="calc" style="color:light-dark(#8a4b00,#ffb86b)">Comparte ficheros con ${choques(x).map(([o, c]) => `<span title="${esc(c.join('\n'))}" style="text-decoration:underline dotted">#${o.numero} (${c.length})</span>`).join(', ')}: al fusionar uno, el otro puede chocar.</span>` : ''}
     ${S.gh === ghId(x) && pr ? prEnMapa(m, ghId(x)) + aprobarPR(x) : ''}
-    ${S.gh === ghId(x) ? `<div class="botones">${pr ? `<button class="b prim" data-act="gh-revisar" data-id="${esc(ghId(x))}">Pedir al agente que lo revise</button>` : `<button class="b prim" data-act="gh-issue" data-id="${esc(ghId(x))}">Pedir al agente que la estudie</button>`}<a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir en GitHub</a></div>` : ''}</div>`;
+    ${pr && revisionDe(ghId(x)) ? `<span class="calc">${revisionVieja(x) ? `<b>Hay commits nuevos</b> desde la revisión del agente (${esc(revisionVieja(x))} → ${esc(x.cabeza.slice(0, 7))})` : `Ya lo ha revisado el agente`}: ${esc(EST_CAMBIO[revisionDe(ghId(x)).estado] || revisionDe(ghId(x)).estado || '')}.</span>` : ''}
+    ${S.gh === ghId(x) ? `<div class="botones">${pr ? botonesRevision(x) : `<button class="b prim" data-act="gh-issue" data-id="${esc(ghId(x))}">Pedir al agente que la estudie</button>`}<a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir en GitHub</a></div>` : ''}</div>`;
   h += `<div><h3>Pull requests <span class="calc">${g.prs.length}</span></h3>${g.prs.length ? g.prs.map(x => tarjeta(x, true)).join('') : '<p class="calc">Ninguno abierto.</p>'}</div>`;
   h += `<div><h3>Issues <span class="calc">${g.issues.length}</span></h3>${g.issues.length ? g.issues.map(x => tarjeta(x, false)).join('') : '<p class="calc">Ninguna abierta.</p>'}</div>`;
   h += tarjetaDespliegues(g, corto);
@@ -2894,7 +2914,7 @@ function panelTareas(m) {
 $('#panel').addEventListener('click', e => {
   const ca = e.target.closest('[data-carga]'); if (ca) { S.carga = +ca.dataset.carga; pintar(); return; }
   const fa = e.target.closest('[data-fase]'); if (fa && !e.target.closest('[data-act], a')) { S.fase = S.fase === fa.dataset.fase ? null : fa.dataset.fase; pintar(); return; }
-  const gh = e.target.closest('[data-gh]'); if (gh && !e.target.closest('[data-act], a, .tarjeta')) { S.gh = S.gh === gh.dataset.gh ? null : gh.dataset.gh;
+  const gh = e.target.closest('[data-gh]'); if (gh && !e.target.closest('[data-act], [data-ircambio], a, .tarjeta')) { S.gh = S.gh === gh.dataset.gh ? null : gh.dataset.gh;
     if (S.gh && GH[S.sis]?.prs.some(x => ghId(x) === S.gh)) cargarPR(S.sis, S.gh); pintar(); return; }
   const al = e.target.closest('[data-alerta]'); if (al && !e.target.closest('[data-act], a')) { const id = al.dataset.alerta; if (S.lente !== 'alertas') { S.lente = 'alertas'; S.ultima.operar = 'alertas'; } S.alerta = S.alerta === id ? null : id; pintar(); return; }
   const ta = e.target.closest('[data-tarea]'); if (ta && !e.target.closest('[data-act], a')) { const id = ta.dataset.tarea; S.tarea = S.tarea === id ? null : id; pintar(); }

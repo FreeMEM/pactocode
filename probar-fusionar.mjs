@@ -35,7 +35,9 @@ fs.writeFileSync(path.join(datos, 'modelos', 'prueba.json'), JSON.stringify({
   capas: [{id: 'c', nombre: 'Capa'}], piezas: [{id: 'p', nombre: 'Pieza', capa: 'c', tipo: 'servicio', que: 'Hace algo'}],
   conexiones: [], datos: [], recorridos: [], promesas: [], roles: [],
   hallazgos: [{frase: PROBLEMA, gravedad: 'baja', tipo: 'flujo', piezas: ['p'], estado: 'abierto'}],
-  cambios: [{id: 'pr99', titulo: 'El PR 99', estado: 'propuesto', pr: 'Prueba/repo#99', resumen: 'Un PR de prueba.', hallazgos: [PROBLEMA]}],
+  cambios: [{id: 'pr99', titulo: 'El PR 99', estado: 'propuesto', pr: 'Prueba/repo#99', ref: 'rama99 · aaaaaaa', resumen: 'Un PR de prueba.', hallazgos: [PROBLEMA]},
+    // Revisado en un commit anterior al que tiene ahora (#98 está en B): debe decir que hay commits nuevos.
+    {id: 'pr98', titulo: 'El PR 98', estado: 'propuesto', pr: 'Prueba/repo#98', ref: 'rama98 · ddddddd', resumen: 'Otro PR de prueba.'}],
 }, null, 1));
 // gh de mentira: dos PR abiertos sin pruebas (#99 en A, #98 en B, pero GitHub dice que #98 ya está en C) y apunta cada
 // fusión en merges.txt.
@@ -114,14 +116,26 @@ r = await fetch(U + '/api/fusionar', {method: 'POST', headers: {'Content-Type': 
   body: JSON.stringify({sis: 'prueba', repo: 'Prueba/repo', numero: 99, cabeza: A, confirma: '99'})});
 comprobar(r.status === 403 && merges().length === 0, 'desde un aparato vinculado (el móvil) no se fusiona', String(r.status));
 
-// 2. Revisar: el cambio que es el PR #99 ofrece fusionarlo, aunque no tenga pruebas automáticas.
+// 2. GitHub: un PR ya revisado lleva a su revisión; uno con commits nuevos desde ella ofrece revisarlo de nuevo.
+await cdp('Page.navigate', {url: U + '/#prueba/github/m'});
+await hasta(`!!document.querySelector('[data-gh="Prueba/repo#99"]')`, 15000);
+await ev(`document.querySelector('[data-gh="Prueba/repo#99"]').click()`);
+const b99 = await hasta(`(() => { const l = [...document.querySelectorAll('.botones .b')].map(b => (b.classList.contains('prim') ? '*' : '') + b.textContent.trim()); return l.includes('*Ver la revisión') && l; })()`, 5000);
+comprobar(!!b99 && b99.includes('Revisarlo de nuevo') && !b99.some(t => t.includes('Pedir al agente que lo revise')), '#99 revisado: "Ver la revisión" principal, sin pedir otra igual', JSON.stringify(b99));
+comprobar(!!await ev(`document.body.textContent.includes('Ya lo ha revisado el agente')`), '#99 dice que ya lo ha revisado el agente');
+await ev(`document.querySelector('[data-gh="Prueba/repo#98"]').click()`);
+const b98 = await hasta(`(() => { const l = [...document.querySelectorAll('.botones .b')].map(b => (b.classList.contains('prim') ? '*' : '') + b.textContent.trim()); return l.includes('*Revisarlo de nuevo') && l; })()`, 5000);
+comprobar(!!b98, '#98 con commits nuevos: "Revisarlo de nuevo" principal', JSON.stringify(b98));
+comprobar(!!await ev(`document.body.textContent.includes('ddddddd → bbbbbbb')`), '#98 dice de qué commit a cuál ha cambiado');
+
+// 3. Revisar: el cambio que es el PR #99 ofrece fusionarlo, aunque no tenga pruebas automáticas.
 await cdp('Page.navigate', {url: U + '/#prueba/cambios/m'});
 const boton = await hasta(`[...document.querySelectorAll('[data-act="gh-aprobar"]')].map(b => b.textContent).find(t => t.includes('#99'))`, 15000);
 comprobar(boton === 'Aprobar y fusionar el PR #99', 'Revisar ofrece "Aprobar y fusionar el PR #99"', boton);
 comprobar(!!await ev(`document.body.textContent.includes('no tiene pruebas automáticas')`), 'dice que el repo no tiene pruebas automáticas, sin bloquear');
 comprobar(!await ev(`!!document.querySelector('[data-act="voto"][data-id="aprobar"]')`), 'no ofrece a la vez "Aprobar y que el agente lo aplique"');
 
-// 3. Pulsar, escribir el número y fusionar.
+// 4. Pulsar, escribir el número y fusionar.
 await ev(`document.querySelector('[data-act="gh-aprobar"]').click()`);
 await hasta(`!!document.querySelector('#form-aprobar input')`, 5000);
 comprobar(!!await ev(`document.querySelector('#form-aprobar [type=submit]').disabled`), 'sin escribir el número, "Fusionar" está apagado');
