@@ -802,7 +802,10 @@ async function verFragmento(b) {
     const sang = Math.min(...v.lineas.filter(x => x.t.trim()).map(x => x.t.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length));
     const sin = t => { let n = 0, i = 0; while (i < t.length && n < sang && (t[i] === ' ' || t[i] === '\t')) { n += t[i] === '\t' ? 4 : 1; i++; } return t.slice(i); };
     caja.innerHTML = `<pre>${v.lineas.map(x => `<span class="${x.n === v.linea ? 'aqui' : ''}"><i>${x.n}</i>${esc(sin(x.t))}</span>`).join('')}</pre>`
-      + `<p class="calc" style="margin:0">Solo lectura, de tu copia local · ${v.total} líneas${v.ocultos ? ` · ${v.ocultos === 1 ? 'un valor oculto' : v.ocultos + ' valores ocultos'} por si son secretos` : ''}</p>`;
+      + `<p class="calc" style="margin:0">Solo lectura, de tu copia local · ${v.total} líneas${v.ocultos ? ` · ${v.ocultos === 1 ? 'un valor oculto' : v.ocultos + ' valores ocultos'} por si son secretos` : ''}</p>`
+      + `<button class="b" data-act="fich-entero" title="El fichero entero, en el modo Ficheros">Abrir entero</button>`;
+    // Lleva al modo Ficheros con el fichero entero y esta línea marcada.
+    caja.querySelector('[data-act="fich-entero"]').addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); abrirFichero(S.sis, ruta, +linea); });
   } catch { caja.innerHTML = '<p class="calc" style="margin:0">No se pudo leer: ¿está en marcha el servidor?</p>'; }
 }
 // En captura y parando el clic: la cita vive dentro de pasos y tarjetas que al tocarse se eligen y redibujan el panel.
