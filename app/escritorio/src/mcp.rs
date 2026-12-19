@@ -275,7 +275,7 @@ fn buscar(e: &Estado, a: &Value) -> R {
         return Ok(nucleo::mapa::buscar(&m, texto));
     }
     // Sin sistema: en todos, lo más parecido primero, cada línea con su sistema.
-    let mut o: Vec<(u8, String)> = Vec::new();
+    let mut o: Vec<(f64, String)> = Vec::new();
     for f in e.ficheros() {
         let Ok(m) = nucleo::leer(&f) else { continue };
         let m = nucleo::fusionar(&m, f.parent().unwrap_or(&e.carpeta()));
@@ -283,11 +283,8 @@ fn buscar(e: &Estado, a: &Value) -> R {
         o.extend(nucleo::mapa::coincidencias(&m, texto).into_iter().map(|(n, l)| (n, format!("[{id}] {l}"))));
     }
     if o.is_empty() { return Ok(format!("Nada sobre \"{texto}\" en ningún sistema.")); }
-    o.sort_by_key(|x| x.0);
-    let total = o.len();
-    let mut t = o.into_iter().take(60).map(|(_, l)| l).collect::<Vec<_>>().join("\n");
-    if total > 60 { t += &format!("\n(y {} más; pasa sistema para ver solo uno)", total - 60); }
-    Ok(t)
+    o.sort_by(|a, b| b.0.total_cmp(&a.0));
+    Ok(nucleo::busqueda::recortar(o.into_iter().map(|(_, l)| l).collect(), 6000, "; pasa sistema para ver solo uno"))
 }
 
 fn clave(obj: &Value, campos: &[&str]) -> Vec<Value> {
@@ -690,7 +687,7 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {"ruta": {"type": "string"}}, "required": ["ruta"]}},
         {"name": "mapa", "description": "El sistema como mapa compacto en texto: piezas con qué hacen y dónde están (fichero:línea), quién habla con quién, recorridos, datos y problemas abiertos. Úsalo ANTES de leer código para orientarte: cuesta una fracción de los tokens. sin nivel elige el más detallado que quepa (hasta 60 piezas); 1 agrupa, 3 lo enseña todo; con pieza, solo esa parte y sus vecinas.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "nivel": {"type": "integer", "minimum": 1, "maximum": 3}, "pieza": {"type": "string"}}, "required": ["sistema"]}},
-        {"name": "buscar", "description": "Dónde está algo: busca el texto en piezas, recorridos (por nombre y por pasos), datos, problemas (dice si ya están arreglados) y conexiones, de más a menos parecido, con fichero:línea. Sin sistema, busca en todos. Más barato que buscar en el código.",
+        {"name": "buscar", "description": "Dónde está algo: busca el texto en piezas, recorridos (por nombre y por pasos), datos, problemas (dice si ya están arreglados), conexiones, cambios y promesas, con fichero:línea. Junta la frase entera y cada palabra por separado (sin tildes, \"lento\" encuentra \"lentitud\"), de más a menos parecido; lo que se llama exactamente así va primero. Sin sistema, busca en todos. Más barato que buscar en el código.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string", "description": "Opcional: sin él, en todos los sistemas."}, "texto": {"type": "string"}}, "required": ["texto"]}},
         {"name": "rutas", "description": "Las rutas de la API del sistema (Django, DRF, Express, axum, Next) con fichero:línea y quién las llama desde el frontend, y las llamadas del frontend que no atiende ninguna ruta. Filtro opcional por texto. Si el frontend y el backend están en repositorios distintos, pasa el otro en con (o apúntalo en sistema.fuente.junto) para cruzarlos.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "filtro": {"type": "string"},

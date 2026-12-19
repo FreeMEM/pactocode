@@ -18,6 +18,7 @@ pub mod django;
 pub mod flujos;
 pub mod diferencia;
 pub mod mapa;
+pub mod busqueda;
 pub mod operar;
 pub mod pacto;
 pub mod permisos;

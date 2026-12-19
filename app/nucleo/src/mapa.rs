@@ -281,65 +281,20 @@ pub fn impacto(m: &Value, pieza: &str) -> String {
     o
 }
 
-/// Busca un texto en piezas, conexiones, datos, recorridos y problemas, y dice dónde está.
+/// Busca un texto en piezas, conexiones, datos, recorridos, problemas, cambios y promesas, y dice dónde está. Junta la
+/// frase entera y las palabras sueltas (`busqueda`), y corta por tamaño.
 pub fn buscar(m: &Value, texto: &str) -> String {
     let o = coincidencias(m, texto);
     if o.is_empty() {
         format!("Nada sobre \"{texto}\" en el modelo. Puede que esa parte aún no esté estudiada.")
     } else {
-        o.into_iter().take(60).map(|(_, l)| l).collect::<Vec<_>>().join("\n")
+        crate::busqueda::recortar(o.into_iter().map(|(_, l)| l).collect(), 6000, "; afina la búsqueda")
     }
 }
 
-/// Lo que encuentra `buscar`, con su nota: 0 se llama así, 1 empieza así, 2 lo contiene en el nombre o el id, 3 solo lo
-/// menciona (descripción, pasos, lo que lleva). De más a menos parecido; a igual nota, en el orden del modelo.
-pub fn coincidencias(m: &Value, texto: &str) -> Vec<(u8, String)> {
-    let t = texto.to_lowercase();
-    let nota = |nombre: &[&str], resto: &[&str]| -> Option<u8> {
-        let ns: Vec<String> = nombre.iter().map(|x| x.to_lowercase()).collect();
-        if ns.iter().any(|n| *n == t) { Some(0) }
-        else if ns.iter().any(|n| n.starts_with(&t)) { Some(1) }
-        else if ns.iter().any(|n| n.contains(&t)) { Some(2) }
-        else if resto.iter().any(|x| x.to_lowercase().contains(&t)) { Some(3) }
-        else { None }
-    };
-    let mut o = Vec::new();
-    for p in lista(m, "piezas") {
-        if let Some(n) = nota(&[s(p, "id"), s(p, "nombre")], &[s(p, "que")]) {
-            o.push((n, format!("pieza {} ({}) · {}{}", s(p, "id"), s(p, "nombre"), s(p, "que"), donde(p))));
-        }
-    }
-    for r in lista(m, "recorridos") {
-        if let Some(n) = nota(&[s(r, "id"), s(r, "nombre")], &[]) {
-            o.push((n, format!("recorrido {} · {} ({} pasos)", s(r, "id"), s(r, "nombre"), lista(r, "pasos").len())));
-        }
-    }
-    for d in lista(m, "datos") {
-        if let Some(n) = nota(&[s(d, "id"), s(d, "nombre")], &[s(d, "que")]) {
-            o.push((n, format!("dato {} · {}", s(d, "nombre"), s(d, "que"))));
-        }
-    }
-    for h in lista(m, "hallazgos") {
-        if let Some(n) = nota(&[], &[s(h, "frase"), s(h, "tipo")]) {
-            let cerrado = match s(h, "estado") { "arreglado" => " (ya arreglado)", "aceptado" => " (aceptado así)", _ => "" };
-            o.push((n.min(2), format!("problema [{}]{cerrado} {}{}", s(h, "gravedad"), s(h, "frase"), donde(h))));
-        }
-    }
-    for c in lista(m, "conexiones") {
-        if let Some(n) = nota(&[], &[s(c, "lleva"), s(c, "efecto"), s(c, "protocolo")]) {
-            o.push((n, format!("conexión {} -> {} · {}{}", s(c, "de"), s(c, "a"), s(c, "lleva"), donde(c))));
-        }
-    }
-    for r in lista(m, "recorridos") {
-        for (i, p) in lista(r, "pasos").iter().enumerate() {
-            if let Some(n) = nota(&[], &[s(p, "s"), s(p, "m"), s(p, "av"), s(p, "lleva")]) {
-                o.push((n, format!("recorrido {} paso {} · {} -> {} · {}{}", s(r, "id"), i + 1, s(p, "de"), s(p, "a"),
-                    if s(p, "m").is_empty() { s(p, "s") } else { s(p, "m") }, donde(p))));
-            }
-        }
-    }
-    o.sort_by_key(|x| x.0);
-    o
+/// Lo que encuentra `buscar`, con su puntuación (más es más parecido), de más a menos parecido.
+pub fn coincidencias(m: &Value, texto: &str) -> Vec<(f64, String)> {
+    crate::busqueda::resultados(m, texto)
 }
 
 /// Cuántos tokens costaría leer los ficheros que cita el modelo (unos 4 caracteres por token).
@@ -428,8 +383,7 @@ mod tests {
             "recorridos": [{"id": "fichar", "nombre": "Fichar entrada", "pasos": []}],
             "hallazgos": [{"frase": "Fichar no deja asiento", "gravedad": "media", "estado": "arreglado"}]});
         let o = coincidencias(&m, "fichar");
-        assert_eq!(o[0].0, 0);
-        assert!(o[0].1.starts_with("recorrido fichar"));
+        assert!(o[0].1.starts_with("recorrido fichar"), "{o:?}");
         assert!(o.iter().any(|x| x.1.contains("(ya arreglado)")));
         assert!(o.last().unwrap().1.starts_with("pieza api"));
     }
