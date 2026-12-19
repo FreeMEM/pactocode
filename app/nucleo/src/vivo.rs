@@ -238,7 +238,7 @@ pub fn aplicar(m: &mut Value, d: &Value, ahora: u64) -> Vec<String> {
         if let Some(hs) = hs {
             hs.retain(|h| !(h["origen"] == "vivo" && h["tipo"] == "incompleto"));
             hs.push(json!({"tipo": "incompleto", "gravedad": "baja", "frase": frase, "auto": true, "origen": "vivo", "verificado": true,
-                "arreglo": "Añadir la pieza al mapa (Claude, con cambiar_modelo), con su capa y sus conexiones."}));
+                "arreglo": "Añadir la pieza al mapa (el agente, con cambiar_modelo), con su capa y sus conexiones."}));
         }
     } else if let Some(hs) = m["hallazgos"].as_array_mut() {
         hs.retain(|h| !(h["origen"] == "vivo" && h["tipo"] == "incompleto"));
