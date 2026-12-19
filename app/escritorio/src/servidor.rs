@@ -1140,6 +1140,28 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             };
         }
+        "/api/fusionar" => {
+            // Fusionar un PR: lo pulsa la persona en PactoCode, solo desde el ordenador, y escribe el número del PR (se
+            // comprueba también aquí: el botón solo no basta). Lo demás lo comprueba github::fusionar justo antes.
+            if por_aparato {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let (sis, repo, cabeza) = (v["sis"].as_str().unwrap_or("").to_string(), v["repo"].as_str().unwrap_or("").to_string(), v["cabeza"].as_str().unwrap_or("").to_string());
+            let Some(n) = v["numero"].as_u64() else { return StatusCode::BAD_REQUEST.into_response() };
+            if v["confirma"].as_str().map(str::trim) != Some(n.to_string().as_str()) {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error": format!("Escribe {n} para confirmar que quieres fusionarlo.")}))).into_response();
+            }
+            let Some(m) = e.modelos.lock().unwrap().get(&sis).cloned() else { return StatusCode::NOT_FOUND.into_response() };
+            let Some(ruta) = m["sistema"]["fuente"]["ruta"].as_str().map(String::from) else { return StatusCode::NOT_FOUND.into_response() };
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || crate::github::fusionar(std::path::Path::new(&ruta), &repo, n, &cabeza)
+                .map(|mut x| { tras_fusionar(&e2, &sis, &mut x); x })).await;
+            return match r {
+                Ok(Ok(x)) => sin_cache(Json(x)),
+                Ok(Err(err)) => (StatusCode::CONFLICT, Json(json!({"error": err}))).into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
         "/api/registro" => {
             let sis = v["sis"].as_str().unwrap_or("").to_string();
             let e2 = e.clone();
@@ -1304,6 +1326,47 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
     StatusCode::NO_CONTENT.into_response()
 }
 
+/// Lo que sigue a fusionar un PR desde PactoCode: queda en el registro (`fusiones.jsonl` de la carpeta de datos); los
+/// cambios del modelo que son ese PR (`pr: "dueño/repo#N"`) pasan a aplicados, con sus problemas arreglados y tu decisión
+/// apuntada; y lo leído de GitHub se olvida, para que el PR deje de salir como abierto. Si algo de esto falla, el PR ya
+/// está fusionado: se dice en `aviso`, no se deshace nada.
+fn tras_fusionar(e: &Estado, sis: &str, x: &mut Value) {
+    crate::github::olvidar(sis);
+    // Del fichero fuente del modelo, que es lo que se cambia (lo añadido por el análisis no se puede ajustar).
+    let m = crate::mcp::fuente(e, sis).and_then(|f| nucleo::leer(&f)).unwrap_or(Value::Null);
+    let pr = format!("{}#{}", x["repo"].as_str().unwrap_or(""), x["numero"]);
+    let commit = x["commit"].as_str().unwrap_or("").chars().take(7).collect::<String>();
+    let linea = json!({"ts": ts(), "hora": hora(), "sis": sis, "pr": pr, "titulo": x["titulo"], "cabeza": x["cabeza"], "commit": x["commit"]});
+    let mut avisos = Vec::new();
+    use std::io::Write;
+    if let Err(err) = std::fs::OpenOptions::new().create(true).append(true).open(e.datos.join("fusiones.jsonl"))
+        .and_then(|mut f| writeln!(f, "{linea}")) {
+        avisos.push(format!("No he podido apuntarlo en fusiones.jsonl: {err}."));
+    }
+    let cambios: Vec<&Value> = m["cambios"].as_array().into_iter().flatten().filter(|c| c["pr"].as_str() == Some(pr.as_str())).collect();
+    for c in &cambios {
+        let id = c["id"].as_str().unwrap_or("");
+        let mut ops = vec![json!({"tipo": "cambio", "op": "ajustar", "valor": {"id": id, "estado": "aplicado",
+            "ref": format!("{pr} · fusionado desde PactoCode el {} ({commit})", hora())}})];
+        // Solo los problemas que siguen en el modelo: uno que ya no está no impide apuntar lo demás.
+        for f in c["hallazgos"].as_array().into_iter().flatten().filter(|f| m["hallazgos"].as_array().is_some_and(|l| l.iter().any(|h| h["frase"] == **f))) {
+            ops.push(json!({"tipo": "hallazgo", "op": "ajustar", "valor": {"frase": f, "estado": "arreglado"}}));
+        }
+        if let Err(err) = crate::mcp::cambiar_modelo(e, &json!({"sistema": sis, "operaciones": ops})) {
+            avisos.push(format!("No he podido marcar el cambio {id} como aplicado: {err}"));
+        }
+        e.decisiones.lock().unwrap().insert(format!("{sis}/{id}"), json!({"sis": sis, "cambio": id, "voto": "aprobar",
+            "nota": format!("Fusionado desde PactoCode ({commit})."), "hora": hora(), "ts": ts()}));
+    }
+    if !cambios.is_empty() {
+        e.guardar_estado();
+    }
+    x["cambios"] = json!(cambios.iter().filter_map(|c| c["id"].as_str()).collect::<Vec<_>>());
+    if !avisos.is_empty() {
+        x["aviso"] = json!(avisos.join(" "));
+    }
+}
+
 /// Arranca el servidor si el puerto está libre. Devuelve false si ya lo ocupa otro (por ejemplo, otro PactoCode).
 pub fn arrancar(e: Arc<Estado>) -> bool {
     let Ok(escucha) = std::net::TcpListener::bind(("127.0.0.1", e.puerto)) else { return false };
@@ -1363,6 +1426,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/pacto/ejecutar", post(recibir))
         .route("/api/analizar", post(recibir))
         .route("/api/poner-al-dia", post(recibir))
+        .route("/api/fusionar", post(recibir))
         .route("/api/vivo", post(recibir))
         .route("/api/registro", post(recibir))
         .route("/api/vincular", post(recibir))

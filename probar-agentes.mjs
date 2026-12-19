@@ -86,11 +86,11 @@ await ev(`document.getElementById('btn-cons').click()`);
 const ops = await hasta(`(() => { const s = document.querySelector('[data-cons-agente]'); return s && [...s.options].map(o => o.textContent + (o.disabled ? ' (apagado)' : '')); })()`, 10000);
 comprobar(Array.isArray(ops) && ops.length === 3, 'el selector ofrece tres agentes', JSON.stringify(ops));
 comprobar(!!ops && ops.some(o => o.startsWith('Codex CLI') && !o.includes('apagado')), 'Codex CLI está disponible (el de mentira está en el PATH)');
-comprobar((await ev(`document.querySelector('[data-cons-nueva]')?.textContent`)) === '+ Claude Code', 'sin elegir nada, el botón abre Claude Code');
+comprobar(/^\+ Claude Code( · |$)/.test(await ev(`document.querySelector('[data-cons-nueva]')?.textContent`) || ''), 'sin elegir nada, el botón abre Claude Code (con su cuenta detrás)');
 
 // 2. Elegir Codex: el botón cambia y abre "Codex 1".
 await ev(`(() => { const s = document.querySelector('[data-cons-agente]'); s.value = 'codex'; s.dispatchEvent(new Event('change', {bubbles: true})); })()`);
-comprobar(!!await hasta(`document.querySelector('[data-cons-nueva]')?.textContent === '+ Codex CLI'`, 5000), 'elegido Codex, el botón dice "+ Codex CLI"');
+comprobar(!!await hasta(`/^\\+ Codex CLI( · |$)/.test(document.querySelector('[data-cons-nueva]')?.textContent || '')`, 5000), 'elegido Codex, el botón dice "+ Codex CLI"');
 comprobar(!!await ev(`!!document.querySelector('[data-cons-conectar]')`), 'aparece "Conectar…" para Codex');
 await ev(`document.querySelector('[data-cons-nueva]').click()`);
 const tab = await hasta(`[...document.querySelectorAll('.cons-tab')].map(t => t.textContent).find(t => t.startsWith('Codex 1'))`, 15000);

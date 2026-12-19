@@ -135,7 +135,8 @@ fn libre(ruta: &str) -> bool {
 
 /// Solo desde el ordenador, nunca por la segunda puerta.
 fn solo_ordenador(ruta: &str) -> bool {
-    ruta.starts_with("/api/aparatos") || ruta.starts_with("/api/terminal") || ruta.starts_with("/api/cuenta")
+    // Fusionar un PR, solo desde el ordenador (por ahora): desde el móvil no se ofrece.
+    ruta == "/api/fusionar" || ruta.starts_with("/api/aparatos") || ruta.starts_with("/api/terminal") || ruta.starts_with("/api/cuenta")
         || ruta.starts_with("/api/ficheros") || ruta.starts_with("/api/editor")
 }
 
