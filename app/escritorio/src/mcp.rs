@@ -304,7 +304,73 @@ pub(crate) fn cambiar_modelo(e: &Estado, a: &Value) -> R {
     let mut m = nucleo::leer(&f)?;
     let hecho = aplicar_operaciones(&mut m, a)?;
     guardar(e, &f, &m)?;
-    Ok(format!("Guardado. {}. La pantalla ya lo enseña.", hecho.join("; ")))
+    let mut t = format!("Guardado. {}. La pantalla ya lo enseña.", hecho.join("; "));
+    for aviso in cambios_de_otro(e, &m, a) {
+        t += &format!("\n⚠ {aviso}");
+    }
+    Ok(t)
+}
+
+fn sin_casa(r: &str) -> String {
+    match (r.strip_prefix("~/"), std::env::var("HOME")) {
+        (Some(resto), Ok(h)) => format!("{h}/{resto}"),
+        _ => r.to_string(),
+    }
+}
+
+/// Los cambios que esta llamada pone o ajusta y que, por sus citas, parecen de otro sistema abierto más concreto.
+fn cambios_de_otro(e: &Estado, m: &Value, a: &Value) -> Vec<String> {
+    let ids: Vec<&str> = a["operaciones"].as_array().map(|ops| ops.iter()
+        .filter(|o| o["tipo"] == "cambio" && o["op"] != "quitar")
+        .filter_map(|o| o["valor"]["id"].as_str().or(o["id"].as_str())).collect()).unwrap_or_default();
+    let propia = m["sistema"]["fuente"]["ruta"].as_str().map(sin_casa).unwrap_or_default();
+    if ids.is_empty() || propia.is_empty() {
+        return vec![];
+    }
+    let yo = m["sistema"]["id"].as_str().unwrap_or("");
+    let otros: Vec<(String, String, String)> = e.ficheros().iter().filter_map(|f| nucleo::leer(f).ok()).filter_map(|o| {
+        let id = o["sistema"]["id"].as_str()?.to_string();
+        let ruta = sin_casa(o["sistema"]["fuente"]["ruta"].as_str().filter(|r| !r.is_empty())?);
+        (id != yo).then(|| (id.clone(), o["sistema"]["nombre"].as_str().unwrap_or(&id).to_string(), ruta))
+    }).collect();
+    m["cambios"].as_array().map(|cs| cs.iter()
+        .filter(|c| c["id"].as_str().is_some_and(|i| ids.contains(&i)))
+        .filter_map(|c| cambio_de_otro(&propia, &otros, c).map(|t| format!("{}: {t}", c["id"].as_str().unwrap_or("")))).collect())
+        .unwrap_or_default()
+}
+
+/// Si todas las rutas que cita un cambio caen dentro de la carpeta de otro sistema que está dentro de la de este
+/// (pacto contiene pactocode), dice cuál: lo más probable es que el cambio sea de ese otro. Avisa; no impide.
+fn cambio_de_otro(propia: &str, otros: &[(String, String, String)], cambio: &Value) -> Option<String> {
+    fn rutas<'a>(v: &'a Value, o: &mut Vec<&'a str>) {
+        match v {
+            Value::Object(m) => {
+                for (k, x) in m {
+                    match (k.as_str(), x) {
+                        ("ruta", Value::String(r)) if !r.is_empty() => o.push(r),
+                        _ => rutas(x, o),
+                    }
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| rutas(x, o)),
+            _ => {}
+        }
+    }
+    let mut citas = Vec::new();
+    rutas(cambio, &mut citas);
+    if citas.is_empty() {
+        return None;
+    }
+    let propia = std::path::Path::new(propia);
+    let abs = |r: &str| if r.starts_with('/') { std::path::PathBuf::from(r) } else { propia.join(r) };
+    otros.iter()
+        .filter(|(_, _, r)| { let r = std::path::Path::new(r); r != propia && r.starts_with(propia) })
+        .filter(|(_, _, r)| citas.iter().all(|c| abs(c).starts_with(r)))
+        .max_by_key(|(_, _, r)| r.len())
+        .map(|(id, nombre, r)| {
+            let rel = std::path::Path::new(r).strip_prefix(propia).map(|p| p.display().to_string()).unwrap_or_default();
+            format!("todas sus citas son de {rel}/, la carpeta de {nombre}. ¿No va en el modelo de {nombre} (sistema {id})? Si es así, quítalo de aquí y ponlo allí.")
+        })
 }
 
 /// Aplica las operaciones de cambiar_modelo sobre el modelo en memoria (sin guardar) y dice qué hizo con cada una.
@@ -405,19 +471,34 @@ fn senalar(e: &Estado, a: &Value) -> R {
             }
         }
     }
-    let foco = Value::Object(foco);
-    let n = if e.remoto() {
-        http(e.puerto, "POST", "/api/foco", Some(&foco))?;
-        http(e.puerto, "GET", "/api/estado", None)?.and_then(|v| v["clientes"].as_u64()).unwrap_or(0) as usize
+    // La carpeta de la sesión que señala: sin sistema, el aviso va al proyecto de esa carpeta, nunca al que se mira.
+    let carpeta = carpeta_sesion();
+    let (n, sis) = if e.remoto() {
+        if let Some(c) = &carpeta {
+            foco.insert("carpeta".into(), json!(c.to_string_lossy()));
+        }
+        let f = http(e.puerto, "POST", "/api/foco", Some(&Value::Object(foco)))?.unwrap_or(Value::Null);
+        let n = http(e.puerto, "GET", "/api/estado", None)?.and_then(|v| v["clientes"].as_u64()).unwrap_or(0) as usize;
+        (n, f["sis"].as_str().unwrap_or("").to_string())
     } else {
-        e.emitir("foco", &foco);
-        e.clientes()
+        let f = e.senal(Value::Object(foco), carpeta.as_deref());
+        (e.clientes(), f["sis"].as_str().unwrap_or("").to_string())
+    };
+    let donde = if sis.is_empty() {
+        " Quedó en la bandeja como «Sin proyecto»: tu carpeta no es de ningún sistema abierto; pasa sistema para que vaya al suyo.".to_string()
+    } else {
+        format!(" Quedó en la bandeja de avisos de {sis}.")
     };
     Ok(match n {
-        0 => format!("Nadie tiene PactoCode abierto. Pide al usuario que abra http://127.0.0.1:{}/", e.puerto),
-        1 => "Enseñado en 1 pantalla.".into(),
-        n => format!("Enseñado en {n} pantallas."),
+        0 => format!("Nadie tiene PactoCode abierto. Pide al usuario que abra http://127.0.0.1:{}/{donde}", e.puerto),
+        1 => format!("Enseñado en 1 pantalla.{donde}"),
+        n => format!("Enseñado en {n} pantallas.{donde}"),
     })
+}
+
+/// La carpeta de trabajo de la sesión de Claude que lanzó este MCP (su proceso padre); si no se puede leer, la propia.
+fn carpeta_sesion() -> Option<std::path::PathBuf> {
+    std::fs::read_link(format!("/proc/{}/cwd", std::os::unix::process::parent_id())).ok().or_else(|| std::env::current_dir().ok())
 }
 
 fn que_mira(e: &Estado) -> R {
@@ -680,7 +761,7 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "operaciones": {"type": "array", "items": operacion}}, "required": ["sistema", "operaciones"]}},
         {"name": "crear_sistema", "description": "Crea un sistema nuevo a partir de un modelo completo (al menos sistema.id, sistema.nombre, capas y piezas).",
          "inputSchema": {"type": "object", "properties": {"modelo": {"type": "object"}}, "required": ["modelo"]}},
-        {"name": "senalar", "description": "Enseña algo al usuario en su pantalla de PactoCode: resalta piezas con un latido y muestra un texto. Puede abrir un recorrido (y reproducirlo), un dato, una lente o un nivel. Úsalo para guiar la mirada mientras explicas.",
+        {"name": "senalar", "description": "Enseña algo al usuario en su pantalla de PactoCode: resalta piezas con un latido y muestra un texto. Puede abrir un recorrido (y reproducirlo), un dato, una lente o un nivel. Úsalo para guiar la mirada mientras explicas. Queda en la bandeja de avisos de su proyecto: pasa sistema; sin él, va al proyecto de tu carpeta de trabajo (nunca al que mira la persona) o a «Sin proyecto».",
          "inputSchema": {"type": "object", "properties": {
              "texto": {"type": "string"}, "sistema": {"type": "string"}, "piezas": {"type": "array", "items": {"type": "string"}},
              "recorrido": {"type": "string"}, "reproducir": {"type": "boolean"}, "dato": {"type": "string"},
@@ -869,6 +950,25 @@ mod pruebas_cambiar {
         assert_eq!(m["promesas"].as_array().unwrap().len(), 2, "la nueva sin id no pisa la primera");
         assert_eq!(m["promesas"][0]["estado"], "comprobada", "misma frase: se sustituye esa");
         assert!(h[2].contains("antes, lleva: \"antes\"") && h[2].contains("ajustar"), "{}", h[2]);
+    }
+
+    #[test]
+    fn un_cambio_que_solo_cita_ficheros_de_un_sistema_mas_concreto_avisa() {
+        let otros = vec![("pactocode".to_string(), "PactoCode".to_string(), "/x/pacto/pactocode".to_string()),
+            ("tachyon".to_string(), "Tachyon".to_string(), "/x/tachyon".to_string())];
+        let de_pc = json!({"id": "c", "riesgos": [{"frase": "r", "codigo": [{"ruta": "pactocode/plantilla.html", "linea": 3}]}],
+            "codigo": [{"ruta": "pactocode/app/escritorio/src/mcp.rs"}]});
+        let aviso = cambio_de_otro("/x/pacto", &otros, &de_pc).expect("debe avisar");
+        assert!(aviso.contains("PactoCode") && aviso.contains("pactocode"), "{aviso}");
+        let mixto = json!({"riesgos": [{"codigo": [{"ruta": "pactocode/plantilla.html"}, {"ruta": "pacto/sintaxis.py"}]}]});
+        assert!(cambio_de_otro("/x/pacto", &otros, &mixto).is_none(), "si cita también ficheros propios, es suyo");
+        assert!(cambio_de_otro("/x/pacto", &otros, &json!({"id": "sin citas"})).is_none());
+        let propio = json!({"riesgos": [{"codigo": [{"ruta": "pacto/sintaxis.py"}]}]});
+        assert!(cambio_de_otro("/x/pacto", &otros, &propio).is_none());
+        let parecido = json!({"riesgos": [{"codigo": [{"ruta": "pactocode-viejo/a.rs"}]}]});
+        assert!(cambio_de_otro("/x/pacto", &otros, &parecido).is_none(), "pactocode-viejo no es pactocode");
+        assert!(cambio_de_otro("/x/pacto/pactocode", &otros, &json!({"codigo": [{"ruta": "plantilla.html"}]})).is_none(),
+            "en su propio modelo no avisa");
     }
 
     #[test]
