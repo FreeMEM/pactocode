@@ -201,6 +201,8 @@ body.vista-franja{padding:0!important}
 body.vista-franja #franja{position:static;right:0!important;max-height:none;height:100vh;box-sizing:border-box;border-top:0;box-shadow:none}
 body.vista-franja #cons-area{height:calc(100vh - 150px)}
 body.vista-franja #cons-proys{max-height:calc(100vh - 110px)}
+body.franja-ida #franja{display:none!important}
+#franja-ida{padding:24px;font-size:16px}
 #cons[hidden]{display:none}
 .cons-tabs{display:flex;gap:2px;align-items:flex-end;flex-wrap:wrap;border-bottom:2px solid #0d1117}
 .cons-tabs .donde{align-self:center;margin-right:8px}
@@ -4439,7 +4441,7 @@ document.addEventListener('keydown', e => {
 const VISTA = new URLSearchParams(location.search).get('vista') || '';
 const CANAL = 'BroadcastChannel' in window ? new BroadcastChannel('pactocode') : null;
 const FR_K = 'pactocode.franja';
-let ultLate = 0, suelta = null;
+let ultLate = 0, suelta = null, sordoHasta = 0;
 const estaFuera = () => document.body.classList.contains('franja-fuera');
 function pintarVentanas() {
   const b = $('#btn-sacar');
@@ -4465,25 +4467,30 @@ function sacarFranja() {
 }
 function devolverFranja() {
   CANAL?.postMessage({t: 'cierra'}); try { suelta?.close(); } catch {} suelta = null;
+  sordoHasta = Date.now() + 3000;   // un latido que ya venía de camino no la vuelve a sacar
   franjaFuera(false);
 }
 if (VISTA === 'franja') {
   document.body.classList.add('vista-franja'); document.title = 'PactoCode · Agente y consolas';
   $('#cons').hidden = false; $('#btn-cons').setAttribute('aria-expanded', true);
   const late = () => CANAL?.postMessage({t: 'late'});
-  late(); setInterval(late, 2000);
+  late(); const latido = setInterval(late, 2000);
+  // Al devolverla deja de latir antes de cerrarse: si la ventana no se dejara cerrar, no se quedaría con la franja.
+  const irse = () => { clearInterval(latido); Object.keys(TERMS).forEach(soltar); CANAL?.postMessage({t: 'devuelta'}); window.close();
+    if (!$('#franja-ida')) document.body.insertAdjacentHTML('beforeend', '<p id="franja-ida">El agente y las consolas han vuelto a la ventana principal. Puedes cerrar esta.</p>');
+    document.body.classList.add('franja-ida'); };
   addEventListener('pagehide', () => CANAL?.postMessage({t: 'devuelta'}));
   addEventListener('hashchange', () => CANAL?.postMessage({t: 'ir', hash: location.hash}));
   if (CANAL) CANAL.onmessage = e => {
     const m = e.data || {};
-    if (m.t === 'cierra') window.close();
+    if (m.t === 'cierra') irse();
     else if (m.t === 'aqui' && m.hash && m.hash !== location.hash) location.hash = m.hash;
   };
-  $('#btn-sacar').addEventListener('click', () => { CANAL?.postMessage({t: 'devuelta'}); window.close(); });
+  $('#btn-sacar').addEventListener('click', irse);
 } else {
   if (CANAL) CANAL.onmessage = e => {
     const m = e.data || {};
-    if (m.t === 'late') { ultLate = Date.now(); if (!estaFuera()) franjaFuera(true); }
+    if (m.t === 'late') { if (Date.now() < sordoHasta) return; ultLate = Date.now(); if (!estaFuera()) franjaFuera(true); }
     else if (m.t === 'devuelta') { suelta = null; if (estaFuera()) franjaFuera(false); }
     else if (m.t === 'ir' && m.hash && m.hash !== location.hash) location.hash = m.hash;
   };

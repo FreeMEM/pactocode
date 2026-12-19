@@ -71,6 +71,7 @@ for (let i = 0; i < 50 && !pagina; i++) { try { pagina = (await paginas())[0]; }
 const P = await abrir(pagina);
 let fallos = 0;
 const comprobar = (bien, que, detalle = '') => { fallos += !bien; console.log((bien ? 'ok     ' : 'FALLA  ') + que + (detalle ? ` (${detalle})` : '')); };
+const cerrarPag = async id => { await fetch(`${D}/json/close/${id}`); for (let i = 0; i < 60 && (await paginas()).some(p => p.id === id); i++) await espera(100); };
 const buscarSuelta = async (ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const s = (await paginas()).find(p => p.url.includes('vista=franja')); if (s) return s; await espera(150); } return null; };
 const TIRA = `!!document.getElementById('franja-tira') && !document.getElementById('franja-tira').hidden`;
 const FRANJA_AQUI = `!document.getElementById('franja').hidden && !document.body.classList.contains('franja-fuera')`;
@@ -123,7 +124,7 @@ comprobar(await viva(), 'y sigue viva');
 // 5. Cerrar la suelta la devuelve.
 await P.ev(`document.getElementById('btn-sacar').click()`);
 s = await buscarSuelta();
-await fetch(`${D}/json/close/${s.id}`);
+await cerrarPag(s.id);
 comprobar(await P.hasta(FRANJA_AQUI, 10000), 'al cerrar la suelta, la franja vuelve');
 
 // 6. Si la suelta deja de latir, la principal la recupera.
@@ -132,7 +133,17 @@ s = await buscarSuelta(); Sx = await abrir(s);
 await P.hasta(TIRA);
 await Sx.cdp('Page.setWebLifecycleState', {state: 'frozen'});
 comprobar(await P.hasta(FRANJA_AQUI, 12000), 'si la suelta se cuelga, la principal recupera la franja');
-await fetch(`${D}/json/close/${s.id}`);
+await cerrarPag(s.id);
+
+// 6b. «↙ Devolver» en la suelta; aunque la ventana no se cerrara, deja de latir y no se vuelve a quedar la franja.
+await P.ev(`document.getElementById('btn-sacar').click()`);
+s = await buscarSuelta(); Sx = await abrir(s);
+await P.hasta(TIRA);
+await Sx.ev(`window.close = () => {}; document.getElementById('btn-sacar').click()`);
+comprobar(await P.hasta(FRANJA_AQUI), '«↙ Devolver» en la suelta trae la franja abajo');
+await espera(5000);
+comprobar(await P.ev(FRANJA_AQUI), 'una suelta que no se cierra no vuelve a quedarse la franja');
+await cerrarPag(s.id);
 
 // 7. Nueva ventana.
 await P.ev(`location.hash = '#uno'`); await P.hasta(`S.sis === 'uno' && !S.inicio`);
