@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 const ALREDEDOR: usize = 6;
-const MAX_BYTES: u64 = 2_000_000;
+pub(crate) const MAX_BYTES: u64 = 2_000_000;
 const MAX_ANCHO: usize = 240;
 
 /// ¿Cita el modelo esta ruta en algún sitio (`{"ruta": ...}`)?
@@ -35,7 +35,7 @@ fn raices(m: &Value) -> Vec<PathBuf> {
     r.into_iter().filter_map(|p| p.canonicalize().ok()).collect()
 }
 
-fn resolver(m: &Value, r: &str) -> Option<PathBuf> {
+pub(crate) fn resolver(m: &Value, r: &str) -> Option<PathBuf> {
     let raices = raices(m);
     let p = Path::new(r);
     let mut candidatos: Vec<PathBuf> = if p.is_absolute() { vec![p.to_path_buf()] } else { raices.iter().map(|b| b.join(r)).collect() };
@@ -57,6 +57,14 @@ fn resolver(m: &Value, r: &str) -> Option<PathBuf> {
 /// Tapa lo que parece un secreto: el valor tras `CLAVE=`/`clave:` cuando el nombre suena a contraseña, token o clave;
 /// los bloques PEM; y las cadenas largas de aspecto aleatorio.
 pub fn tapar(l: &str) -> (String, bool) {
+    // Primero lo que tiene forma conocida (tokens de servicios, direcciones con clave, tarjetas, IBAN, DNI…).
+    let (l, conocidos) = crate::secretos::tapar(l, true);
+    let (s, otros) = tapar_por_nombre(&l);
+    (s, otros || !conocidos.is_empty())
+}
+
+/// Lo que parece secreto por su nombre o su aspecto, aunque no tenga forma conocida.
+fn tapar_por_nombre(l: &str) -> (String, bool) {
     static NOMBRE: OnceLock<Regex> = OnceLock::new();
     static LARGA: OnceLock<Regex> = OnceLock::new();
     let nombre = NOMBRE.get_or_init(|| Regex::new(r#"(?i)((?:pass(?:word|wd)?|secret|token|api_?key|access_?key|private_?key|client_secret|credential|auth)[\w"'\]]*\s*[:=]\s*)(.+)"#).unwrap());
@@ -87,7 +95,7 @@ pub fn tapar(l: &str) -> (String, bool) {
 
 /// Líneas de este fichero que un problema del modelo señala como secreto ("Hay un secreto escrito…", "clave privada"):
 /// esas y las dos siguientes se tapan enteras, aunque el nombre no suene a contraseña o el valor siga en otra línea.
-fn lineas_secretas(m: &Value, ruta: &str) -> Vec<usize> {
+pub(crate) fn lineas_secretas(m: &Value, ruta: &str) -> Vec<usize> {
     m["hallazgos"].as_array().into_iter().flatten()
         .filter(|h| h["tipo"] == "secreto" || h["frase"].as_str().is_some_and(|f| { let f = f.to_lowercase(); f.contains("secreto") || f.contains("clave privada") }))
         .flat_map(|h| h["codigo"].as_array().into_iter().flatten())
@@ -97,7 +105,7 @@ fn lineas_secretas(m: &Value, ruta: &str) -> Vec<usize> {
 }
 
 /// Deja el nombre (hasta el primer `:` o `=`) y tapa el resto de la línea.
-fn tapar_entera(l: &str) -> String {
+pub(crate) fn tapar_entera(l: &str) -> String {
     match l.find([':', '=']) {
         Some(i) => format!("{}•••", &l[..=i]),
         None => format!("{}•••", &l[..l.len() - l.trim_start().len()]),
@@ -152,6 +160,10 @@ mod tests {
         assert!(!tapar("def guardar_ubicacion(request):").1);
         assert!(tapar("x = 'Zk9QmA2bX7yR4tLp8sWn3vHc6dFj1gKe'").1);
         assert!(!tapar("from apps.punches.serializers_delegated_location import X").1);
+        // Con forma conocida aunque el nombre no suene a secreto (lista de `secretos`).
+        let (t, si) = tapar(&format!("HOOK = \"{}T0000AAAA/B0000BBBB/{}\"", ["https://hooks.", "slack.com/services/"].concat(), "x1Y2".repeat(6)));
+        assert!(si && t == "HOOK = \"•••\"", "{t}");
+        assert_eq!(tapar("cuenta: ES91 2100 0418 4502 0005 1332").0, "cuenta: •••");
     }
 
     #[test]

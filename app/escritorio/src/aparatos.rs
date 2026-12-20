@@ -137,6 +137,7 @@ fn libre(ruta: &str) -> bool {
 fn solo_ordenador(ruta: &str) -> bool {
     // Fusionar un PR, solo desde el ordenador (por ahora): desde el móvil no se ofrece.
     ruta == "/api/fusionar" || ruta.starts_with("/api/aparatos") || ruta.starts_with("/api/terminal") || ruta.starts_with("/api/cuenta")
+        || ruta.starts_with("/api/ficheros") || ruta.starts_with("/api/editor")
 }
 
 /// El filtro de la segunda puerta. Si la llave vale, la petición sigue como si viniera del ordenador (los manejadores
@@ -216,5 +217,13 @@ mod pruebas {
         assert_eq!(huella("x").len(), 64);
         assert_ne!(aleatorio(16), aleatorio(16));
         assert!(libre("/") && !libre("/api/modelos") && solo_ordenador("/api/aparatos/quitar"));
+    }
+
+    #[test]
+    fn ficheros_y_editor_solo_desde_el_ordenador() {
+        for r in ["/api/ficheros", "/api/ficheros/leer", "/api/ficheros/crudo", "/api/editor", "/api/editor/abrir"] {
+            assert!(solo_ordenador(r), "{r}");
+        }
+        assert!(!solo_ordenador("/api/fragmento"));
     }
 }

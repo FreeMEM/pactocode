@@ -482,7 +482,7 @@ fn linea_mensaje(m: &Value) -> String {
     let de = m["de_nombre"].as_str().or(m["de"].as_str()).unwrap_or("?");
     format!("- [{}{}] {} · {} · {}{} (cuenta {}, carpeta {}, uid {})",
         if m["leido"] == false { "nuevo" } else { "leído" }, if m["marcado"] == true { ", marcado" } else { "" },
-        m["fecha"].as_str().unwrap_or("").get(..16).unwrap_or(""), de, m["asunto"].as_str().unwrap_or("(sin asunto)"),
+        m["fecha"].as_str().unwrap_or("").get(..16).unwrap_or(""), de, nucleo::secretos::tapar_correo(m["asunto"].as_str().unwrap_or("(sin asunto)")).0,
         if m["contestado"] == true { " (contestado)" } else { "" },
         m["cuenta"].as_str().unwrap_or(""), m["carpeta"].as_str().unwrap_or("INBOX"), m["uid"])
 }
@@ -517,13 +517,19 @@ pub fn mcp_leer(datos: &Path, a: &Value) -> Result<String, String> {
     let id = a["cuenta"].as_str().ok_or("Falta la cuenta.")?;
     let uid = match &a["uid"] { Value::String(s) => s.clone(), Value::Number(n) => n.to_string(), _ => return Err("Falta el uid del mensaje.".into()) };
     let m = leer(datos, id, a["carpeta"].as_str().unwrap_or("INBOX"), &uid)?;
+    // Las credenciales y las tarjetas que lleve el correo no llegan a la IA (`nucleo::secretos::tapar_correo`).
+    let (asunto, q1) = nucleo::secretos::tapar_correo(m["asunto"].as_str().unwrap_or(""));
+    let (texto, q2) = nucleo::secretos::tapar_correo(m["texto"].as_str().unwrap_or(""));
+    let mut tapado: Vec<&str> = q1;
+    tapado.extend(q2.into_iter().filter(|x| !tapado.contains(x)).collect::<Vec<_>>());
     let adj: Vec<String> = m["adjuntos"].as_array().map(|l| l.iter().map(|x| format!("{} ({}, {} bytes)", x["nombre"].as_str().unwrap_or(""), x["tipo"].as_str().unwrap_or(""), x["tam"])).collect()).unwrap_or_default();
-    Ok(format!("{AVISO_DATOS}\nDe: {}\nPara: {}\n{}Fecha: {}\nAsunto: {}\n{}\n<correo>\n{}\n</correo>{}",
+    Ok(format!("{AVISO_DATOS}\nDe: {}\nPara: {}\n{}Fecha: {}\nAsunto: {}\n{}\n<correo>\n{}\n</correo>{}{}",
         m["de_completo"].as_str().unwrap_or(""), m["para"].as_array().map(|l| l.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
         m["cc"].as_array().filter(|l| !l.is_empty()).map(|l| format!("Cc: {}\n", l.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "))).unwrap_or_default(),
-        m["fecha"].as_str().unwrap_or(""), m["asunto"].as_str().unwrap_or(""),
+        m["fecha"].as_str().unwrap_or(""), asunto,
         if adj.is_empty() { String::new() } else { format!("Adjuntos (no descargados): {}", adj.join("; ")) },
-        m["texto"].as_str().unwrap_or(""), if m["recortado"] == true { "\n(El mensaje era muy largo: solo va su principio.)" } else { "" }))
+        texto, if m["recortado"] == true { "\n(El mensaje era muy largo: solo va su principio.)" } else { "" },
+        if tapado.is_empty() { String::new() } else { format!("\n(Tapado con •••: {}. La persona lo ve entero en PactoCode.)", tapado.join(", ")) }))
 }
 
 pub fn mcp_buscar(datos: &Path, a: &Value) -> Result<String, String> {

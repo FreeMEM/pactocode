@@ -272,6 +272,15 @@ body.en-inicio .cuerpo,body.en-inicio #lentes,body.en-inicio #niveles{display:no
 body.en-agentes #lentes,body.en-agentes #niveles{display:none}
 #btn-agentes .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;font-size:12px;line-height:20px;background:var(--zona);color:var(--ink)}
 #btn-agentes .n.alta{background:var(--sens);color:#fff}
+#btn-avisos .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;font-size:12px;line-height:20px;background:var(--claude);color:#fff}
+#dlg-avisos .sen-grupo{border-top:1px solid var(--line);padding-top:10px}
+#dlg-avisos .sen-grupo h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:15px}
+#dlg-avisos .sen-grupo h3 .punto{width:10px;height:10px;border-radius:50%;background:var(--c,var(--line));flex:none}
+#dlg-avisos .sen{border-left:3px solid var(--claude);padding:6px 10px;margin:0 0 8px;display:grid;gap:4px}
+#dlg-avisos .sen.leido{border-left-color:var(--line);opacity:.62}
+#dlg-avisos .sen p{margin:0}
+#dlg-avisos .sen .botones{display:flex;gap:6px;flex-wrap:wrap}
+#dlg-avisos .lista{overflow:auto;max-height:70vh;display:grid;gap:10px}
 .ini-sis{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 .ini-proy h4{margin:14px 0 6px;font-size:15px}
 #org-proys{margin-top:18px}
@@ -410,6 +419,34 @@ dialog::backdrop{background:#0008}
 .que{margin:0;color:var(--mute);max-width:90ch}
 .que b{color:var(--ink)}
 .mapa-caja{position:relative;flex:1;display:flex;min-height:420px}
+/* Ficheros: el árbol del proyecto y el fichero entero en el lienzo, en lugar del mapa. */
+#fich{display:none}
+body.en-ficheros .mapa-caja,body.en-ficheros #leyenda,body.en-ficheros #que{display:none}
+body.en-ficheros #fich{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:12px;flex:1;min-height:420px}
+.fich-izq{display:flex;flex-direction:column;gap:6px;min-height:0;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg2,transparent)}
+#fich-filtro{min-height:34px}
+#fich-arbol{overflow:auto;min-height:0;flex:1;font-size:13px}
+#fich-arbol details>summary{cursor:pointer;padding:2px 4px;border-radius:6px;list-style:none;white-space:nowrap}
+#fich-arbol details>summary::before{content:"▸ ";color:var(--mute)}
+#fich-arbol details[open]>summary::before{content:"▾ "}
+#fich-arbol details>div{padding-left:14px}
+#fich-arbol [data-fich]{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:2px 6px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fich-arbol [data-fich]:hover,#fich-arbol details>summary:hover{background:var(--hover,rgba(127,127,127,.12))}
+#fich-arbol [data-fich][aria-current=true]{background:var(--sel,rgba(127,127,127,.22));font-weight:600}
+#fich-ver{overflow:auto;min-height:0;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#fich-ver .cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;position:sticky;top:-10px;background:var(--bg);padding:6px 0;z-index:1}
+#fich-ver .cab b{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
+#fich-ver .lineas{font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.5;margin:0;white-space:pre;tab-size:4}
+#fich-ver .lineas span{display:block}
+#fich-ver .lineas span.aqui{background:var(--sel,rgba(255,200,0,.18))}
+#fich-ver .lineas i{display:inline-block;min-width:4ch;margin-right:12px;text-align:right;color:var(--mute);font-style:normal;user-select:none}
+#fich-ver .md{max-width:90ch;line-height:1.55}
+#fich-ver .md pre{background:var(--bg2,rgba(127,127,127,.1));padding:8px 10px;border-radius:8px;overflow:auto}
+#fich-ver .md code{font-family:ui-monospace,monospace;font-size:.92em}
+#fich-ver .md table{border-collapse:collapse}#fich-ver .md th,#fich-ver .md td{border:1px solid var(--line);padding:4px 8px}
+#fich-ver .md img,#fich-ver .img img{max-width:100%}
+#fich-ver .md blockquote{margin:0;padding-left:12px;border-left:3px solid var(--line);color:var(--mute)}
+@media(max-width:800px){body.en-ficheros #fich{grid-template-columns:minmax(0,1fr)}.fich-izq{max-height:40vh}}
 .mapa-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--card);flex:1;min-height:420px}
 .buscar{position:absolute;bottom:10px;right:164px;z-index:3;width:min(240px,45%)}
 .buscar input{width:100%;box-sizing:border-box;font:inherit;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit}
@@ -617,7 +654,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-avisos" hidden title="Lo que te han señalado los agentes, de todos los proyectos. Cerrar un aviso es marcarlo leído: no se borra.">Avisos</button><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -634,10 +671,17 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
     <div class="mapa-caja"><div class="buscar"><input id="buscar" type="search" placeholder="Buscar ( / )" aria-label="Buscar piezas, recorridos, datos y problemas" autocomplete="off"><div id="buscar-l"></div></div><div class="zoom" role="group" aria-label="Zoom"><button class="b" data-z="-" aria-label="Alejar">−</button><button class="b" data-z="0">Ajustar</button><button class="b" data-z="+" aria-label="Acercar">+</button></div>
     <div class="mapa-wrap"><svg id="mapa" role="img" aria-label="Mapa de piezas del sistema"></svg></div></div>
     <div class="leyenda" id="leyenda"></div>
+    <div id="fich"><div class="fich-izq"><input id="fich-filtro" type="search" placeholder="Filtrar por nombre" aria-label="Filtrar ficheros por nombre" autocomplete="off"><nav id="fich-arbol" aria-label="Ficheros del proyecto"></nav></div>
+      <section id="fich-ver" aria-label="Fichero" aria-live="polite"></section></div>
   </section>
   <div class="tirador v" id="tirador-panel" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Ancho del panel (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el ancho; doble clic: como estaba" tabindex="0"></div>
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </main>
+<dialog id="dlg-avisos" aria-labelledby="dlg-avt"><div class="dlg">
+  <div class="fila"><h2 id="dlg-avt" style="margin:0">Avisos de los agentes</h2><button class="cerrar" id="av-cerrar" aria-label="Cerrar">×</button></div>
+  <p class="calc" style="margin:0">Lo que te han señalado los agentes, por proyecto, lo más nuevo arriba. Marcarlo leído no lo borra; se guardan los 200 últimos.</p>
+  <div class="lista" id="av-lista"></div>
+</div></dialog>
 <dialog id="dlg-correo" aria-labelledby="dlg-ct"><div class="dlg">
   <div class="fila" style="gap:10px"><h2 id="dlg-ct" style="margin:0">Correo</h2>
     <input id="co-q" type="search" placeholder="Buscar en todas las cuentas (remitente, asunto, texto)" style="flex:1;min-height:38px" autocomplete="off">
@@ -787,7 +831,10 @@ async function verFragmento(b) {
     const sang = Math.min(...v.lineas.filter(x => x.t.trim()).map(x => x.t.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length));
     const sin = t => { let n = 0, i = 0; while (i < t.length && n < sang && (t[i] === ' ' || t[i] === '\t')) { n += t[i] === '\t' ? 4 : 1; i++; } return t.slice(i); };
     caja.innerHTML = `<pre>${v.lineas.map(x => `<span class="${x.n === v.linea ? 'aqui' : ''}"><i>${x.n}</i>${esc(sin(x.t))}</span>`).join('')}</pre>`
-      + `<p class="calc" style="margin:0">Solo lectura, de tu copia local · ${v.total} líneas${v.ocultos ? ` · ${v.ocultos === 1 ? 'un valor oculto' : v.ocultos + ' valores ocultos'} por si son secretos` : ''}</p>`;
+      + `<p class="calc" style="margin:0">Solo lectura, de tu copia local · ${v.total} líneas${v.ocultos ? ` · ${v.ocultos === 1 ? 'un valor oculto' : v.ocultos + ' valores ocultos'} por si son secretos` : ''}</p>`
+      + `<button class="b" data-act="fich-entero" title="El fichero entero, en el modo Ficheros">Abrir entero</button>`;
+    // Lleva al modo Ficheros con el fichero entero y esta línea marcada.
+    caja.querySelector('[data-act="fich-entero"]').addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); abrirFichero(S.sis, ruta, +linea); });
   } catch { caja.innerHTML = '<p class="calc" style="margin:0">No se pudo leer: ¿está en marcha el servidor?</p>'; }
 }
 // En captura y parando el clic: la cita vive dentro de pasos y tarjetas que al tocarse se eligen y redibujan el panel.
@@ -1552,14 +1599,18 @@ function avisoCola(m) {
 // Llevar la pantalla a lo que señaló Claude: su proyecto, su pestaña, su recorrido o dato, con sus piezas a la vista.
 /* Lo que señala el agente se guarda por proyecto: con varias sesiones a la vez, lo último de Tachyon pisaba lo de Pacto y
    salía en su panel. Cada proyecto enseña solo lo suyo; lo de otro proyecto llega como aviso flotante con su nombre. */
-const focoDe = sis => (S.focos || {})[sis];
+/* Ahora viven en la bandeja de avisos (S.senales, del servidor): el panel ya no los enseña. En el mapa late lo
+   señalado del último aviso sin leer del proyecto, o el que se abrió con «Verlo en el mapa». */
+const focoDe = sis => { const l = S.senales || [];
+  return l.find(x => x.id === S.focoVer && x.sis === sis) || [...l].reverse().find(x => x.sis === sis && !x.leido); };
 // La franja de abajo es de todos los proyectos: lo que no es del que miras lleva delante su nombre.
 function franjaMsg(html, sis) {
   const otro = sis && MOD[sis] && (sis !== S.sis || S.inicio);
   $('#franja-msg').innerHTML = (otro ? `<b>En ${esc(MOD[sis].sistema.nombre)}:</b> ` : '') + html;
 }
-function irAlFoco() {
-  const f = focoDe(S.sis); if (!f) return;
+function irAlFoco(f) {
+  if (!f || !MOD[f.sis]) return;
+  if (S.sis !== f.sis) cambiarSistema(f.sis);
   parar();
   S.inicio = false;
   if (f.lente && NLENTE[f.lente]) S.lente = f.lente;
@@ -1573,18 +1624,13 @@ function pintarPanel() {
   const m = M();
   const card = S.sel && !['radio'].includes(S.lente) ? tarjetaPieza(m) : '';
   const f = {recorridos: panelRecorridos, conversacion: panelConversacion, datos: panelDatos, radio: panelRadio, preguntas: panelPreguntas, cambios: panelCambios,
-    auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub}[S.lente];
-  let foco = '';
-  const fp = focoDe(S.sis);
-  if (!S.inicio && (fp?.texto || fp?.piezas?.length)) { const f = fp, aqui = (!f.lente || f.lente === S.lente) && !f.recorrido && !f.dato;
-    foco = `<div class="tarjeta" style="border-color:var(--claude)"><div class="fila"><h3>El agente te señala</h3><button class="cerrar" data-act="cerrar-foco" aria-label="Cerrar">×</button></div>
-      ${f.texto ? `<p style="margin:0">${enlazarCitas(f.texto, f.sis)}</p>` : ''}${aqui ? '' : `<button class="b prim" data-act="ver-foco">Verlo${f.recorrido ? ' (el recorrido)' : f.lente ? ` (en ${esc(NLENTE[f.lente] || f.lente)})` : ''}</button>`}</div>`; }
+    auditar: panelAuditar, medir: panelMedir, pantallas: panelPantallas, disenar: panelDisenar, operar: panelOperar, alertas: panelAlertas, tareas: panelTareas, agentes: panelAgentes, github: panelGithub, ficheros: panelFicheros}[S.lente];
   const modo = modoDe(S.lente), sub = modo.lentes.length > 1
     ? `<div class="sublentes seg" role="group" aria-label="${esc(modo.t)}">${modo.lentes.map(l => `<button data-lente="${l}" aria-pressed="${l === S.lente}">${esc(NLENTE[l])}</button>`).join('')}</div>` : '';
   // Al redibujar (llega un modelo nuevo cada poco) no se pierde lo que la persona está escribiendo ni dónde está.
   const campos = [...$('#panel').querySelectorAll('input[name], textarea, input[id], select[name]')].filter(x => x.type !== 'checkbox')
     .filter(x => x.name || x.id).map(x => ({k: (x.closest('form')?.id || '') + '|' + (x.name || x.id), v: x.value, foco: x === document.activeElement, sel: [x.selectionStart, x.selectionEnd]}));
-  $('#panel').innerHTML = foco + avisoCola(m) + tarjetaEsqueleto(m) + sub + card + f(m);
+  $('#panel').innerHTML = avisoCola(m) + tarjetaEsqueleto(m) + sub + card + f(m);
   for (const c of campos) {
     const [fid, n] = c.k.split('|');
     const x = $('#panel').querySelector(`${fid ? '#' + CSS.escape(fid) + ' ' : ''}[name="${CSS.escape(n)}"], ${fid ? '#' + CSS.escape(fid) + ' ' : ''}#${CSS.escape(n)}`);
@@ -1632,6 +1678,7 @@ function pintar() {
   // Agentes solo tiene su vista; un proyecto no tiene la de agentes (p. ej. al llegar por un enlace viejo).
   if (!S.inicio && S.sis === 'agentes') S.lente = 'agentes'; else if (S.lente === 'agentes') S.lente = 'recorridos';
   document.body.classList.toggle('en-agentes', !S.inicio && S.sis === 'agentes');
+  document.body.classList.toggle('en-ficheros', !S.inicio && S.lente === 'ficheros');
   document.body.classList.toggle('en-inicio', !!S.inicio); document.body.classList.toggle('disenando', !S.inicio && S.lente === 'disenar' && !!S.vivo); $('#inicio').hidden = !S.inicio;
   if (S._consPag !== consPagina()) { S._consPag = consPagina();
     if (S.consVer == null || (S.cons || []).some(t => (t.sis || '') === consPagina())) S.consVer = consPagina();
@@ -1645,8 +1692,201 @@ function pintar() {
   else if (rv && S.paso >= 0) S.paso = Math.min(S.paso, pasosVis(M(), rv).length - 1);
   if (S.sel && !M().by[S.sel]) S.sel = null;
   pintarCabecera(); dibujar(); pintarPanel(); guardarHash(); avisarSeleccion();
+  // Al entrar en Ficheros (o cambiar de proyecto dentro), el árbol y el fichero se vuelven a leer: un agente puede
+  // haberlos cambiado mientras tanto.
+  const enFich = !S.inicio && S.lente === 'ficheros' ? S.sis : '';
+  if (enFich && S.fichEn !== enFich) { delete ARBOL[enFich]; FDATO = null; }
+  S.fichEn = enFich;
+  if (enFich) pintarFicheros();
   iniciarVisto(); marcarVisto(S.sis);
 }
+
+/* ---------- Ficheros: el árbol del proyecto y cada fichero entero, de solo lectura ---------- */
+// S.fich[sis] = {ruta, linea, texto (el .md en bruto), filtro}; lo abierto se recuerda por proyecto en localStorage.
+S.fich = {}; const ARBOL = {}; let FDATO = null, FPINTADO = '', APINTADO = '';
+const fichDe = sis => (S.fich[sis] ||= (() => { try { return JSON.parse(localStorage.getItem('pc-fich-' + sis)) || {}; } catch { return {}; } })());
+const guardarFich = sis => { try { const f = fichDe(sis); localStorage.setItem('pc-fich-' + sis, JSON.stringify({ruta: f.ruta, linea: f.linea})); } catch {} };
+const qFich = (sis, ruta) => `sis=${encodeURIComponent(sis)}&ruta=${encodeURIComponent(ruta)}`;
+const tamano = b => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1).replace('.', ',')} KB` : `${(b / 1048576).toFixed(1).replace('.', ',')} MB`;
+// Una ruta relativa a la de un fichero, sin salir por arriba (los .. de más se quedan en la raíz).
+function juntarRuta(base, rel) {
+  const partes = base.split('/').slice(0, -1);
+  for (const x of rel.split(/[?#]/)[0].split('/')) { if (x === '..') partes.pop(); else if (x && x !== '.') partes.push(x); }
+  return partes.join('/');
+}
+function abrirFichero(sis, ruta, linea) {
+  // Con línea, en texto (un .md formateado no tiene números de línea); abrir siempre vuelve a leer del disco.
+  const f = fichDe(sis); f.ruta = ruta; f.linea = linea || null; f.texto = !!linea; guardarFich(sis); FDATO = null;
+  if (S.inicio || S.sis !== sis || S.lente !== 'ficheros') {
+    if (S.sis !== sis && MOD[sis]) cambiarSistema(sis);
+    S.inicio = false; S.lente = 'ficheros'; S.ultima.ficheros = 'ficheros';
+  }
+  FPINTADO = ''; pintar();
+}
+async function cargarArbol(sis, forzar) {
+  if (ARBOL[sis] && !forzar) return;
+  ARBOL[sis] = {cargando: true};
+  try { ARBOL[sis] = await fetch('/api/ficheros?sis=' + encodeURIComponent(sis)).then(r => r.json()); }
+  catch { ARBOL[sis] = {error: 'No se pudo leer el árbol: ¿está en marcha el servidor?'}; }
+  APINTADO = ''; if (S.sis === sis && S.lente === 'ficheros') pintarFicheros();
+}
+// El árbol como carpetas anidadas: {d: {nombre: hijo}, f: [ruta completa]}.
+function anidar(rutas, prefijo) {
+  const raiz = {d: {}, f: []};
+  for (const r of rutas) { const ps = r.split('/'); let n = raiz; for (const x of ps.slice(0, -1)) n = n.d[x] ||= {d: {}, f: []}; n.f.push(prefijo + r); }
+  return raiz;
+}
+function pintarArbol(sis) {
+  const a = ARBOL[sis], f = fichDe(sis), filtro = (f.filtro || '').toLowerCase().trim();
+  const clave = JSON.stringify([sis, f.ruta, filtro, !!a?.raices, a?.error]);
+  if (clave === APINTADO) return; APINTADO = clave;
+  const caja = $('#fich-arbol');
+  if (!a || a.cargando) { caja.innerHTML = '<p class="calc">Leyendo el árbol…</p>'; return; }
+  if (a.error || !a.raices) { caja.innerHTML = `<p class="calc">${esc(a.error || 'Sin árbol.')}</p>`; return; }
+  if (!a.raices.length) { caja.innerHTML = '<p class="calc">La carpeta de este proyecto no está en esta máquina.</p>'; return; }
+  const abiertas = new Set(f.abiertas || []);
+  const abrir = (camino) => !!filtro || abiertas.has(camino) || (f.ruta || '').startsWith(camino + '/');
+  const nodo = (n, camino) => Object.keys(n.d).sort((x, y) => x.localeCompare(y)).map(k => {
+      const c = camino ? camino + '/' + k : k;
+      return `<details data-camino="${esc(c)}"${abrir(c) ? ' open' : ''}><summary>${esc(k)}</summary><div>${nodo(n.d[k], c)}</div></details>`; }).join('')
+    + n.f.sort((x, y) => x.localeCompare(y)).map(r => `<button data-fich="${esc(r)}" aria-current="${r === f.ruta}" title="${esc(r)}">${esc(r.split('/').pop())}</button>`).join('');
+  const arriba = caja.scrollTop;
+  caja.innerHTML = a.raices.map(r => {
+    const rs = filtro ? r.ficheros.filter(x => x.toLowerCase().includes(filtro)) : r.ficheros;
+    const cab = a.raices.length > 1 ? `<p class="calc" style="margin:6px 0 2px"><b>${esc(r.nombre)}</b></p>` : '';
+    return cab + nodo(anidar(rs, r.prefijo), r.prefijo.replace(/\/$/, ''))
+      + (r.truncado ? `<p class="calc">Hay más ficheros: solo se enseñan los ${r.ficheros.length} primeros.</p>` : '')
+      + (filtro && !rs.length ? '<p class="calc">Nada encaja.</p>' : '');
+  }).join('');
+  caja.scrollTop = arriba;
+}
+async function cargarFichero(sis, ruta) {
+  FDATO = {sis, ruta, cargando: true}; FPINTADO = ''; pintarVisor(sis);
+  let v; try { v = await fetch(`/api/ficheros/leer?${qFich(sis, ruta)}`).then(r => r.json()); } catch { v = {error: 'No se pudo leer: ¿está en marcha el servidor?'}; }
+  if (FDATO?.sis !== sis || FDATO?.ruta !== ruta) return;
+  FDATO = {sis, ruta, v}; FPINTADO = ''; pintarVisor(sis);
+}
+function pintarVisor(sis) {
+  const f = fichDe(sis), ver = $('#fich-ver');
+  if (!f.ruta) { ver.dataset.ruta = ''; ver.innerHTML = '<p class="calc">Elige un fichero a la izquierda para leerlo. Es de solo lectura: para cambiarlo, «Abrir en el editor».</p>'; return; }
+  if (FDATO?.sis !== sis || FDATO?.ruta !== f.ruta) { cargarFichero(sis, f.ruta); return; }
+  const clave = JSON.stringify([sis, f.ruta, f.linea, f.texto, !!FDATO.cargando]);
+  if (clave === FPINTADO) return; FPINTADO = clave;
+  ver.dataset.ruta = f.ruta;
+  if (FDATO.cargando) { ver.innerHTML = `<p class="calc cargando">Leyendo ${esc(f.ruta)}…</p>`; return; }
+  const v = FDATO.v, md = v.tipo === 'markdown';
+  const cab = `<div class="cab"><b>${esc(f.ruta)}</b>${v.error ? '' : `<span class="calc">${v.total ? pl(v.total, 'línea', 'líneas') + ' · ' : ''}${tamano(v.tamano || 0)}${v.ocultos ? ` · ${v.ocultos === 1 ? 'un valor oculto' : v.ocultos + ' valores ocultos'} por si son secretos` : ''}</span>`}
+    ${md ? `<button class="b" data-act="fich-texto" aria-pressed="${!!f.texto}">${f.texto ? 'Formateado' : 'Texto'}</button>` : ''}
+    <button class="b" data-act="fich-editor" title="Abre la carpeta del proyecto en tu editor${v.error ? '' : ', en este fichero'}">Abrir en el editor</button></div>`;
+  let cuerpo;
+  if (v.error) cuerpo = `<p class="calc">${esc(v.error)}</p>`;
+  else if (v.tipo === 'imagen') cuerpo = `<div class="img"><img src="/api/ficheros/crudo?${qFich(sis, f.ruta)}" alt="${esc(f.ruta)}"></div>`;
+  else if (v.tipo === 'binario') cuerpo = `<p>No es de texto: no se puede enseñar aquí. Ocupa ${tamano(v.tamano)}.</p>`;
+  else if (v.tipo === 'grande') cuerpo = `<p>Es demasiado grande para enseñarlo aquí: ocupa ${tamano(v.tamano)} (el máximo son 2 MB). Ábrelo en el editor.</p>`;
+  else if (md && !f.texto) cuerpo = `<div class="md">${pintarMd(v.lineas.join('\n'), f.ruta, sis)}</div>`;
+  else cuerpo = `<pre class="lineas">${v.lineas.map((t, i) => `<span class="${i + 1 === f.linea ? 'aqui' : ''}"><i>${i + 1}</i>${esc(t)}</span>`).join('')}</pre>`;
+  ver.innerHTML = cab + cuerpo;
+  const aqui = ver.querySelector('.aqui'); if (aqui) aqui.scrollIntoView({block: 'center'}); else ver.scrollTop = 0;
+}
+function pintarFicheros() {
+  const sis = S.sis; cargarArbol(sis);
+  const f = fichDe(sis), filtro = $('#fich-filtro');
+  if (document.activeElement !== filtro) filtro.value = f.filtro || '';
+  pintarArbol(sis); pintarVisor(sis);
+}
+/* Un markdown pequeño y propio (la CSP no deja cargar librerías): todo el texto pasa por esc() antes de llevar marcas,
+   y solo salen etiquetas conocidas. Los enlaces http(s) se abren aparte; los relativos, en este mismo explorador; los de
+   cualquier otro esquema (javascript:, data:…) se quedan en texto. Las imágenes, solo las del propio proyecto. */
+function pintarMd(texto, ruta, sis) {
+  const enLinea = t => {
+    const trozos = []; t = t.replace(/`([^`]+)`/g, (_, c) => { trozos.push(`<code>${esc(c)}</code>`); return `\u0000${trozos.length - 1}\u0000`; });
+    t = esc(t);
+    const destino = u => u.replace(/&amp;/g, '&');
+    t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (m, alt, u) => { u = destino(u);
+      if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('/')) return alt;
+      return `<img src="/api/ficheros/crudo?${esc(qFich(sis, juntarRuta(ruta, u)))}" alt="${alt}">`; });
+    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, (m, txt, u) => { u = destino(u);
+      if (/^https?:\/\//i.test(u)) return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${txt}</a>`;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('#') || u.startsWith('/')) return txt;
+      return `<a href="#" data-fich-ir="${esc(juntarRuta(ruta, u))}">${txt}</a>`; });
+    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+    return t.replace(/\u0000(\d+)\u0000/g, (_, i) => trozos[+i]);
+  };
+  const ls = texto.split('\n'); let h = '', i = 0;
+  const celdas = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  while (i < ls.length) {
+    const l = ls[i];
+    if (/^\s*```/.test(l)) { const cod = []; i++; while (i < ls.length && !/^\s*```/.test(ls[i])) cod.push(ls[i++]); i++; h += `<pre><code>${esc(cod.join('\n'))}</code></pre>`; continue; }
+    const t = /^(#{1,6})\s+(.*)$/.exec(l); if (t) { h += `<h${t[1].length}>${enLinea(t[2])}</h${t[1].length}>`; i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { h += '<hr>'; i++; continue; }
+    if (l.includes('|') && i + 1 < ls.length && /^\s*\|?\s*:?-{3,}/.test(ls[i + 1])) {
+      const cab = celdas(l); i += 2; const filas = []; while (i < ls.length && ls[i].includes('|') && ls[i].trim()) filas.push(celdas(ls[i++]));
+      h += `<table><thead><tr>${cab.map(c => `<th>${enLinea(c)}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(c => `<td>${enLinea(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; continue; }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      // La sangría del primer elemento es el nivel de la lista; dos espacios más, una sublista.
+      const ord = /^\s*\d/.test(l), base = /^\s*/.exec(l)[0].length; let lis = '', sub = '';
+      const cerrarSub = () => { if (sub) { lis = lis.replace(/<\/li>$/, sub + '</ul></li>'); sub = ''; } };
+      while (i < ls.length && /^\s*([-*+]|\d+[.)])\s+/.test(ls[i])) {
+        const m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(ls[i]);
+        if (m[1].length >= base + 2 && lis) { sub = (sub || '<ul>') + `<li>${enLinea(m[3])}</li>`; } else { cerrarSub(); lis += `<li>${enLinea(m[3])}</li>`; }
+        i++;
+      }
+      cerrarSub(); h += ord ? `<ol>${lis}</ol>` : `<ul>${lis}</ul>`; continue; }
+    if (/^\s*>/.test(l)) { const q = []; while (i < ls.length && /^\s*>/.test(ls[i])) q.push(ls[i++].replace(/^\s*>\s?/, '')); h += `<blockquote>${enLinea(q.join(' '))}</blockquote>`; continue; }
+    if (!l.trim()) { i++; continue; }
+    const par = []; while (i < ls.length && ls[i].trim() && !/^(#{1,6}\s|\s*```|\s*>|\s*([-*+]|\d+[.)])\s+)/.test(ls[i])) par.push(ls[i++]);
+    h += `<p>${enLinea(par.join(' '))}</p>`;
+  }
+  return h;
+}
+// El panel: qué piezas, conexiones, datos y problemas citan el fichero abierto, y con qué editor se abre.
+S.editor = null;
+function panelFicheros(m) {
+  const f = fichDe(S.sis), r = f.ruta;
+  if (!S.editor) { S.editor = {cargando: true}; fetch('/api/editor').then(x => x.json()).then(v => { S.editor = v; if (S.lente === 'ficheros') pintarPanel(); }).catch(() => { S.editor = {error: true}; }); }
+  const cita = x => (x.codigo || []).concat(x.cumple || [], x.pruebas || []).filter(c => c.ruta === r).map(c => c.linea).filter(Boolean);
+  const lineas = ls => ls.length ? ` · ${ls.length === 1 ? 'línea' : 'líneas'} ${ls.join(', ')}` : '';
+  let h = `<div class="tarjeta"><h3>Ficheros</h3><p class="calc" style="margin:0">El árbol y cada fichero entero, de solo lectura y con los secretos tapados. Los .md se ven formateados.</p></div>`;
+  if (r) {
+    const ps = m.piezas.map(p => [p, cita(p)]).filter(([, l]) => l.length);
+    const cs = m.conexiones.map(c => [c, cita(c)]).filter(([, l]) => l.length);
+    const hs = (m.hallazgos || []).map(x => [x, cita(x)]).filter(([, l]) => l.length);
+    h += `<div class="tarjeta"><h3>Lo citan en el mapa</h3>${!ps.length && !cs.length && !hs.length ? '<p class="calc" style="margin:0">Nada del mapa cita este fichero.</p>' : ''}
+      ${ps.map(([p, l]) => `<div class="fila"><button class="b" data-ir-pieza="${esc(p.id)}">${esc(p.nombre)}</button><span class="calc">pieza${lineas(l)}</span></div>`).join('')}
+      ${cs.map(([c, l]) => `<div class="fila"><button class="b" data-ir-pieza="${esc(c.de)}">${esc(m.by[c.de]?.nombre || c.de)} → ${esc(m.by[c.a]?.nombre || c.a)}</button><span class="calc">conexión${lineas(l)}</span></div>`).join('')}
+      ${hs.map(([x, l]) => `<p style="margin:4px 0"><b>${esc(x.gravedad || '')}</b> ${esc(x.frase)} <span class="calc">${lineas(l).slice(3)}</span></p>`).join('')}</div>`;
+  }
+  const e = S.editor;
+  if (e?.hay) h += `<div class="tarjeta"><h3>Editor</h3><label>Abrir con <select data-editor>${e.hay.map(x => `<option value="${esc(x.id)}"${x.id === e.editor ? ' selected' : ''}>${esc(x.nombre)}${x.instalado ? '' : ' (no está)'}</option>`).join('')}<option value="otro"${e.editor === 'otro' ? ' selected' : ''}>Otro…</option></select></label>
+    ${e.editor === 'otro' ? `<label>Orden <input data-editor-otra value="${esc(e.otra || '')}" placeholder="nvim-qt +{linea} {fichero}"></label><span class="ayuda">Sin shell: {carpeta}, {fichero} y {linea} se sustituyen dentro de cada palabra.</span>` : ''}
+    <span class="ayuda">Se abre en el ordenador donde corre este PactoCode.</span></div>`;
+  return h;
+}
+async function guardarEditor(editor, otra) {
+  const v = await fetch('/api/editor', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({editor, otra})}).then(r => r.json()).catch(() => ({error: 'No se pudo guardar.'}));
+  if (v.error) return toast(v.error, 'Editor'); S.editor = v; pintarPanel();
+}
+$('#panel').addEventListener('change', e => { if (e.target.matches('[data-editor]')) guardarEditor(e.target.value, S.editor?.otra || '');
+  else if (e.target.matches('[data-editor-otra]')) guardarEditor('otro', e.target.value); });
+$('#panel').addEventListener('click', e => { const b = e.target.closest('[data-ir-pieza]'); if (!b) return;
+  const id = b.dataset.irPieza; S.lente = S.ultima.entender && S.ultima.entender !== 'ficheros' ? S.ultima.entender : 'recorridos'; S.sel = id; pintar(); irAPieza?.(id); });
+$('#fich').addEventListener('click', async e => {
+  const b = e.target.closest('[data-fich]'); if (b) { abrirFichero(S.sis, b.dataset.fich); return; }
+  const ir = e.target.closest('[data-fich-ir]'); if (ir) { e.preventDefault(); abrirFichero(S.sis, ir.dataset.fichIr); return; }
+  const a = e.target.closest('[data-act]')?.dataset.act; const f = fichDe(S.sis);
+  if (a === 'fich-texto') { f.texto = !f.texto; pintarVisor(S.sis); }
+  else if (a === 'fich-editor') {
+    const v = await fetch('/api/editor/abrir', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, ruta: FDATO?.v?.error ? '' : f.ruta, linea: f.linea || 1})}).then(r => r.json()).catch(() => ({error: 'No se pudo abrir el editor.'}));
+    toast(v.error || 'Abierto en el editor, en el ordenador donde corre este PactoCode.', 'Editor');
+  }
+});
+// Lo que la persona abre o cierra a mano se recuerda (no mientras filtra, que lo abre todo).
+$('#fich-arbol').addEventListener('toggle', e => {
+  const d = e.target, c = d.dataset?.camino, f = fichDe(S.sis);
+  if (c === undefined || (f.filtro || '').trim()) return;
+  const s = new Set(f.abiertas || []); if (d.open) s.add(c); else s.delete(c); f.abiertas = [...s];
+}, true);
+$('#fich-filtro').addEventListener('input', e => { fichDe(S.sis).filtro = e.target.value; pintarArbol(S.sis); });
 
 /* ---------- eventos ---------- */
 function irPaso(i) {
@@ -1906,7 +2146,9 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'construir-pieza') { const p = M().by[id]; pedir('construir', `Construye "${p.nombre}" de ${M().sistema.nombre} (${p.que}). Primero propón el cambio en Revisar (cambiar_modelo, tipo cambio, estado "propuesto": qué ficheros, qué firmas, qué efectos y llaves) sin tocar el código; cuando lo apruebe, escríbelo, ponle estado "aplicado" y quita origen diseno de lo que ya exista.`); return; }
   else if (a === 'discutir-pieza') { const p = M().by[id]; pedir('disenar', `Dame dos o tres alternativas para "${p.nombre}" de ${M().sistema.nombre} (${p.que}), con sus ventajas, riesgos y qué cambia en el mapa. Dibuja la que recomiendes como cambio en Revisar.`); return; }
   else if (a === 'gh-recargar') { cargarGH(S.sis, true); return; }
-  else if (a === 'gh-revisar') { const x = GH[S.sis]?.prs.find(y => ghId(y) === id); pedir('github', `Revisa el pull request ${id} ("${x?.titulo}"). Usa la herramienta impacto con las piezas que toca (${(x?.piezas || []).join(', ') || 'mira sus ficheros'}) y crea un cambio en el modelo de ${M().sistema.nombre} (tipo cambio, con pr: "${id}") con el antes y el después, lo que puede romper y qué probar. No lo fusiones ni comentes en GitHub: decido yo en Revisar.`); return; }
+  else if (a === 'gh-revisar') {
+    const x = GH[S.sis]?.prs.find(y => ghId(y) === id), rev = revisionDe(id), sha = (x?.cabeza || '').slice(0, 7);
+    pedir('github', `Revisa el pull request ${id} ("${x?.titulo}")${sha ? ` en su commit ${sha}` : ''}. Usa la herramienta impacto con las piezas que toca (${(x?.piezas || []).join(', ') || 'mira sus ficheros'}) y ${rev ? `rehaz su revisión en el modelo de ${M().sistema.nombre} (el cambio ${rev.id}, mismo id, estado "propuesto"; no crees otro)` : `crea un cambio en el modelo de ${M().sistema.nombre} (tipo cambio, con pr: "${id}")`} con el antes y el después, lo que puede romper y qué probar${sha ? `; pon en su ref la rama y el commit ${sha}` : ''}. No lo fusiones ni comentes en GitHub: decido yo en Revisar.`); return; }
   else if (a === 'gh-issue') { const x = GH[S.sis]?.issues.find(y => ghId(y) === id); pedir('github', `Estudia la issue ${id} ("${x?.titulo}") de ${M().sistema.nombre}: qué piezas afecta de verdad, dónde está el fallo (fichero:línea) y cómo lo arreglarías. Apúntalo como hallazgo en el modelo. No toques el código ni GitHub todavía.`); return; }
   else if (a === 'gh-desplegar') { pedir('github', `Prepara un despliegue de ${M().sistema.nombre}: qué commits entrarían desde el último despliegue, qué piezas cambian, qué riesgos hay y cómo se deshace. Déjalo como cambio en el modelo para que lo apruebe en Revisar. No lances nada.`); return; }
   else if (a === 'ver-agentes') { cambiarSistema('agentes'); S.lente = 'agentes'; pintar(); return; }
@@ -1932,8 +2174,6 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'carga') { pedir('medir', `Busca cuánto aguanta y cuánto tráfico recibe cada pieza de ${M().sistema.nombre} (servidores, bases de datos, cachés, colas, trabajadores). La capacidad, de una prueba de carga o de la configuración (procesos de gunicorn por su tiempo medio, tamaño del pool de la base de datos, límites de la cola); el tráfico, de los registros de acceso (si tienes uno, importar_registro lo saca solo) o del código. Apúntalo con cambiar_modelo en carga de cada pieza (capacidad, trafico, unidad, como, origen, codigo con fichero:línea). No inventes cifras: si solo sabes una, pon esa.`); return; }
   else if (a === 'medir') { pedir('medir', `Mide ${M().sistema.nombre}: si hay registros de acceso o trazas (OpenTelemetry, Jaeger), impórtalos con importar_registro o importar_trazas (pide permiso si son de producción); si no, lanza los recorridos principales o una prueba de carga, cronometra cada conexión y cada recorrido, y apunta las mediciones en PactoCode (de, a o recorrido; p50_ms, p95_ms, muestras, fuente, como, cuando). No inventes cifras: solo lo que midas.`); return; }
   else if (a === 'auditar') { pedir('auditar', `Audita ${M().sistema.nombre} y apunta los problemas en PactoCode como hallazgos (tipo seguridad, flujo, muerto, rendimiento o fiabilidad; gravedad; piezas; fichero:línea; cómo arreglarlo). Comprueba a mano cada uno antes de marcarlo como verificado.`); return; }
-  else if (a === 'cerrar-foco') { if (S.focos) delete S.focos[S.sis]; }
-  else if (a === 'ver-foco') { irAlFoco(); return; }
   else if (a === 'ir-dato') { S.lente = 'datos'; S.dato = id; }
   else if (a === 'ir-rec') { S.lente = 'recorridos'; S.rec = id; S.paso = -1; }
   pintar();
@@ -2015,7 +2255,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- modos de trabajo ---------- */
-const NLENTE = {recorridos: 'Recorridos', pantallas: 'Pantallas', datos: 'Datos', radio: 'Radio de daño', preguntas: 'Preguntas', cambios: 'Revisar cambio',
+const NLENTE = {ficheros: 'Ficheros', recorridos: 'Recorridos', pantallas: 'Pantallas', datos: 'Datos', radio: 'Radio de daño', preguntas: 'Preguntas', cambios: 'Revisar cambio',
   auditar: 'Auditar', medir: 'Medir', disenar: 'Diseñar', operar: 'Estado', alertas: 'Alertas', tareas: 'Tareas', agentes: 'Agentes', github: 'GitHub', conversacion: 'Conversación'};
 const abiertos = m => m.hallazgos.filter(h => !['arreglado', 'aceptado'].includes(h.estado));
 /* ---------- Proyectos: sistemas que van juntos ---------- */
@@ -2369,6 +2609,7 @@ const MODOS = [
   {id: 'medir', t: 'Medir', lentes: ['medir'], d: 'Tiempos, tráfico y cuellos de botella.', cuenta: m => ({n: (m.mediciones || []).length})},
   {id: 'disenar', t: 'Diseñar', lentes: ['disenar'], d: 'Proponer piezas y conexiones nuevas, ver el plan de construcción y mandar construir.',
     cuenta: m => ({n: m.piezas.filter(p => p.origen === 'diseno').length})},
+  {id: 'ficheros', t: 'Ficheros', lentes: ['ficheros'], d: 'El árbol del proyecto y cada fichero entero, de solo lectura; los .md formateados.'},
   {id: 'revisar', t: 'Revisar', lentes: ['cambios', 'github'], d: 'Cambios propuestos por la IA y pull requests de GitHub: antes y después, y tu decisión.',
     cuenta: m => ({n: porDecidir(m).length + (GH[S.sis]?.prs.length || 0)})},
   {id: 'operar', t: 'Operar', lentes: ['operar', 'alertas', 'tareas'], d: 'Máquinas, contenedores, copias, alertas y tareas programadas.',
@@ -2448,12 +2689,24 @@ function tarjetaHall(m, x, i, lineaFusion) {
     ${x.piezas?.length ? `<div class="pzs">${x.piezas.map(id => `<span class="chip">${esc(nom(id))}</span>`).join('')}</div>` : ''}
     ${x.issue ? `<a class="calc" href="${esc(x.issue)}" target="_blank" rel="noopener">Issue en GitHub</a>` : ''}
     ${lineaFusion(x)}
-    <span class="calc">${x.origen === 'firma' ? 'Lo dice el comprobador de Pacto: es seguro' : (x.verificado ? 'Comprobado a mano' : 'Sin comprobar a mano') + (x.origen ? ' · ' + esc(ORIGEN[x.origen] || x.origen) : '')}</span>
+    <span class="calc">${x.origen === 'firma' ? 'Lo dice el comprobador de Pacto: es seguro' : (x.verificado ? 'Comprobado a mano' : 'Sin comprobar a mano') + (x.origen ? ' · ' + esc(ORIGEN[x.origen] || x.origen) : '')}${vistoHall(x)}</span>
+    ${porComprobar(m, x) ? `<span class="calc" style="color:var(--cambia)" title="El código que cita ha cambiado desde la última vez que alguien vio este problema: puede que ya no pase, o que haya cambiado.">Por comprobar: su código ha cambiado desde que se vio</span>` : ''}
     ${enc}
     <div class="fila acciones-hall">${pedir}<button class="b" data-hall-det="${i}" aria-expanded="${abierto}">${abierto ? 'Menos' : 'Detalles y más acciones'}</button></div>
     ${abierto ? refs(x.codigo, 'Código') + (x.arreglo ? `<p class="ayuda" style="margin:0"><b>Cómo arreglarlo:</b> ${esc(x.arreglo)}</p>` : '')
       + (S.vivo ? `<div class="fila" style="flex-wrap:wrap;gap:6px"><button class="b" data-hest="arreglado" data-id="${i}" title="Ya no pasa: sale de la lista y queda en Arreglados.">Ya está arreglado</button><button class="b" data-hest="aceptado" data-id="${i}" title="Es así a propósito o no compensa: deja de contar como abierto.">Lo acepto así</button>${m.sistema.fuente?.ruta && !x.issue ? `<button class="b" data-act="hall-issue" data-id="${i}">Crear una issue</button>` : ''}</div>` + issueHallazgo(m, x, i) : '') : ''}
   </div>`;
+}
+/* Cuántas veces se ha visto un problema y cuándo fue la última (sus pruebas: analizar, un agente o la persona). */
+const QUIEN_VIO = {analizar: 'el análisis automático', agente: 'un agente', persona: 'tú'};
+function vistoHall(x) {
+  const p = x.pruebas || []; if (!p.length) return '';
+  const u = p[p.length - 1], f = (u.fecha || '').slice(0, 10).split('-').reverse().slice(0, 2).join('-');
+  return ` · ${p.length === 1 ? 'visto una vez' : `visto ${p.length} veces`}${f ? `, la última el ${esc(f)}` : ''}${u.quien ? ` (${esc(QUIEN_VIO[u.quien] || u.quien)})` : ''}`;
+}
+/* ¿Ha cambiado su código desde que se vio? Lo dice /api/frescura (nucleo::evidencias::por_comprobar). */
+function porComprobar(m, x) {
+  return !['arreglado', 'aceptado'].includes(x.estado) && (S.fresc?.[m.sistema.id]?.v?.por_comprobar || []).includes(x.frase);
 }
 function botonesAuditar(m) {
   return `<div class="fila" style="flex-wrap:wrap;gap:8px">${m.sistema.fuente?.ruta ? '<button class="b" data-act="analizar">Analizar de nuevo</button>' : ''}<button class="b" data-act="auditar">Pedir al agente que audite a fondo</button></div>
@@ -2776,6 +3029,23 @@ async function cargarGH(sis, fresco) {
 const NCHECK = {pasan: 'en-marcha', fallan: 'crítica', 'en curso': 'aviso', 'sin pruebas': 'info'};
 const NREV = {APPROVED: 'aprobado', CHANGES_REQUESTED: 'piden cambios', REVIEW_REQUIRED: 'falta revisión'};
 function cuandoGH(t) { if (!t) return ''; const s = (Date.now() - Date.parse(t)) / 1000; return s < 3600 ? `hace ${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} días`; }
+/* La revisión que ya hizo el agente de un PR (el cambio con su pr), y si el PR ha recibido commits después: el commit
+   revisado va en el ref del cambio. Con revisión, el botón lleva a ella en vez de pedir otra igual. */
+const EST_CAMBIO = {propuesto: 'te espera en Cambios', aplicado: 'aplicada', rechazado: 'la rechazaste'};
+const revisionDe = id => (M()?.cambios || []).find(c => c.pr === id);
+function revisionVieja(x) {
+  const rev = revisionDe(ghId(x)), sha = (x.cabeza || '').slice(0, 7);
+  if (!rev || !sha) return '';
+  const visto = (rev.ref || '').match(/\b[0-9a-f]{7,40}\b/g)?.pop();
+  return visto && !sha.startsWith(visto.slice(0, 7)) ? visto.slice(0, 7) : '';
+}
+function botonesRevision(x) {
+  const id = ghId(x), rev = revisionDe(id);
+  const pedir = (txt, prim) => `<button class="b${prim ? ' prim' : ''}" data-act="gh-revisar" data-id="${esc(id)}">${txt}</button>`;
+  if (!rev) return pedir('Pedir al agente que lo revise', true);
+  const ver = prim => `<button class="b${prim ? ' prim' : ''}" data-ircambio="${esc(rev.id)}">${prim ? 'Ver la revisión' : 'Ver la revisión anterior'}</button>`;
+  return revisionVieja(x) ? pedir('Revisarlo de nuevo', true) + ver(false) : ver(true) + pedir('Revisarlo de nuevo', false);
+}
 /* Fusionar un PR: la persona pulsa, escribe su número y lo fusiona PactoCode (/api/fusionar, github::fusionar), que
    justo antes mira en GitHub que nadie ha subido nada desde que lo vio. El agente no fusiona. Solo desde el ordenador.
    Sirve en la lente GitHub y en Revisar, en un cambio que es un PR. */
@@ -2865,7 +3135,8 @@ function panelGithub(m) {
     ${pr && problemasDe(x).length ? `<span class="calc">Cambia el código de ${problemasDe(x).length === 1 ? 'un problema abierto' : problemasDe(x).length + ' problemas abiertos'}: ${problemasDe(x).slice(0, 3).map(h => `<b>${esc(h.gravedad || '')}</b> ${esc((h.frase || '').slice(0, 90))}${(h.frase || '').length > 90 ? '…' : ''}`).join('; ')}${problemasDe(x).length > 3 ? '…' : ''}. Puede arreglarlo o empeorarlo.</span>` : ''}
     ${pr && choques(x).length ? `<span class="calc" style="color:light-dark(#8a4b00,#ffb86b)">Comparte ficheros con ${choques(x).map(([o, c]) => `<span title="${esc(c.join('\n'))}" style="text-decoration:underline dotted">#${o.numero} (${c.length})</span>`).join(', ')}: al fusionar uno, el otro puede chocar.</span>` : ''}
     ${S.gh === ghId(x) && pr ? prEnMapa(m, ghId(x)) + aprobarPR(x) : ''}
-    ${S.gh === ghId(x) ? `<div class="botones">${pr ? `<button class="b prim" data-act="gh-revisar" data-id="${esc(ghId(x))}">Pedir al agente que lo revise</button>` : `<button class="b prim" data-act="gh-issue" data-id="${esc(ghId(x))}">Pedir al agente que la estudie</button>`}<a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir en GitHub</a></div>` : ''}</div>`;
+    ${pr && revisionDe(ghId(x)) ? `<span class="calc">${revisionVieja(x) ? `<b>Hay commits nuevos</b> desde la revisión del agente (${esc(revisionVieja(x))} → ${esc(x.cabeza.slice(0, 7))})` : `Ya lo ha revisado el agente`}: ${esc(EST_CAMBIO[revisionDe(ghId(x)).estado] || revisionDe(ghId(x)).estado || '')}.</span>` : ''}
+    ${S.gh === ghId(x) ? `<div class="botones">${pr ? botonesRevision(x) : `<button class="b prim" data-act="gh-issue" data-id="${esc(ghId(x))}">Pedir al agente que la estudie</button>`}<a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir en GitHub</a></div>` : ''}</div>`;
   h += `<div><h3>Pull requests <span class="calc">${g.prs.length}</span></h3>${g.prs.length ? g.prs.map(x => tarjeta(x, true)).join('') : '<p class="calc">Ninguno abierto.</p>'}</div>`;
   h += `<div><h3>Issues <span class="calc">${g.issues.length}</span></h3>${g.issues.length ? g.issues.map(x => tarjeta(x, false)).join('') : '<p class="calc">Ninguna abierta.</p>'}</div>`;
   h += tarjetaDespliegues(g, corto);
@@ -2908,7 +3179,7 @@ function panelTareas(m) {
 $('#panel').addEventListener('click', e => {
   const ca = e.target.closest('[data-carga]'); if (ca) { S.carga = +ca.dataset.carga; pintar(); return; }
   const fa = e.target.closest('[data-fase]'); if (fa && !e.target.closest('[data-act], a')) { S.fase = S.fase === fa.dataset.fase ? null : fa.dataset.fase; pintar(); return; }
-  const gh = e.target.closest('[data-gh]'); if (gh && !e.target.closest('[data-act], a, .tarjeta')) { S.gh = S.gh === gh.dataset.gh ? null : gh.dataset.gh;
+  const gh = e.target.closest('[data-gh]'); if (gh && !e.target.closest('[data-act], [data-ircambio], a, .tarjeta')) { S.gh = S.gh === gh.dataset.gh ? null : gh.dataset.gh;
     if (S.gh && GH[S.sis]?.prs.some(x => ghId(x) === S.gh)) cargarPR(S.sis, S.gh); pintar(); return; }
   const al = e.target.closest('[data-alerta]'); if (al && !e.target.closest('[data-act], a')) { const id = al.dataset.alerta; if (S.lente !== 'alertas') { S.lente = 'alertas'; S.ultima.operar = 'alertas'; } S.alerta = S.alerta === id ? null : id; pintar(); return; }
   const ta = e.target.closest('[data-tarea]'); if (ta && !e.target.closest('[data-act], a')) { const id = ta.dataset.tarea; S.tarea = S.tarea === id ? null : id; pintar(); }
@@ -3548,6 +3819,60 @@ function enchufar(t) {
 /* ---------- Te necesita: las consolas que esperan a la persona ----------
    Lo avisa el gancho de Claude Code de cada consola (~/.claude/pactocode-aviso.sh): pide un permiso, lleva rato
    esperando o ha terminado su turno. Escribir en esa consola lo quita. */
+/* ---------- Bandeja de avisos de los agentes ----------
+   Lo que señalan (senalar) y lo que responden a una petición, de todos los proyectos, guardado en el servidor
+   (estado.json) con leído o no. Sin sistema, el servidor lo asigna por la carpeta de la sesión; si no es de ningún
+   proyecto, «Sin proyecto». Cerrar es marcar leído: no se borra. */
+const sinLeer = () => (S.senales || []).filter(x => !x.leido).length;
+function pintarBtnAvisos() {
+  const b = $('#btn-avisos'), n = sinLeer();
+  b.hidden = !S.vivo && !(S.senales || []).length;
+  b.innerHTML = 'Avisos' + (n ? `<span class="n" title="${pl(n, 'aviso sin leer', 'avisos sin leer')}">${n}</span>` : '');
+}
+function pintarBandeja() {
+  if (!$('#dlg-avisos').open) return;
+  const l = S.senales || [], g = {};
+  for (const x of l) (g[x.sis || ''] ||= []).push(x);
+  const nuevo = id => Math.max(...g[id].map(x => x.ts || 0));
+  const ids = Object.keys(g).sort((a, b) => (a === '') - (b === '') || nuevo(b) - nuevo(a));
+  $('#av-lista').innerHTML = ids.length ? ids.map(id => {
+    const xs = [...g[id]].reverse(), n = xs.filter(x => !x.leido).length;
+    const nom = id ? (MOD[id]?.sistema.nombre || id) : 'Sin proyecto';
+    return `<section class="sen-grupo" data-grupo="${esc(id)}"><h3><span class="punto" style="--c:${id ? colorSis(id) : 'var(--line)'}"></span>${esc(nom)}
+      <span class="calc">${n ? pl(n, 'sin leer', 'sin leer') : 'todo leído'}</span>${n ? `<button class="b" data-senal-leido-sis="${esc(id)}" style="margin-left:auto">Marcar todo leído</button>` : ''}</h3>
+      ${xs.map(x => `<div class="sen ${x.leido ? 'leido' : ''}" data-senal="${x.id}">
+        ${x.texto ? `<p>${enlazarCitas(x.texto, id || S.sis)}</p>` : x.piezas?.length ? `<p>Te señala ${pl(x.piezas.length, 'pieza', 'piezas')} en el mapa.</p>` : ''}
+        <span class="calc">${esc(cuandoT(x.ts))}${x.peticion ? ` · respuesta a la petición ${esc(String(x.peticion))}` : ''}${x.carpeta ? ` · desde ${esc(x.carpeta.replace(/^\/home\/[^/]+/, '~'))}` : ''}</span>
+        <div class="botones">${id && MOD[id] ? `<button class="b prim" data-senal-ver="${x.id}">Verlo en el mapa</button>` : ''}${x.leido ? '' : `<button class="b" data-senal-leido="${x.id}">Leído</button>`}</div>
+      </div>`).join('')}</section>`;
+  }).join('') : '<p class="calc">Ningún agente te ha señalado nada todavía.</p>';
+}
+function leerSenales(q) {
+  const ids = new Set(q.ids || []);
+  for (const x of S.senales || []) if (ids.has(x.id) || (q.sis != null && (x.sis || '') === q.sis)) x.leido = true;
+  pintarBtnAvisos(); pintarBandeja(); pintar();
+  fetch('/api/leido', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(q)}).catch(() => {});
+}
+$('#btn-avisos').addEventListener('click', () => { $('#dlg-avisos').showModal(); pintarBandeja(); });
+$('#dlg-avisos').addEventListener('click', e => {
+  const t = e.target;
+  if (t === $('#dlg-avisos') || t.closest('#av-cerrar') || t.closest('[data-cita]')) return $('#dlg-avisos').close();
+  const v = t.closest('[data-senal-ver]'), l = t.closest('[data-senal-leido]'), g = t.closest('[data-senal-leido-sis]');
+  if (l) leerSenales({ids: [+l.dataset.senalLeido]});
+  else if (g) leerSenales({sis: g.dataset.senalLeidoSis});
+  else if (v) {
+    const f = (S.senales || []).find(x => x.id === +v.dataset.senalVer); if (!f) return;
+    $('#dlg-avisos').close(); S.focoVer = f.id;
+    if (!f.leido) leerSenales({ids: [f.id]});
+    irAlFoco(f);
+  }
+});
+function ponerSenales(l) {
+  const antes = JSON.stringify(focoDe(S.sis) || null);
+  S.senales = l; pintarBtnAvisos(); pintarBandeja();
+  if (JSON.stringify(focoDe(S.sis) || null) !== antes) pintar();
+}
+
 const avisoDe = id => (S.avisos || []).find(a => a.id === id);
 function pintarAvisos() {
   const n = (S.avisos || []).length;
@@ -3978,9 +4303,11 @@ function avisoFrescura(m) {
   if (S.vivo && (!f || (Date.now() - f.t > 45000 && !f.leyendo))) {
     S.fresc[id] = {...(f || {}), t: Date.now(), leyendo: true};
     fetch('/api/frescura?sis=' + encodeURIComponent(id)).then(r => r.json()).then(v => {
-      const antes = S.fresc[id]?.v?.aviso; S.fresc[id] = {t: Date.now(), v};
+      const antes = S.fresc[id]?.v?.aviso, antesPC = S.fresc[id]?.v?.por_comprobar; S.fresc[id] = {t: Date.now(), v};
       const h = v?.ahora; if (h && S.headCopia[id] && h !== S.headCopia[id]) cargarGH(id, true); if (h) S.headCopia[id] = h;
       if ((v?.aviso || null) !== (antes || null) && S.sis === id && !S.inicio) pintarCabecera();
+      // Los problemas "por comprobar" se pintan en Auditar: si cambian, se repinta el panel.
+      if (JSON.stringify(v?.por_comprobar || []) !== JSON.stringify(antesPC || []) && S.sis === id && !S.inicio && S.lente === 'auditar') pintarPanel();
     }).catch(() => { S.fresc[id] = {t: Date.now(), v: null}; });
   }
   const v = f?.v; if (!v?.aviso) return '';
@@ -4334,7 +4661,7 @@ async function conectar() {
   if (!S.rec && M()) S.rec = M().recorridos[0]?.id || null;
   pintar();
   const es = new EventSource('/api/eventos'); const pill = $('#vivo');
-  es.onopen = () => { const antes = S.vivo; S.vivo = true; pill.hidden = false; pill.className = 'vivo'; pill.textContent = 'En vivo'; avisarSeleccion(); $('#btn-abrir').hidden = false; $('#btn-mapa').hidden = false; $('#btn-correo').hidden = S.puerta === 'aparato';
+  es.onopen = () => { const antes = S.vivo; S.vivo = true; pill.hidden = false; pill.className = 'vivo'; pill.textContent = 'En vivo'; avisarSeleccion(); $('#btn-abrir').hidden = false; $('#btn-mapa').hidden = false; $('#btn-correo').hidden = S.puerta === 'aparato'; pintarBtnAvisos();
     $('#franja').hidden = false; document.body.classList.add('con-franja');
     // Lo pintado antes de conectar no tenía los botones de Claude ni GitHub: se repinta al conectar.
     if (!antes) pintar();
@@ -4342,10 +4669,12 @@ async function conectar() {
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
       document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarVentanas(); pintarFranja(); pintarActividad();
       fetch('/api/avisos').then(r => r.json()).then(l => { S.avisos = l; pintarAvisos(); }).catch(() => {});
+      fetch('/api/senales').then(r => r.json()).then(ponerSenales).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/tareas').then(r => r.json()).then(l => { S.tareas = l; if (S.inicio) pintarInicio(); }).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
   es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('avisos', ev => { S.avisos = JSON.parse(ev.data); pintarAvisos(); });
+  es.addEventListener('senales', ev => ponerSenales(JSON.parse(ev.data)));
   es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); Object.keys(TERMS).forEach(aTamReal); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
@@ -4372,12 +4701,12 @@ async function conectar() {
   es.addEventListener('foco', ev => {
     const f = JSON.parse(ev.data);
     // Lo que señala el agente no te cambia de proyecto ni de pestaña: con varias sesiones trabajando, la pantalla saltaba
-    // sola mientras mirabas otra cosa. Se guarda en su proyecto (su panel, sus piezas resaltadas y "Verlo"); si es de
-    // otro, el aviso flotante y la franja dicen de cuál.
-    const sis = f.sis && MOD[f.sis] ? f.sis : S.sis;
-    (S.focos ||= {})[sis] = {...f, sis, t: Date.now()};
-    if (f.texto) franjaMsg(enlazarCitas(f.texto, sis), sis);
-    pintar(); if (f.texto) toast(f.texto, sis === S.sis && !S.inicio ? 'El agente te señala algo' : `El agente, en ${MOD[sis]?.sistema.nombre || sis}`);
+    // sola mientras mirabas otra cosa. Va a la bandeja de avisos con el proyecto que le dio el servidor (nunca el que
+    // miras); el aviso flotante y la franja dicen de cuál.
+    const sis = f.sis || '';
+    if (f.id != null && !(S.senales || []).some(x => x.id === f.id)) ponerSenales([...(S.senales || []), f]);
+    if (f.texto) franjaMsg(enlazarCitas(f.texto, sis || S.sis), sis);
+    pintar(); if (f.texto) toast(f.texto, sis && sis === S.sis && !S.inicio ? 'El agente te señala algo' : sis ? `El agente, en ${MOD[sis]?.sistema.nombre || sis}` : 'Un agente, sin proyecto');
   });
 }
 

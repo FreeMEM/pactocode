@@ -13,7 +13,7 @@ use axum::{Json, Router};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -45,6 +45,10 @@ pub struct Estado {
     pub eventos: Mutex<HashMap<u64, String>>,
     /// Las sesiones de Claude conectadas por MCP: proceso de Claude -> (último latido, carpeta).
     pub latidos: Mutex<HashMap<u32, (u64, String)>>,
+    /// La bandeja de avisos: lo que los agentes te han señalado (senalar y las respuestas a peticiones), de todos los
+    /// proyectos, con leído o no. Se guarda en estado.json; los 200 últimos.
+    pub senales: Mutex<Vec<Value>>,
+    siguiente_senal: std::sync::atomic::AtomicU64,
     tx: broadcast::Sender<(String, String)>,
 }
 
@@ -67,6 +71,9 @@ impl Estado {
         let decisiones: Map<String, Value> = guardado["decisiones"].as_object().cloned().unwrap_or_default();
         let visto: Map<String, Value> = guardado["visto"].as_object().cloned().unwrap_or_default();
         let siguiente = peticiones.iter().filter_map(|p| p["id"].as_u64()).max().unwrap_or(0) + 1;
+        let senales: Vec<Value> = guardado["senales"].as_array().cloned().unwrap_or_default();
+        let siguiente_senal = guardado["siguiente_senal"].as_u64()
+            .max(senales.iter().filter_map(|s| s["id"].as_u64()).max().map(|n| n + 1)).unwrap_or(1);
         Arc::new(Estado {
             base,
             datos,
@@ -84,6 +91,8 @@ impl Estado {
             latidos: Default::default(),
             visto: Mutex::new(visto),
             remoto: AtomicBool::new(false),
+            senales: Mutex::new(senales),
+            siguiente_senal: std::sync::atomic::AtomicU64::new(siguiente_senal),
             tx: broadcast::channel(256).0,
         })
     }
@@ -221,7 +230,7 @@ impl Estado {
         };
         self.guardar_estado();
         self.emitir("peticiones", &json!(*self.peticiones.lock().unwrap()));
-        self.emitir("foco", &json!({"texto": respuesta, "sis": sis}));
+        self.senal(json!({"texto": respuesta, "sis": sis, "peticion": id}), None);
         Ok(())
     }
 
@@ -241,11 +250,74 @@ impl Estado {
     }
 
     pub fn guardar_estado(&self) {
-        let v = json!({"peticiones": *self.peticiones.lock().unwrap(), "decisiones": *self.decisiones.lock().unwrap(), "visto": *self.visto.lock().unwrap()});
+        let v = json!({"peticiones": *self.peticiones.lock().unwrap(), "decisiones": *self.decisiones.lock().unwrap(), "visto": *self.visto.lock().unwrap(),
+            "senales": *self.senales.lock().unwrap(), "siguiente_senal": self.siguiente_senal.load(Ordering::Relaxed)});
         let tmp = self.datos.join("estado.json.tmp");
         if std::fs::write(&tmp, serde_json::to_string_pretty(&v).unwrap()).is_ok() {
             let _ = std::fs::rename(&tmp, self.datos.join("estado.json"));
         }
+    }
+
+    /// El sistema abierto cuya carpeta contiene esta, el más concreto (pacto contiene pactocode: desde
+    /// pactocode/app es pactocode). Vacío si ninguno: «Sin proyecto». Nunca el que la persona está mirando.
+    pub fn sistema_de_carpeta(&self, carpeta: &Path) -> String {
+        let c = carpeta.canonicalize().unwrap_or_else(|_| carpeta.to_path_buf());
+        self.modelos.lock().unwrap().iter()
+            .filter_map(|(id, m)| {
+                let r = m["sistema"]["fuente"]["ruta"].as_str().filter(|r| !r.is_empty())?;
+                let r = Path::new(r).canonicalize().unwrap_or_else(|_| PathBuf::from(r));
+                c.starts_with(&r).then(|| (r.components().count(), id.clone()))
+            })
+            .max().map(|(_, id)| id).unwrap_or_default()
+    }
+
+    /// Un aviso de un agente a la bandeja: se le asigna su proyecto (el que dice, si existe; si no, el de la carpeta
+    /// de la sesión), se guarda sin leer y se enseña en las pantallas (evento foco: aviso flotante y piezas).
+    pub fn senal(&self, mut f: Value, carpeta: Option<&Path>) -> Value {
+        if !f.is_object() {
+            f = json!({});
+        }
+        let dicho = f["sis"].as_str().filter(|s| self.modelos.lock().unwrap().contains_key(*s)).map(String::from);
+        let sis = dicho.unwrap_or_else(|| carpeta.map(|c| self.sistema_de_carpeta(c)).unwrap_or_default());
+        let o = f.as_object_mut().unwrap();
+        o.insert("sis".into(), json!(sis));
+        o.insert("id".into(), json!(self.siguiente_senal.fetch_add(1, Ordering::Relaxed)));
+        o.insert("ts".into(), json!(ts()));
+        o.insert("leido".into(), json!(false));
+        o.remove("carpeta");
+        if let Some(c) = carpeta {
+            o.insert("carpeta".into(), json!(c.to_string_lossy()));
+        }
+        {
+            let mut l = self.senales.lock().unwrap();
+            l.push(f.clone());
+            let sobra = l.len().saturating_sub(200);
+            l.drain(..sobra);
+        }
+        self.guardar_estado();
+        self.emitir("foco", &f);
+        self.emitir("senales", &self.senales());
+        f
+    }
+
+    pub fn senales(&self) -> Value {
+        json!(*self.senales.lock().unwrap())
+    }
+
+    /// Marca leídos los avisos que se dicen (`ids`) o todos los de un proyecto (`sis`, vacío = «Sin proyecto»). No borra.
+    pub fn leer(&self, v: &Value) {
+        let ids: HashSet<u64> = v["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64()).collect()).unwrap_or_default();
+        let sis = v["sis"].as_str();
+        {
+            let mut l = self.senales.lock().unwrap();
+            for s in l.iter_mut() {
+                if s["id"].as_u64().is_some_and(|i| ids.contains(&i)) || sis.is_some_and(|x| s["sis"].as_str().unwrap_or("") == x) {
+                    s["leido"] = json!(true);
+                }
+            }
+        }
+        self.guardar_estado();
+        self.emitir("senales", &self.senales());
     }
 
     pub fn remoto(&self) -> bool {
@@ -596,6 +668,13 @@ async fn correo(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderMa
     }
 }
 
+async fn senales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    sin_cache(Json(e.senales()))
+}
+
 async fn avisos(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) {
         return StatusCode::FORBIDDEN.into_response();
@@ -845,6 +924,49 @@ async fn github_pr(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Qu
 }
 
 /// Unas líneas de código alrededor de una cita del modelo (solo lo citado, dentro del sistema, con secretos tapados).
+/// El modo Ficheros: el árbol (`/api/ficheros`), un fichero entero (`/leer`) y los bytes de una imagen (`/crudo`). Solo
+/// lectura y solo dentro de las carpetas del proyecto (nucleo::ficheros).
+async fn ficheros(State(e): State<Arc<Estado>>, h: HeaderMap, ruta: axum::http::Uri, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (sis, r) = (q.get("sis").cloned().unwrap_or_default(), q.get("ruta").cloned().unwrap_or_default());
+    let Some(m) = e.modelos.lock().unwrap().get(&sis).cloned() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let que = ruta.path().to_string();
+    if que == "/api/ficheros/crudo" {
+        return match tokio::task::spawn_blocking(move || nucleo::ficheros::crudo(&m, &r)).await {
+            Ok(Ok((b, tipo))) => {
+                let mut res = (StatusCode::OK, b).into_response();
+                let hs = res.headers_mut();
+                hs.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(tipo));
+                hs.insert("x-content-type-options", header::HeaderValue::from_static("nosniff"));
+                hs.insert(header::CONTENT_SECURITY_POLICY, header::HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; script-src 'none'"));
+                hs.insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
+                res
+            }
+            Ok(Err(err)) => (StatusCode::NOT_FOUND, err).into_response(),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+    }
+    let v = tokio::task::spawn_blocking(move || if que == "/api/ficheros/leer" { nucleo::ficheros::leer(&m, &r) } else { Ok(nucleo::ficheros::arbol(&m)) }).await;
+    match v {
+        Ok(Ok(v)) => sin_cache(Json(v)),
+        Ok(Err(err)) => sin_cache(Json(json!({"error": err}))),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// El editor elegido en esta máquina y los que hay instalados.
+async fn editor(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let datos = e.datos.clone();
+    sin_cache(Json(tokio::task::spawn_blocking(move || crate::editor::elegido(&datos)).await.unwrap_or_default()))
+}
+
 async fn fragmento(State(e): State<Arc<Estado>>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
     if !propia(&e, &h) {
         return StatusCode::FORBIDDEN.into_response();
@@ -1072,7 +1194,12 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
-        "/api/foco" => e.emitir("foco", &v),
+        "/api/foco" => {
+            let carpeta = v["carpeta"].as_str().filter(|c| !c.is_empty()).map(PathBuf::from);
+            let f = e.senal(v, carpeta.as_deref());
+            return sin_cache(Json(f));
+        }
+        "/api/leido" => e.leer(&v),
         "/api/peticion" => {
             let n = e.pedir(v);
             return sin_cache(Json(json!({"id": n})));
@@ -1187,6 +1314,35 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
             }).await.unwrap_or_else(|_| Err("Falló la tarea.".into()));
             return match r {
                 Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
+        "/api/editor" | "/api/editor/abrir" if por_aparato => return StatusCode::FORBIDDEN.into_response(),
+        "/api/editor" => {
+            let datos = e.datos.clone();
+            let r = tokio::task::spawn_blocking(move || crate::editor::guardar(&datos, v["editor"].as_str().unwrap_or(""), v["otra"].as_str().unwrap_or("")))
+                .await.unwrap_or_else(|_| Err("Falló al guardar.".into()));
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
+        "/api/editor/abrir" => {
+            let Some(m) = e.modelos.lock().unwrap().get(v["sis"].as_str().unwrap_or("")).cloned() else {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error": "No conozco ese proyecto."}))).into_response();
+            };
+            let datos = e.datos.clone();
+            let r = tokio::task::spawn_blocking(move || {
+                let carpeta = m["sistema"]["fuente"]["ruta"].as_str().filter(|c| std::path::Path::new(c).is_dir())
+                    .ok_or("Este proyecto no tiene su carpeta en esta máquina.")?.to_string();
+                let f = match v["ruta"].as_str().filter(|r| !r.is_empty()) {
+                    Some(r) => Some(nucleo::ficheros::absoluta(&m, r)?.to_string_lossy().into_owned()),
+                    None => None,
+                };
+                crate::editor::abrir(&datos, &carpeta, f.as_deref(), v["linea"].as_u64().map(|l| l as usize))
+            }).await.unwrap_or_else(|_| Err("Falló al abrir el editor.".into()));
+            return match r {
+                Ok(()) => sin_cache(Json(json!({"ok": true}))),
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
@@ -1310,6 +1466,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminales", get(terminales))
         .route("/api/barras", get(barras))
         .route("/api/avisos", get(avisos))
+        .route("/api/senales", get(senales))
         .route("/api/correo/cuentas", get(correo))
         .route("/api/correo/carpetas", get(correo))
         .route("/api/correo/lista", get(correo))
@@ -1342,6 +1499,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/decision", post(recibir))
         .route("/api/visto", post(recibir))
         .route("/api/foco", post(recibir))
+        .route("/api/leido", post(recibir))
         .route("/api/peticion", post(recibir))
         .route("/api/latido", post(recibir))
         .route("/api/recogida", post(recibir))
@@ -1366,6 +1524,11 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/github", get(github))
         .route("/api/inventario", get(inventario))
         .route("/api/fragmento", get(fragmento))
+        .route("/api/ficheros", get(ficheros))
+        .route("/api/ficheros/leer", get(ficheros))
+        .route("/api/ficheros/crudo", get(ficheros))
+        .route("/api/editor", get(editor).post(recibir))
+        .route("/api/editor/abrir", post(recibir))
         .route("/api/github/pr", get(github_pr))
         .route("/api/captura", get(captura))
         .with_state(e.clone());
@@ -1393,4 +1556,94 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
     vigilar_pacto(e.clone());
     vigilar(e);
     true
+}
+
+#[cfg(test)]
+mod pruebas_senales {
+    use super::*;
+
+    fn estado(nombre: &str) -> (Arc<Estado>, PathBuf) {
+        let d = std::env::temp_dir().join(format!("pactocode-senales-{nombre}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let e = Estado::nuevo(d.clone(), d.clone(), 0);
+        {
+            let mut m = e.modelos.lock().unwrap();
+            for (id, ruta) in [("pacto", "/x/pacto"), ("pactocode", "/x/pacto/pactocode"), ("tachyon", "/x/tachyon")] {
+                m.insert(id.into(), json!({"sistema": {"id": id, "nombre": id, "fuente": {"ruta": ruta}}}));
+            }
+        }
+        (e, d)
+    }
+
+    #[test]
+    fn sin_sistema_va_al_de_su_carpeta_el_mas_concreto() {
+        let (e, d) = estado("carpeta");
+        let s = |c: &str| e.senal(json!({"texto": "hola"}), Some(Path::new(c)))["sis"].as_str().unwrap().to_string();
+        assert_eq!(s("/x/pacto/pactocode/app"), "pactocode");
+        assert_eq!(s("/x/pacto/pactocode"), "pactocode");
+        assert_eq!(s("/x/pacto/docs"), "pacto");
+        assert_eq!(s("/x/tachyon"), "tachyon");
+        assert_eq!(s("/x/pactocode-otro"), "", "una carpeta que solo empieza igual no es de pacto");
+        assert_eq!(s("/otra"), "", "fuera de todo proyecto: Sin proyecto");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn un_sistema_que_existe_se_respeta_y_uno_que_no_se_deduce() {
+        let (e, d) = estado("respeta");
+        assert_eq!(e.senal(json!({"texto": "a", "sis": "tachyon"}), Some(Path::new("/x/pacto")))["sis"], "tachyon");
+        assert_eq!(e.senal(json!({"texto": "a", "sis": "nada"}), Some(Path::new("/x/pacto")))["sis"], "pacto");
+        assert_eq!(e.senal(json!({"texto": "a"}), None)["sis"], "");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn leido_no_borra_y_sobrevive_a_reiniciar() {
+        let (e, d) = estado("leido");
+        let a = e.senal(json!({"texto": "uno"}), Some(Path::new("/x/tachyon")));
+        e.senal(json!({"texto": "dos"}), Some(Path::new("/x/pacto")));
+        assert_eq!(a["leido"], false);
+        assert!(a["id"].as_u64().is_some() && a["ts"].as_u64().is_some());
+        assert_eq!(a["carpeta"], "/x/tachyon", "se ve qué sesión lo dijo");
+        e.leer(&json!({"ids": [a["id"]]}));
+        let l = e.senales();
+        assert_eq!(l.as_array().unwrap().len(), 2, "marcar leído no borra");
+        assert_eq!(l[0]["leido"], true);
+        assert_eq!(l[1]["leido"], false);
+        e.leer(&json!({"sis": "pacto"}));
+        drop(e);
+        let e2 = Estado::nuevo(d.clone(), d.clone(), 0);
+        let l = e2.senales();
+        assert_eq!(l.as_array().unwrap().len(), 2, "la bandeja sigue tras reiniciar");
+        assert!(l.as_array().unwrap().iter().all(|s| s["leido"] == true));
+        let n = e2.senal(json!({"texto": "tres"}), None);
+        assert!(n["id"].as_u64() > a["id"].as_u64(), "los números no se repiten tras reiniciar");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn la_bandeja_guarda_los_200_ultimos() {
+        let (e, d) = estado("tope");
+        for i in 0..205 {
+            e.senal(json!({"texto": format!("n{i}")}), None);
+        }
+        let l = e.senales();
+        assert_eq!(l.as_array().unwrap().len(), 200);
+        assert_eq!(l[0]["texto"], "n5");
+        assert_eq!(l[199]["texto"], "n204");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn la_respuesta_de_una_peticion_entra_en_la_bandeja() {
+        let (e, d) = estado("peticion");
+        let id = e.pedir(json!({"sis": "tachyon", "texto": "estudia"}));
+        e.resolver(id, "Hecho, mira server.rs:10").unwrap();
+        let l = e.senales();
+        assert_eq!(l[0]["sis"], "tachyon");
+        assert_eq!(l[0]["texto"], "Hecho, mira server.rs:10");
+        assert_eq!(l[0]["peticion"], id);
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

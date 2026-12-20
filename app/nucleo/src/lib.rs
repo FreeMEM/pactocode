@@ -18,11 +18,15 @@ pub mod django;
 pub mod flujos;
 pub mod diferencia;
 pub mod mapa;
+pub mod busqueda;
+pub mod evidencias;
+pub mod secretos;
 pub mod operar;
 pub mod pacto;
 pub mod permisos;
 pub mod rutas;
 pub mod fragmento;
+pub mod ficheros;
 pub mod vivo;
 
 use serde_json::{json, Map, Value};
