@@ -293,7 +293,7 @@ pub fn estado_consola(e: &Estado, t: &Value) -> Option<String> {
 fn ajustes(e: &Estado) -> Value {
     let mut v: Value = std::fs::read_to_string(e.datos.join("cuentas.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
     if !v["reglas"].is_array() {
-        v["reglas"] = json!([{"github": "FreeMEM", "correo": "devel@freemem.space"}, {"github": "Empresa-Ejemplo-S-L", "correo": "*@ejemplo.com"}]);
+        v["reglas"] = json!([]);
     }
     if !v["proyectos"].is_object() {
         v["proyectos"] = json!({});
