@@ -28,7 +28,8 @@ Cada hecho dice de dónde sale, en el campo `origen`, para que la interfaz disti
   "piezas":  [{"id": "", "nombre": "", "tipo": "", "capa": "", "que": "", "codigo": [], "origen": ""}],
   "conexiones": [{"de": "", "a": "", "efecto": "", "protocolo": "", "lleva": "", "codigo": [], "origen": ""}],
   "datos":   [{"id": "", "nombre": "", "sensible": false, "donde": [""], "vida": "", "ven": [""], "sale_fuera": "", "codigo": [], "origen": ""}],
-  "promesas":[{"id": "", "frase": "", "cumple": [], "pruebas": [], "estado": "comprobada | parcial | sin prueba | rota"}],
+  "promesas":[{"id": "", "frase": "", "cumple": [], "pruebas": [], "estado": "comprobada | parcial | sin prueba | rota",
+              "comprobaciones": [{"fecha": "AAAA-MM-DD", "commit": "", "quien": "agente | persona", "estado": ""}]}],
   "roles":   [{"id": "", "nombre": "", "puede": [""], "codigo": []}],
   "recorridos": [{"id": "", "nombre": "", "pasos": [
       {"de": "", "a": "", "tipo": "peticion | respuesta | datos | evento | externo | senal",
@@ -40,7 +41,8 @@ Cada hecho dice de dónde sale, en el campo `origen`, para que la interfaz disti
                  "frase": "", "piezas": [], "codigo": [], "verificado": false, "arreglo": "", "estado": "abierto | arreglado | aceptado", "auto": false,
                  "pruebas": [{"donde": "ruta:línea", "commit": "", "fecha": "AAAA-MM-DD", "quien": "analizar | agente | persona"}]}],
   "mediciones": [{"de": "", "a": "", "pieza": "", "recorrido": "", "p50_ms": 0, "p95_ms": 0, "max_ms": 0, "muestras": 0,
-                  "fuente": "prueba | traza | registro | estimacion", "cuando": "", "como": "", "trafico": 0}],
+                  "fuente": "prueba | traza | registro | estimacion", "cuando": "", "como": "", "trafico": 0, "commit": "",
+                  "antes": [{"cuando": "", "p50_ms": 0, "p95_ms": 0, "muestras": 0, "fuente": "", "commit": ""}]}],
   "pantallas": [{"id": "", "nombre": "", "ruta": "", "pieza": "", "captura": "fichero en capturas/", "que": "",
                  "zonas": [{"nombre": "", "hace": "", "caja": [0, 0, 0, 0], "recorrido": "", "piezas": []}]}],
   "tareas":  [{"id": "", "nombre": "", "cuando": "cada día a las 03:00", "pieza": "donde corre", "piezas": ["a qué afecta"],
@@ -89,6 +91,19 @@ Reglas:
   commit son los de la última, solo cambia su fecha. Uno aceptado sigue aceptado; uno arreglado que se vuelve a ver se
   reabre. Un problema abierto cuyo código citado ha cambiado desde el commit de su última prueba (o, sin pruebas, desde
   `sistema.fuente.commit`) queda **por comprobar**: lo dicen `/api/frescura` (`por_comprobar`), Auditar y el mapa.
+- Una promesa lleva en `comprobaciones` cada vez que alguien la miró: `{fecha, commit, quien, estado}` (el estado en que
+  la dejó). Tampoco se escribe a mano: `cambiar_modelo` la añade al poner o ajustar una promesa con `estado` (`quien` en
+  el valor dice quién, por defecto agente, y no se guarda en la promesa), y la conserva aunque la promesa se sustituya
+  entera. Ojo: `pruebas` de una promesa no es esto, sino dónde está el test que la cubre. Una promesa cuyo código o
+  prueba citados (`codigo`, `cumple`, `pruebas`, `prueba`, también "fichero:línea" dentro de un texto) ha cambiado desde
+  su última comprobación (o desde `sistema.fuente.commit`) queda **por comprobar** (`promesas_por_comprobar`, con su id o
+  su frase), aunque estuviera comprobada.
+- Una medición de lo mismo (el mismo recorrido, la misma conexión `de→a` o la misma pieza) no pisa la anterior sin
+  más: la nueva la sustituye y la vieja pasa a `antes` (`{cuando, p50_ms, p95_ms, max_ms, muestras, fuente, commit}`, las
+  10 últimas), para ver si mejora o empeora. `cambiar_modelo` le pone `commit` (el de ahora) si no lo trae; las de
+  `importar_registro` e `importar_trazas` no lo llevan, porque miden lo que corre en producción, y solo juntan con las de
+  su misma fuente. Una medición con `commit` cuyo código (el de sus piezas o los pasos de su recorrido) ha cambiado
+  desde entonces queda **por comprobar** (`mediciones_por_comprobar`: su recorrido, `de→a` o su pieza).
 - Los ids son cortos y estables: la interfaz los usa para enlazar piezas, datos, recorridos y cambios.
 - Ningún texto lleva HTML: la interfaz lo escapa todo.
 - Un recorrido solo usa piezas que existen en `piezas`.

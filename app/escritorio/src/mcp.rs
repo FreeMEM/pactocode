@@ -373,12 +373,17 @@ fn cambio_de_otro(propia: &str, otros: &[(String, String, String)], cambio: &Val
 /// Aplica las operaciones de cambiar_modelo sobre el modelo en memoria (sin guardar) y dice qué hizo con cada una.
 fn aplicar_operaciones(m: &mut Value, a: &Value) -> Result<Vec<String>, String> {
     let mut hecho = Vec::new();
-    // El commit de ahora, para las pruebas de los hallazgos: solo se pregunta a git si hace falta.
-    let commit = a["operaciones"].as_array().is_some_and(|o| o.iter().any(|x| x["tipo"] == "hallazgo" && x["op"] == "poner"))
+    // El commit de ahora, para las pruebas de los hallazgos, las comprobaciones de las promesas y las mediciones: solo
+    // se pregunta a git si hace falta.
+    let commit = a["operaciones"].as_array().is_some_and(|o| o.iter().any(|x| matches!(x["tipo"].as_str(), Some("hallazgo" | "promesa" | "medicion"))
+        && matches!(x["op"].as_str(), Some("poner" | "ajustar"))))
         .then(|| nucleo::evidencias::commit_del(m)).flatten();
+    let hoy = nucleo::busqueda::fecha(nucleo::busqueda::hoy());
     for op in a["operaciones"].as_array().ok_or("Faltan las operaciones.")? {
         let (tipo, accion) = (op["tipo"].as_str().unwrap_or(""), op["op"].as_str().unwrap_or(""));
-        let valor = op.get("valor").cloned().unwrap_or(json!({}));
+        let mut valor = op.get("valor").cloned().unwrap_or(json!({}));
+        // Quién comprueba una promesa (por defecto, agente): no se guarda en ella, sino en su comprobación.
+        let quien = if tipo == "promesa" { valor.as_object_mut().and_then(|o| o.remove("quien")).and_then(|q| q.as_str().map(String::from)) } else { None };
         if tipo == "sistema" && matches!(accion, "poner" | "ajustar") {
             if let (Some(s), Some(v)) = (m["sistema"].as_object_mut(), valor.as_object()) {
                 s.extend(v.clone());
@@ -406,10 +411,19 @@ fn aplicar_operaciones(m: &mut Value, a: &Value) -> Result<Vec<String>, String> 
         let km = mostrar(&k);
         // Un problema que ya estaba (la misma frase, o el mismo sitio contado parecido) no se repite: suma una prueba.
         if tipo == "hallazgo" && accion == "poner" {
-            let (commit, hoy) = (commit.clone(), nucleo::busqueda::fecha(nucleo::busqueda::hoy()));
             hecho.push(nucleo::evidencias::poner(lista, valor, commit.as_deref(), &hoy));
             continue;
         }
+        // Una medición de lo mismo no pisa la anterior sin más: la deja en su lista antes, para ver si mejora.
+        if tipo == "medicion" && accion == "poner" {
+            hecho.push(nucleo::evidencias::medir(lista, valor, commit.as_deref()));
+            continue;
+        }
+        // Poner o ajustar una promesa con su estado es haberla comprobado: se apunta quién, cuándo y en qué commit, y
+        // se guardan las comprobaciones de antes aunque se sustituya entera.
+        let comprueba = tipo == "promesa" && matches!(accion, "poner" | "ajustar") && valor.get("estado").is_some();
+        let previas = i.map(|i| lista[i]["comprobaciones"].clone()).filter(Value::is_array);
+        let n_antes = lista.len();
         match (accion, i) {
             ("poner", None) => {
                 lista.push(valor);
@@ -442,6 +456,14 @@ fn aplicar_operaciones(m: &mut Value, a: &Value) -> Result<Vec<String>, String> 
             }
             ("ajustar" | "quitar", None) => return Err(format!("No existe {tipo} {km}.")),
             _ => return Err(format!("Operación desconocida: {accion}. Usa poner, ajustar o quitar.")),
+        }
+        if comprueba {
+            let j = i.unwrap_or(n_antes);
+            if let Some(p) = m[nombre_lista].get_mut(j) {
+                if let (Some(v), false) = (previas, p["comprobaciones"].is_array()) { p["comprobaciones"] = v; }
+                nucleo::evidencias::comprobar(p, quien.as_deref().unwrap_or("agente"), commit.as_deref(), &hoy);
+                if let (Some(r), Some(h)) = (nucleo::evidencias::resumen_promesa(p), hecho.last_mut()) { *h += &format!(" ({r})"); }
+            }
         }
     }
     Ok(hecho)
@@ -763,7 +785,7 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "ver_modelo", "description": "Devuelve el modelo de un sistema (formato en pactocode/FORMATO.md). Por defecto el fichero fuente, que es lo que se edita; con fusionado=true, lo que ve la pantalla, con lo añadido por el análisis automático.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fusionado": {"type": "boolean"}}, "required": ["sistema"]}},
-        {"name": "cambiar_modelo", "description": "Cambia un sistema con una lista de operaciones y lo guarda. Se valida entero antes de guardar: si algo no cuadra (una conexión a una pieza que no existe, un recorrido roto), no se guarda nada y se devuelven los problemas. La pantalla del usuario se actualiza sola y resalta lo que cambió. Poner un hallazgo que ya estaba (la misma frase, o el mismo sitio contado parecido) no lo repite: le suma una prueba (quién, cuándo, en qué commit); pon \"quien\": \"persona\" en el valor si lo vio la persona (por defecto, agente). Así se sabe cuántas veces se ha visto y si su código ha cambiado desde entonces (por comprobar).",
+        {"name": "cambiar_modelo", "description": "Cambia un sistema con una lista de operaciones y lo guarda. Se valida entero antes de guardar: si algo no cuadra (una conexión a una pieza que no existe, un recorrido roto), no se guarda nada y se devuelven los problemas. La pantalla del usuario se actualiza sola y resalta lo que cambió. Poner un hallazgo que ya estaba (la misma frase, o el mismo sitio contado parecido) no lo repite: le suma una prueba (quién, cuándo, en qué commit); pon \"quien\": \"persona\" en el valor si lo vio la persona (por defecto, agente). Así se sabe cuántas veces se ha visto y si su código ha cambiado desde entonces (por comprobar). Poner o ajustar una promesa con su estado apunta una comprobación (quién, cuándo, commit, estado; también con \"quien\"), que se conserva aunque la sustituyas. Poner una medición de lo mismo (recorrido, de→a o pieza) guarda la anterior en antes, para comparar, y le pone el commit de ahora.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "operaciones": {"type": "array", "items": operacion}}, "required": ["sistema", "operaciones"]}},
         {"name": "crear_sistema", "description": "Crea un sistema nuevo a partir de un modelo completo (al menos sistema.id, sistema.nombre, capas y piezas).",
          "inputSchema": {"type": "object", "properties": {"modelo": {"type": "object"}}, "required": ["modelo"]}},
@@ -975,6 +997,23 @@ mod pruebas_cambiar {
         assert!(cambio_de_otro("/x/pacto", &otros, &parecido).is_none(), "pactocode-viejo no es pactocode");
         assert!(cambio_de_otro("/x/pacto/pactocode", &otros, &json!({"codigo": [{"ruta": "plantilla.html"}]})).is_none(),
             "en su propio modelo no avisa");
+    }
+
+    #[test]
+    fn promesas_guardan_sus_comprobaciones_y_mediciones_su_historia() {
+        let mut m = json!({"promesas": [{"id": "p", "frase": "Primera"}], "mediciones": [{"pieza": "api", "p95_ms": 200}]});
+        let h = aplicar_operaciones(&mut m, &ops(json!([
+            {"op": "ajustar", "tipo": "promesa", "valor": {"id": "p", "estado": "comprobada"}},
+            {"op": "poner", "tipo": "promesa", "valor": {"id": "p", "frase": "Primera", "estado": "rota", "quien": "persona"}},
+            {"op": "ajustar", "tipo": "promesa", "valor": {"id": "p", "detalle": "sin estado no cuenta"}},
+            {"op": "poner", "tipo": "medicion", "valor": {"pieza": "api", "p95_ms": 100}}]))).unwrap();
+        let c = m["promesas"][0]["comprobaciones"].as_array().unwrap();
+        assert_eq!(c.len(), 2, "{c:?}");
+        assert_eq!((c[0]["quien"].as_str(), c[1]["quien"].as_str(), c[1]["estado"].as_str()), (Some("agente"), Some("persona"), Some("rota")));
+        assert!(m["promesas"][0].get("quien").is_none());
+        assert!(h[1].contains("mirada 2 veces"), "{}", h[1]);
+        assert_eq!(m["mediciones"].as_array().unwrap().len(), 1);
+        assert_eq!(m["mediciones"][0]["antes"][0]["p95_ms"], 200);
     }
 
     #[test]

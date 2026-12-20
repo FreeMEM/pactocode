@@ -1491,9 +1491,12 @@ const PREG = [
       items: (d.ven || []).map(v => ({t: v})).concat(d.sale_fuera ? [{t: 'Fuera del sistema', d: d.sale_fuera, sens: d.sensible}] : []), codigo: d.codigo};
   }},
   {id: 'promesas', t: '¿Qué promesas no están comprobadas?', f(m) {
-    const ps = m.promesas.filter(p => p.estado !== 'comprobada');
-    return {frase: `${ps.length} de ${m.promesas.length} promesas no tienen una prueba que las cubra del todo.`,
-      items: ps.map(p => ({t: p.frase, d: p.detalle, estado: p.estado, codigo: (p.cumple || []).concat(p.pruebas || [])}))};
+    // También las comprobadas cuyo código o prueba ha cambiado desde que alguien las miró (nucleo::evidencias).
+    const ps = m.promesas.filter(p => p.estado !== 'comprobada' || promPorComprobar(m, p));
+    const sin = ps.filter(p => p.estado !== 'comprobada').length, viejas = ps.length - sin;
+    return {frase: `${sin} de ${m.promesas.length} promesas no tienen una prueba que las cubra del todo.${viejas ? ` ${viejas === 1 ? 'Otra estaba comprobada, pero su código ha cambiado' : `Otras ${viejas} estaban comprobadas, pero su código ha cambiado`} desde que se miró.` : ''}`,
+      items: ps.map(p => ({t: p.frase, estado: p.estado, codigo: (p.codigo || []).concat(Array.isArray(p.cumple) ? p.cumple : [], p.pruebas || []),
+        d: [p.detalle, vistaProm(p), promPorComprobar(m, p) ? 'Por comprobar: su código o su prueba ha cambiado desde que se miró.' : ''].filter(Boolean).join(' · ')}))};
   }},
   {id: 'hallazgos', t: '¿Qué problemas se han encontrado?', f(m) {
     return {frase: `${m.hallazgos.length} problemas encontrados al leer el código.`,
@@ -2708,6 +2711,26 @@ function vistoHall(x) {
 function porComprobar(m, x) {
   return !['arreglado', 'aceptado'].includes(x.estado) && (S.fresc?.[m.sistema.id]?.v?.por_comprobar || []).includes(x.frase);
 }
+/* Lo mismo para promesas (quién las miró y si su código o su prueba cambió después) y mediciones (la anterior y si su
+   código cambió después de medirla): nucleo::evidencias. */
+const fechaCorta = f => (f || '').slice(0, 10).split('-').reverse().slice(0, 2).join('-');
+function vistaProm(x) {
+  const c = x.comprobaciones || []; if (!c.length) return '';
+  const u = c[c.length - 1];
+  return `${c.length === 1 ? 'Mirada una vez' : `Mirada ${c.length} veces`}${u.fecha ? `, la última el ${fechaCorta(u.fecha)}` : ''}${u.quien ? ` (${QUIEN_VIO[u.quien] || u.quien})` : ''}`;
+}
+const promPorComprobar = (m, x) => (S.fresc?.[m.sistema.id]?.v?.promesas_por_comprobar || []).includes(x.id || x.frase);
+const claveMed = x => x.recorrido || (x.de ? `${x.de}→${x.a}` : x.pieza);
+const medPorComprobar = (m, x) => (S.fresc?.[m.sistema.id]?.v?.mediciones_por_comprobar || []).includes(claveMed(x));
+function notasMed(m, x) {
+  const a = (x.antes || []).at(-1), t = [];
+  if (a?.p95_ms != null && x.p95_ms != null) {
+    const d = a.p95_ms > 0 ? Math.round(100 * (x.p95_ms - a.p95_ms) / a.p95_ms) : 0;
+    t.push(`antes p95 ${fmtMs(a.p95_ms)}${a.cuando ? ` (${esc(fechaCorta(a.cuando))})` : ''}${d ? `: ${d < 0 ? 'mejora' : 'empeora'} un ${Math.abs(d)} %` : ''}`);
+  }
+  if (medPorComprobar(m, x)) t.push(`<span style="color:var(--cambia)" title="El código de lo medido ha cambiado desde que se midió: la cifra puede ser vieja.">por comprobar: su código ha cambiado desde que se midió</span>`);
+  return t.join(' · ');
+}
 function botonesAuditar(m) {
   return `<div class="fila" style="flex-wrap:wrap;gap:8px">${m.sistema.fuente?.ruta ? '<button class="b" data-act="analizar">Analizar de nuevo</button>' : ''}<button class="b" data-act="auditar">Pedir al agente que audite a fondo</button></div>
     <p class="calc" style="margin:0">El análisis automático busca secretos escritos en el código y módulos que nadie importa. El agente busca lo que no se ve con reglas: permisos que faltan, flujos que no terminan, consultas lentas.</p>`;
@@ -2834,10 +2857,10 @@ function panelMedir(m) {
       <ul class="lista">${pzs.map(x => { const tr = x.trafico ?? m.by[x.pieza]?.carga?.trafico;
         return `<li><div class="fila"><button class="enlace" data-ir="${esc(x.pieza)}">${esc(nom(x.pieza))}</button><span class="calc">p50 ${fmtMs(x.p50_ms)} · p95 ${fmtMs(x.p95_ms)} · máx ${fmtMs(x.max_ms)}</span></div>
         <div class="rango" aria-hidden="true"><i style="left:${(100 * x.p50_ms / tope).toFixed(1)}%;width:${Math.max(0.5, 100 * (x.p95_ms - x.p50_ms) / tope).toFixed(1)}%" class="${x.p95_ms >= 300 ? 'muylento' : x.p95_ms >= 50 ? 'lento' : 'rapido'}"></i><b style="left:${(100 * (x.max_ms || x.p95_ms) / tope).toFixed(1)}%"></b></div>
-        <span class="ayuda">${x.muestras} peticiones${tr != null ? ` · punta ${fmtNum(tr)} por segundo` : ''}</span></li>`; }).join('')}</ul></div>`;
+        <span class="ayuda">${x.muestras} peticiones${tr != null ? ` · punta ${fmtNum(tr)} por segundo` : ''}${notasMed(m, x) ? ' · ' + notasMed(m, x) : ''}</span></li>`; }).join('')}</ul></div>`;
   }
   const con = m.mediciones.filter(x => x.de && x.a).sort((a, b) => b.p95_ms - a.p95_ms);
-  if (con.length) h += `<div><h3>Conexiones medidas</h3><ul class="lista">${con.map(x => `<li><div class="fila"><b>${esc(nom(x.de))} → ${esc(nom(x.a))}</b><span class="calc">p50 ${fmtMs(x.p50_ms)} · p95 ${fmtMs(x.p95_ms)}</span></div><span class="ayuda">${esc(x.como || '')}${x.cuando ? ' · ' + esc(x.cuando.slice(0, 10)) : ''}</span></li>`).join('')}</ul></div>`;
+  if (con.length) h += `<div><h3>Conexiones medidas</h3><ul class="lista">${con.map(x => `<li><div class="fila"><b>${esc(nom(x.de))} → ${esc(nom(x.a))}</b><span class="calc">p50 ${fmtMs(x.p50_ms)} · p95 ${fmtMs(x.p95_ms)}</span></div><span class="ayuda">${esc(x.como || '')}${x.cuando ? ' · ' + esc(x.cuando.slice(0, 10)) : ''}${notasMed(m, x) ? ' · ' + notasMed(m, x) : ''}</span></li>`).join('')}</ul></div>`;
   if (S.vivo) h += `<button class="b" data-act="medir">Pedir al agente que mida más</button>`;
   return h;
 }
@@ -2952,7 +2975,7 @@ function panelOperar(m) {
   }
   h += tarjetaCobertura(m);
   const pr = m.promesas;
-  if (pr.length) h += `<div><h3>Lo que promete</h3><ul class="lista">${pr.map(x => `<li><div class="fila"><span>${esc(x.frase)}</span>${estado(x.estado || 'sin prueba')}</div>${refs(x.codigo)}</li>`).join('')}</ul></div>`;
+  if (pr.length) h += `<div><h3>Lo que promete</h3><ul class="lista">${pr.map(x => `<li><div class="fila"><span>${esc(x.frase)}</span>${estado(x.estado || 'sin prueba')}</div>${vistaProm(x) ? `<span class="calc">${esc(vistaProm(x))}</span>` : ''}${promPorComprobar(m, x) ? `<span class="calc" style="color:var(--cambia)" title="El código que cumple la promesa, o su prueba, ha cambiado desde la última vez que alguien la miró.">Por comprobar: su código ha cambiado desde que se miró</span>` : ''}${refs(x.codigo)}</li>`).join('')}</ul></div>`;
   if (S.vivo && conEstado.length && !m.sistema.vivo?.ssh && !leidoEnVivo(m)) h += `<button class="b" data-act="estado">Pedir al agente que actualice el estado</button>`;
   return h;
 }
@@ -4303,11 +4326,12 @@ function avisoFrescura(m) {
   if (S.vivo && (!f || (Date.now() - f.t > 45000 && !f.leyendo))) {
     S.fresc[id] = {...(f || {}), t: Date.now(), leyendo: true};
     fetch('/api/frescura?sis=' + encodeURIComponent(id)).then(r => r.json()).then(v => {
-      const antes = S.fresc[id]?.v?.aviso, antesPC = S.fresc[id]?.v?.por_comprobar; S.fresc[id] = {t: Date.now(), v};
+      const pcs = v => JSON.stringify([v?.por_comprobar, v?.promesas_por_comprobar, v?.mediciones_por_comprobar]);
+      const antes = S.fresc[id]?.v?.aviso, antesPC = pcs(S.fresc[id]?.v); S.fresc[id] = {t: Date.now(), v};
       const h = v?.ahora; if (h && S.headCopia[id] && h !== S.headCopia[id]) cargarGH(id, true); if (h) S.headCopia[id] = h;
       if ((v?.aviso || null) !== (antes || null) && S.sis === id && !S.inicio) pintarCabecera();
-      // Los problemas "por comprobar" se pintan en Auditar: si cambian, se repinta el panel.
-      if (JSON.stringify(v?.por_comprobar || []) !== JSON.stringify(antesPC || []) && S.sis === id && !S.inicio && S.lente === 'auditar') pintarPanel();
+      // Lo "por comprobar" se pinta en Auditar (problemas), Operar y Preguntar (promesas) y Medir (mediciones): si cambia, se repinta.
+      if (pcs(v) !== antesPC && S.sis === id && !S.inicio && ['auditar', 'operar', 'medir', 'preguntas'].includes(S.lente)) pintarPanel();
     }).catch(() => { S.fresc[id] = {t: Date.now(), v: null}; });
   }
   const v = f?.v; if (!v?.aviso) return '';

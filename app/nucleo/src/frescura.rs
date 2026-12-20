@@ -172,6 +172,7 @@ pub fn frescura(m: &Value, hecho: Option<std::time::SystemTime>) -> Option<Value
     let nombres: HashMap<&str, &str> = m["piezas"].as_array().into_iter().flatten()
         .filter_map(|p| Some((p["id"].as_str()?, p["nombre"].as_str().unwrap_or("")))).collect();
     let piezas: Vec<Value> = piezas_tocadas.iter().filter_map(|id| nombres.get(id.as_str()).map(|n| json!({"id": id, "nombre": n}))).collect();
+    let revisar = crate::evidencias::revisar(m);
     Some(json!({
         "desde": desde, "ahora": ahora, "commits": commits, "citas": total,
         "rotas": rotas, "fuera": fuera,
@@ -179,8 +180,11 @@ pub fn frescura(m: &Value, hecho: Option<std::time::SystemTime>) -> Option<Value
         "piezas": piezas,
         "git": top.is_some(),
         "por_fecha": por_fecha && hecho.is_some(),
-        // Problemas abiertos cuyo código cambió desde la última vez que se vieron (`evidencias`).
-        "por_comprobar": crate::evidencias::por_comprobar(m),
+        // Lo que hay que volver a mirar porque su código cambió desde que se miró (`evidencias`): problemas abiertos (sus
+        // frases), promesas (id o frase) y mediciones (`evidencias::clave_medicion`).
+        "por_comprobar": revisar.hallazgos,
+        "promesas_por_comprobar": revisar.promesas,
+        "mediciones_por_comprobar": revisar.mediciones,
     }))
 }
 

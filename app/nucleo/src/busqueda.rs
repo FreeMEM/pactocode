@@ -140,7 +140,7 @@ const VACIAS: &[&str] = &["el", "la", "los", "las", "un", "una", "unos", "unas",
 
 /// Raíz sencilla en español: quita la terminación más larga que deje al menos 4 letras ("lentitud", "lento" → "lent").
 fn raiz(p: &str) -> String {
-    const FINALES: &[&str] = &["aciones", "iciones", "amiento", "imiento", "mente", "acion", "icion", "ciones", "cion", "idades",
+    const FINALES: &[&str] = &["aciones", "iciones", "amiento", "imiento", "ajes", "aje", "mente", "acion", "icion", "ciones", "cion", "idades",
         "idad", "itud", "ables", "ibles", "able", "ible", "ador", "adora", "adores", "ando", "iendo", "ados", "idos", "adas",
         "idas", "ado", "ido", "ada", "ida", "ar", "er", "ir", "es", "os", "as", "s", "o", "a", "e"];
     for f in FINALES {
@@ -453,7 +453,9 @@ mod pruebas {
     #[test]
     fn raices_y_palabras() {
         assert_eq!(palabras("Lentitud"), palabras("lento"));
-        assert_eq!(palabras("fichajeDiario"), vec!["fichaj", "diari"]);
+        assert_eq!(palabras("fichajeDiario"), vec!["fich", "diari"]);
+        // El verbo y el sustantivo se encuentran: fichar, fichaje, fichajes, fichado.
+        for w in ["fichaje", "fichajes", "fichado", "fichando"] { assert_eq!(palabras(w), palabras("fichar"), "{w}"); }
         assert_eq!(palabras("la sesión de usuarios"), vec!["sesion", "usuari"]);
     }
 

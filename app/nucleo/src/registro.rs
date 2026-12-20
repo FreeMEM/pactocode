@@ -276,7 +276,9 @@ pub fn aplicar(m: &mut Value, inf: &Value, fichero: &str, cuando: &str) -> usize
     let mut n = 0;
     let ps = inf["piezas"].as_array().cloned().unwrap_or_default();
     if let Some(med) = m["mediciones"].as_array_mut() {
-        med.retain(|x| !(x["fuente"] == "registro" && ps.iter().any(|p| p["pieza"] == x["pieza"]) && x["de"].is_null()));
+        // Las piezas que este registro ya no mide pierden su medición vieja; las que sí, la guardan en `antes`.
+        med.retain(|x| !(x["fuente"] == "registro" && x["de"].is_null()
+            && ps.iter().any(|p| p["pieza"] == x["pieza"] && p["con_tiempo"].as_u64().unwrap_or(0) == 0)));
     } else {
         m["mediciones"] = json!([]);
     }
@@ -296,8 +298,9 @@ pub fn aplicar(m: &mut Value, inf: &Value, fichero: &str, cuando: &str) -> usize
     for p in &ps {
         let id = p["pieza"].as_str().unwrap_or("");
         if p["con_tiempo"].as_u64().unwrap_or(0) > 0 {
-            m["mediciones"].as_array_mut().unwrap().push(json!({"pieza": id, "p50_ms": p["p50_ms"], "p95_ms": p["p95_ms"], "max_ms": p["max_ms"],
-                "muestras": p["con_tiempo"], "fuente": "registro", "cuando": cuando, "como": como, "trafico": p["punta_rps"]}));
+            let nueva = json!({"pieza": id, "p50_ms": p["p50_ms"], "p95_ms": p["p95_ms"], "max_ms": p["max_ms"],
+                "muestras": p["con_tiempo"], "fuente": "registro", "cuando": cuando, "como": como, "trafico": p["punta_rps"]});
+            crate::evidencias::medir_si(m["mediciones"].as_array_mut().unwrap(), nueva, None, |x| x["fuente"] == "registro" && x["de"].is_null());
             n += 1;
         }
         if let (Some(r), Some(pz)) = (p["punta_rps"].as_f64(), m["piezas"].as_array_mut().and_then(|v| v.iter_mut().find(|x| x["id"] == id))) {
@@ -357,6 +360,7 @@ mod pruebas {
         assert!(m["piezas"][0]["carga"]["trafico"].as_f64().unwrap() > 0.0);
         aplicar(&mut m, &inf, "acceso.log", "hoy");
         assert_eq!(m["mediciones"].as_array().unwrap().len(), 1, "sustituye, no acumula");
+        assert_eq!(m["mediciones"][0]["antes"][0]["p95_ms"], m["mediciones"][0]["p95_ms"], "la vieja queda en antes");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

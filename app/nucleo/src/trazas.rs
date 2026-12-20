@@ -300,11 +300,12 @@ pub fn aplicar(m: &mut Value, inf: &Value, fichero: &str, cuando: &str, visto: &
         m["mediciones"] = json!([]);
     }
     let med = m["mediciones"].as_array_mut().unwrap();
-    med.retain(|x| !(x["fuente"] == "traza" && cs.iter().any(|c| c["de"] == x["de"] && c["a"] == x["a"])));
+    // Una conexión ya medida por trazas guarda la medición vieja en `antes`.
     for c in &cs {
         let ops = c["operaciones"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
-        med.push(json!({"de": c["de"], "a": c["a"], "p50_ms": c["p50_ms"], "p95_ms": c["p95_ms"], "max_ms": c["max_ms"], "muestras": c["n"],
-            "fuente": "traza", "cuando": cuando, "como": format!("Trazas de {fichero} ({ops}).")}));
+        let nueva = json!({"de": c["de"], "a": c["a"], "p50_ms": c["p50_ms"], "p95_ms": c["p95_ms"], "max_ms": c["max_ms"], "muestras": c["n"],
+            "fuente": "traza", "cuando": cuando, "como": format!("Trazas de {fichero} ({ops}).")});
+        crate::evidencias::medir_si(med, nueva, None, |x| x["fuente"] == "traza");
     }
     (cs.len(), nuevas)
 }
@@ -349,6 +350,7 @@ mod pruebas {
         let visto = json!({"piezas": m["piezas"], "conexiones": mm["conexiones"]});
         assert_eq!(aplicar(&mut mm, &inf, "t.json", "hoy", &visto), (3, 0));
         assert_eq!(mm["mediciones"].as_array().unwrap().len(), 3, "sustituye, no acumula");
+        assert_eq!(mm["mediciones"][0]["antes"].as_array().unwrap().len(), 1, "la vieja queda en antes");
         let db = mm["conexiones"].as_array().unwrap().iter().find(|c| c["a"] == "db").unwrap();
         assert_eq!((db["efecto"].as_str(), db["origen"].as_str()), (Some("db.write"), Some("traza")));
     }
