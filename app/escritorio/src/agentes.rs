@@ -62,7 +62,7 @@ pub fn areas(texto: &str) -> Vec<Area> {
         if let Some(t) = l.strip_prefix("## ") {
             let nombre = t.split(" (").next().unwrap_or(t).trim().to_string();
             if nombre.to_lowercase().starts_with("sin área") {
-                v.push(Area { id: "sin-area".into(), nombre: "Sin área".into(), jefe: None, cuenta: "segunda".into(), canal: None, repos: Vec::new() });
+                v.push(Area { id: "sin-area".into(), nombre: "Sin área".into(), jefe: None, cuenta: "desarrollo".into(), canal: None, repos: Vec::new() });
                 continue;
             }
             let id = nombre.split_whitespace().next().unwrap_or("").to_lowercase();
@@ -126,7 +126,7 @@ fn carpeta_cuenta(cuenta: &str) -> PathBuf {
 }
 
 /// La subcarpeta `sub` (sessions, projects) de todas las cuentas, sin repetir: una cuenta puede tener la suya como
-/// enlace a la de otra (las de segunda apuntan a las de ~/.claude), y entonces se recorrería dos veces.
+/// enlace a la de otra (las de ~/.claude-otra pueden apuntar a las de ~/.claude), y entonces se recorrería dos veces.
 fn de_cuentas(sub: &str) -> Vec<PathBuf> {
     let mut vistas = std::collections::HashSet::new();
     cuentas().iter().map(|c| carpeta_cuenta(c).join(sub))
@@ -245,7 +245,7 @@ fn sesiones() -> Vec<Sesion> {
     v
 }
 
-/// Con qué cuenta corre una sesión: su CLAUDE_CONFIG_DIR (~/.claude-segunda -> segunda; sin él, la de ~/.claude).
+/// Con qué cuenta corre una sesión: su CLAUDE_CONFIG_DIR (~/.claude-otra -> otra; sin él, la de ~/.claude).
 /// Del entorno del proceso solo se mira esa variable.
 fn cuenta_de(pid: u64) -> String {
     let env = fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
@@ -749,13 +749,13 @@ mod tests {
 
     #[test]
     fn lee_areas() {
-        let t = "# Áreas\n\n## parques (Empresa Ejemplo S.L.)\n\n- Cuenta: segunda (`~/.claude-segunda`), desde ayer\n- Jefe: sesión `jefe-parques`, en `~/Projects/parques`\n- Canal: Signal (sesión `signal`)\n- Repos: `parques/*`, `trainalong-*-wt`\n\n## Sin área (personales)\n";
+        let t = "# Áreas\n\n## parques (Empresa Ejemplo S.L.)\n\n- Cuenta: personal (`~/.claude-personal`), desde ayer\n- Jefe: sesión `jefe-parques`, en `~/Projects/parques`\n- Canal: Signal (sesión `signal`)\n- Repos: `parques/*`, `trainalong-*-wt`\n\n## Sin área (personales)\n";
         let a = areas(t);
         assert_eq!(a.len(), 2);
         assert_eq!(a[0].id, "parques");
         assert_eq!(a[0].jefe.as_deref(), Some("jefe-parques"));
         assert_eq!(a[0].canal.as_deref(), Some("signal"));
-        assert_eq!(a[0].cuenta, "segunda");
+        assert_eq!(a[0].cuenta, "personal");
         assert_eq!(a[0].repos, ["parques/*", "trainalong-*-wt"]);
     }
 
@@ -772,11 +772,11 @@ mod tests {
     /// `- Tablero:` es un campo que el lector no conoce y se salta sin cortar nada.
     #[test]
     fn lee_area_dash_de_shiva() {
-        let t = "## dash world\n\n- Cuenta: segunda (`~/.claude-segunda`)\n- Jefe: sesión `jefe-dash`, en `~/Projects/FreeMEMLang`\n- Canal: Telegram (sesión `telegram`)\n- Tablero: `~/Projects/dash-coordinacion.md`\n- Repos: `FreeMEMLang` (Dash), `dashos`, `dashgit`, `tachyon`, `forja`, `fragua`, `inferencia`, `lorraine`, `trasfondo`,\n  `RelevoJIT`, `webs-freemem`, `amiberry`, `AmiCachy`, `wifipi`\n";
+        let t = "## dash world\n\n- Cuenta: personal (`~/.claude-personal`)\n- Jefe: sesión `jefe-dash`, en `~/Projects/FreeMEMLang`\n- Canal: Telegram (sesión `telegram`)\n- Tablero: `~/Projects/dash-coordinacion.md`\n- Repos: `FreeMEMLang` (Dash), `dashos`, `dashgit`, `tachyon`, `forja`, `fragua`, `inferencia`, `lorraine`, `trasfondo`,\n  `RelevoJIT`, `webs-freemem`, `amiberry`, `AmiCachy`, `wifipi`\n";
         let a = areas(t);
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].id, "dash");
-        assert_eq!(a[0].cuenta, "segunda");
+        assert_eq!(a[0].cuenta, "personal");
         assert_eq!(a[0].jefe.as_deref(), Some("jefe-dash"));
         assert_eq!(a[0].canal.as_deref(), Some("telegram"));
         assert_eq!(a[0].repos, ["FreeMEMLang", "dashos", "dashgit", "tachyon", "forja", "fragua", "inferencia", "lorraine", "trasfondo",
