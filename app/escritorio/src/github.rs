@@ -105,6 +105,11 @@ fn gh_con(args: &[&str], token: Option<&str>) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
+/// Un PR tal como está ahora en GitHub, con los campos pedidos (`gh pr view --json`). Solo lee.
+pub fn ver_pr(repo: &str, numero: &str, campos: &str) -> Result<Value, String> {
+    gh(&["pr", "view", numero, "-R", repo, "--json", campos])
+}
+
 /// Un pull request contado en el mapa: qué piezas toca y cuánto, dependencias nuevas o quitadas entre piezas, tablas,
 /// rutas, servicios de fuera y configuración nuevos, y migraciones. Lee el diff con `gh pr diff`; no cambia nada.
 pub fn pr(ruta: &Path, fusionado: &Value, repo: &str, numero: u64) -> Result<Value, String> {
@@ -314,7 +319,26 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
             }
         }
     }
-    let v = json!({"repos": rs.iter().map(|x| &x.1).collect::<Vec<_>>(), "prs": prs, "fusionados": fusionados, "issues": issues, "despliegues": despliegues, "lanzables": lanzables, "errores": errores,
+    // Los PR que revisan los cambios aún sin decidir y que ya no están abiertos (fusionados o cerrados): ya no queda nada
+    // que decidir. Se pregunta uno a uno porque `fusionados` solo trae los 15 últimos de la rama que sigue la copia.
+    let abiertos: std::collections::HashSet<String> = prs.iter().map(|p| format!("{}#{}", p["repo"].as_str().unwrap_or(""), p["numero"])).collect();
+    let mut pr_cerrados = Vec::new();
+    for c in fusionado["cambios"].as_array().into_iter().flatten() {
+        let Some(id) = c["pr"].as_str() else { continue };
+        if c["estado"] == "rechazado" || crate::ya_hecho::cambio_aplicado(c) || abiertos.contains(id) {
+            continue;
+        }
+        let Some((repo, n)) = id.rsplit_once('#') else { continue };
+        if !rs.iter().any(|(_, r)| r == repo) {
+            continue;
+        }
+        if let Ok(p) = ver_pr(repo, n, "state,mergedAt,closedAt") {
+            if p["state"] == "MERGED" || p["state"] == "CLOSED" {
+                pr_cerrados.push(json!({"pr": id, "estado": p["state"], "cuando": if p["state"] == "MERGED" { &p["mergedAt"] } else { &p["closedAt"] }}));
+            }
+        }
+    }
+    let v = json!({"repos": rs.iter().map(|x| &x.1).collect::<Vec<_>>(), "prs": prs, "fusionados": fusionados, "pr_cerrados": pr_cerrados, "issues": issues, "despliegues": despliegues, "lanzables": lanzables, "errores": errores,
         "leido": crate::servidor::hora(), "leido_ts": crate::servidor::ts()});
     CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(sis.to_string(), (Instant::now(), v.clone()));
     v

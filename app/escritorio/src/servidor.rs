@@ -217,6 +217,24 @@ impl Estado {
         n
     }
 
+    /// Apunta como hecha, sin pasar por ningún agente, una petición que ya estaba hecha (ya_hecho.rs): queda en
+    /// Peticiones con la respuesta de PactoCode, y el botón deja de decir "Solicitado".
+    pub fn ya_hecha(&self, mut p: Value, respuesta: &str) -> u64 {
+        let n = self.siguiente.fetch_add(1, Ordering::Relaxed);
+        p["id"] = json!(n);
+        p["estado"] = json!("hecha");
+        p["sin_agente"] = json!(true);
+        p["respuesta"] = json!(respuesta);
+        p["hora"] = json!(hora());
+        p["ts"] = json!(ts());
+        p["resuelta"] = json!(hora());
+        p["ts_resuelta"] = json!(ts());
+        self.peticiones.lock().unwrap().push(p);
+        self.guardar_estado();
+        self.emitir("peticiones", &json!(*self.peticiones.lock().unwrap()));
+        n
+    }
+
     /// Marca una petición como hecha, con la respuesta de Claude, y se la enseña a la persona.
     pub fn resolver(&self, id: u64, respuesta: &str) -> Result<(), String> {
         let sis = {
@@ -1201,6 +1219,12 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
         }
         "/api/leido" => e.leer(&v),
         "/api/peticion" => {
+            // Lo que ya está hecho no se le manda al agente: se contesta aquí, sin gastar tokens (ya_hecho.rs).
+            let (e2, v2) = (e.clone(), v.clone());
+            if let Ok(Some(t)) = tokio::task::spawn_blocking(move || crate::ya_hecho::mirar(&e2, &v2)).await {
+                let n = e.ya_hecha(v, &t);
+                return sin_cache(Json(json!({"id": n, "ya": t})));
+            }
             let n = e.pedir(v);
             return sin_cache(Json(json!({"id": n})));
         }
