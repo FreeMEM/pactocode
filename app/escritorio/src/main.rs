@@ -26,6 +26,7 @@ mod tareas;
 mod correo;
 mod editor;
 mod ya_hecho;
+mod desatendido;
 
 use std::path::PathBuf;
 

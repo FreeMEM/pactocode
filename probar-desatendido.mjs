@@ -1,0 +1,139 @@
+// Prueba en Chrome sin ventana el modo desatendido (desatendido.rs): el botón de la barra lo enciende y lo apaga, Inicio
+// dice por qué está encendido y, al volver, qué pasó mientras no estabas; el móvil lo enciende pero no cambia los
+// ajustes ni cuenta como estar delante; el horario lo enciende solo, y apagarlo a mano dentro de la franja aguanta.
+// Arranca su propio PactoCode (app/target/debug/pactocode) en un puerto libre, con una carpeta de datos temporal y sin
+// GitHub. Al acabar, lo cierra todo. Tarda un minuto: el servidor mira el horario cada 20 s.
+// Uso: node pactocode/probar-desatendido.mjs   (antes: cargo build en app/). Sale con 0 si pasa, 1 si falla, 2 si no puede.
+import {spawn, execFileSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+
+const DIR = path.dirname(new URL(import.meta.url).pathname);
+const EXE = path.join(DIR, 'app/target/debug/pactocode');
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const noSePuede = msg => { console.log('sin probar: ' + msg); process.exit(2); };
+if (!fs.existsSync(EXE)) noSePuede('falta app/target/debug/pactocode (cargo build en app/)');
+const CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].find(c => {
+  try { execFileSync('which', [c], {stdio: 'ignore'}); return true; } catch { return false; }
+});
+if (!CHROME) noSePuede('no hay Chrome ni Chromium');
+if (typeof WebSocket === 'undefined') noSePuede('este node no trae WebSocket (hace falta node 22 o más)');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-desatendido-'));
+const datos = path.join(tmp, 'datos'), bin = path.join(tmp, 'bin');
+for (const d of [datos, bin, path.join(datos, 'modelos')]) fs.mkdirSync(d, {recursive: true});
+fs.writeFileSync(path.join(datos, 'modelos', 'prueba.json'), JSON.stringify({
+  sistema: {id: 'prueba', nombre: 'Prueba', descripcion: 'Proyecto de prueba'},
+  capas: [{id: 'c', nombre: 'Capa'}], piezas: [{id: 'p', nombre: 'Pieza', capa: 'c', tipo: 'servicio', que: 'Hace algo'}],
+  conexiones: [], datos: [], recorridos: [], promesas: [], roles: [], hallazgos: [], cambios: [],
+}, null, 1));
+// Sin GitHub: un gh que no sabe nada.
+fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/bash\necho "gh de prueba" >&2; exit 1\n', {mode: 0o755});
+const libre = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const PUERTO = await libre(), U = `http://127.0.0.1:${PUERTO}`;
+const entorno = {...process.env, PATH: `${bin}:${process.env.PATH}`, PACTOCODE_DATOS: datos, PACTOCODE_PUERTO: String(PUERTO), PACTOCODE_DIR: DIR};
+const srv = spawn(EXE, ['--servidor'], {env: entorno, stdio: 'ignore'});
+const perfil = path.join(tmp, 'chrome');
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], {stdio: 'ignore'});
+const cerrar = code => {
+  try { chrome.kill(); } catch {}
+  try { srv.kill(); } catch {}
+  setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
+};
+process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
+
+const api = (r, cuerpo) => fetch(U + r, {method: 'POST', headers: {'Content-Type': 'application/json', Origin: U}, body: JSON.stringify(cuerpo)})
+  .then(async x => ({status: x.status, ...(await x.json().catch(() => ({})))}));
+for (let i = 0; i < 50; i++) { try { await fetch(U + '/api/terminales'); break; } catch { await espera(100); } }
+
+let puerto;
+for (let i = 0; i < 100 && !puerto; i++) { await espera(100); try { puerto = fs.readFileSync(path.join(perfil, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch {} }
+if (!puerto) { console.log('sin probar: Chrome no arrancó'); cerrar(2); await espera(1e9); }
+let pagina;
+for (let i = 0; i < 50 && !pagina; i++) {
+  try { pagina = (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(p => p.type === 'page'); } catch {}
+  if (!pagina) await espera(100);
+}
+const ws = new WebSocket(pagina.webSocketDebuggerUrl);
+await new Promise(r => ws.onopen = r);
+let n = 0; const pend = {}; const errores = [];
+ws.onmessage = m => {
+  const v = JSON.parse(m.data);
+  if (v.method === 'Runtime.exceptionThrown') errores.push(v.params.exceptionDetails.exception?.description || v.params.exceptionDetails.text);
+  pend[v.id]?.(v);
+};
+const cdp = (method, params = {}) => new Promise(r => { const id = ++n; pend[id] = r; ws.send(JSON.stringify({id, method, params})); });
+const ev = async e => (await cdp('Runtime.evaluate', {expression: e, returnByValue: true, awaitPromise: true})).result?.result?.value;
+await cdp('Runtime.enable'); await cdp('Page.enable');
+async function hasta(expr, ms, cada = 100) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const v = await ev(expr); if (v) return v; await espera(cada); }
+  return null;
+}
+let fallos = 0;
+const comprobar = (bien, que, detalle = '') => { fallos += !bien; console.log((bien ? 'ok     ' : 'FALLA  ') + que + (detalle ? ` (${detalle})` : '')); };
+const estado = () => fetch(U + '/api/desatendido').then(r => r.json());
+const MOVIL = {'Content-Type': 'application/json', Origin: U, 'x-pactocode-aparato': 'movil'};
+
+// 1. Apagado al empezar; el botón lo dice.
+let d = await estado();
+comprobar(d.activo === false && d.ajustes?.minutos === 15 && d.ajustes?.tope === 80, 'empieza apagado, con 15 minutos y tope del 80 %', JSON.stringify(d.ajustes));
+await cdp('Page.navigate', {url: U + '/#inicio'});
+const txt = await hasta(`(() => { const b = document.querySelector('#btn-desat'); return b && !b.hidden && b.textContent; })()`, 15000);
+comprobar(txt === 'Desatendido: no', 'el botón de la barra dice "Desatendido: no"', txt);
+
+// 2. Encenderlo con el botón: Inicio dice desde cuándo y por qué.
+await ev(`document.querySelector('#btn-desat').click()`);
+const tarjeta = await hasta(`document.querySelector('.tarjeta.desat')?.textContent`, 5000);
+comprobar(/encendido/.test(tarjeta || '') && /lo encendiste tú/.test(tarjeta || ''), 'encendido a mano: Inicio lo dice', (tarjeta || '').slice(0, 120));
+comprobar(!!await ev(`document.querySelector('#btn-desat').classList.contains('on')`), 'el botón queda marcado');
+d = await estado();
+comprobar(d.activo && d.motivo === 'manual', 'el servidor lo tiene encendido a mano', d.motivo);
+
+// 3. Mientras, un agente cierra una petición.
+const p = await api('/api/peticion', {sis: 'prueba', tipo: 'estudiar', texto: 'Estudia algo de prueba'});
+await espera(1100);
+await api('/api/resolver', {id: p.id, respuesta: 'Hecho: lo he estudiado.'});
+
+// 4. Volver: "Ya estoy aquí" lo apaga y aparece "Mientras no estabas" con la petición cerrada.
+await espera(1100);
+await ev(`document.querySelector('[data-des-apagar]').click()`);
+const resumen = await hasta(`(() => { const t = document.querySelector('.tarjeta.desat')?.textContent || ''; return /Mientras no estabas/.test(t) && t; })()`, 5000);
+comprobar(!!resumen && resumen.includes('Estudia algo de prueba') && resumen.includes('lo he estudiado'), 'al volver, "Mientras no estabas" trae lo que cerraron los agentes', (resumen || '').slice(0, 160));
+comprobar(!!await hasta(`document.querySelector('#toast')?.classList.contains('ver') && document.querySelector('#toast-txt').textContent.includes('Mientras') || document.querySelector('#toast-txt')?.textContent.includes('lo que pasó')`, 3000), 'un aviso dice que se ha apagado');
+await ev(`document.querySelector('[data-des-visto]').click()`);
+comprobar(!await ev(`!!document.querySelector('.tarjeta.desat')`), '"Visto" quita el resumen');
+
+// 5. El móvil lo enciende (con su nombre), pero no cambia los ajustes ni cuenta como estar delante.
+let r = await fetch(U + '/api/desatendido', {method: 'POST', headers: MOVIL, body: JSON.stringify({activo: true})}).then(x => x.json());
+comprobar(r.activo && /^móvil/.test(r.motivo || ''), 'desde el móvil se enciende', r.motivo);
+r = await fetch(U + '/api/desatendido', {method: 'POST', headers: MOVIL, body: JSON.stringify({ajustes: {tope: 10}})});
+comprobar(r.status === 403, 'desde el móvil no se cambian los ajustes', String(r.status));
+const act0 = (await estado()).actividad;
+await espera(1100);
+await fetch(U + '/api/actividad', {method: 'POST', headers: MOVIL, body: '{}'});
+comprobar((await estado()).actividad === act0, 'tocar el móvil no cuenta como estar delante');
+await api('/api/desatendido', {activo: false});
+
+// 6. Ajustes: un horario que cubre todo el día lo enciende solo (el servidor mira la hora cada 20 s).
+await ev(`document.querySelector('[data-des-ajustes]')?.click() ?? abrirAjustesDes()`);
+await hasta(`document.querySelector('#dlg-desat').open`, 3000);
+await ev(`(() => { const f = document.querySelector('#form-desat'); f.horario.value = 'L-D 00:00-24:00'; f.tope.value = '70'; document.querySelector('#ok-desat').click(); })()`);
+await hasta(`!document.querySelector('#dlg-desat').open`, 3000);
+d = await estado();
+comprobar(d.ajustes.tope === 70 && d.ajustes.horario.length === 1 && d.ajustes.horario[0].dias.length === 7, 'los ajustes se guardan (tope 70 y un horario de todos los días)', JSON.stringify(d.ajustes));
+const malo = await ev(`(() => { abrirAjustesDes(); const f = document.querySelector('#form-desat'); f.horario.value = 'cuando sea'; document.querySelector('#ok-desat').click(); const m = document.querySelector('#msg-desat').textContent; document.querySelector('#dlg-desat').close(); return m; })()`);
+comprobar(/No entiendo/.test(malo || ''), 'un horario que no se entiende no se guarda', malo);
+const porHorario = await hasta(`fetch('/api/desatendido').then(r => r.json()).then(d => d.activo && d.motivo)`, 30000, 1000);
+comprobar(porHorario === 'horario', 'dentro de la franja se enciende solo', porHorario);
+// Apagado a mano dentro de la franja: aguanta la siguiente vuelta del servidor.
+await api('/api/desatendido', {activo: false});
+await espera(22000);
+d = await estado();
+comprobar(!d.activo, 'apagado a mano dentro de la franja, sigue apagado', d.motivo);
+
+comprobar(!errores.length, 'sin errores en la página', errores.join(' | ').slice(0, 300));
+console.log(fallos ? `\n${fallos} fallos` : '\nEl modo desatendido pasa');
+cerrar(fallos ? 1 : 0);

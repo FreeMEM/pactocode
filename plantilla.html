@@ -599,6 +599,9 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 .calc{font-size:12.5px;color:var(--mute)}
 #toast{position:fixed;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--card);color:var(--ink);padding:10px 12px 12px 14px;border:1px solid var(--line);border-left:4px solid var(--claude);border-radius:12px;font-weight:500;box-shadow:0 8px 30px #0006;opacity:0;pointer-events:none;transition:opacity .3s}
 #toast.ver{opacity:1;pointer-events:auto}
+#btn-desat.on{border-color:var(--claude);color:var(--claude);font-weight:700}
+#btn-desat.on::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--claude);margin-right:6px;vertical-align:1px}
+.tarjeta.desat{border-left:4px solid var(--claude)}
 #toast .t-cab{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--line)}
 #toast .t-cab b{flex:1;font-size:15px;font-weight:700}
 #toast .t-cab .t-hora{font-size:12px;font-weight:500;color:var(--mute)}
@@ -654,7 +657,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-avisos" hidden title="Lo que te han señalado los agentes, de todos los proyectos. Cerrar un aviso es marcarlo leído: no se borra.">Avisos</button><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-avisos" hidden title="Lo que te han señalado los agentes, de todos los proyectos. Cerrar un aviso es marcarlo leído: no se borra.">Avisos</button><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-desat" hidden>Desatendido</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -707,6 +710,14 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
   <label><span class="calc">Nombre (minúsculas y guiones)</span><input name="nombre" pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]" required autocomplete="off" placeholder="proyectos-a-mano"></label>
   <label><span class="calc">Encargo: qué tiene que hacer y cuándo ha terminado</span><textarea name="encargo" rows="4" required style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px"></textarea></label>
   <div class="fila"><button class="b prim" value="crear" id="ok-tarea">Crear y abrir el agente</button><span class="calc" id="msg-tarea"></span></div>
+</form></dialog>
+<dialog id="dlg-desat" aria-labelledby="dlg-dt"><form class="dlg" method="dialog" id="form-desat">
+  <div class="fila"><h2 id="dlg-dt">Modo desatendido</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
+  <p class="ayuda" style="margin:0">Mientras no estás, los agentes siguen con lo suyo, pero no se da trabajo nuevo a una cuenta que pase del tope de su ventana de 5 horas (ni a una sin datos de uso): espera en la cola. Al volver, Inicio te cuenta qué pasó. Se enciende con el botón de arriba o desde el móvil (y se apaga igual), al bloquear la pantalla de esta máquina, tras un rato sin tocar PactoCode en el ordenador, o en las franjas del horario.</p>
+  <label><span class="calc">Minutos sin tocar PactoCode para encenderlo</span><input name="minutos" type="number" min="1" max="240" required></label>
+  <label><span class="calc">Tope de uso de la ventana de 5 horas, en %</span><input name="tope" type="number" min="1" max="100" required></label>
+  <label><span class="calc">Horario: una franja por línea, días y horas. Por ejemplo <code>L-V 22:00-07:00</code>, <code>S,D 00:00-24:00</code> o <code>todos 14:00-16:00</code>. Vacío, sin horario.</span><textarea name="horario" rows="3" style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px"></textarea></label>
+  <div class="fila"><button class="b prim" value="guardar" id="ok-desat">Guardar</button><span class="calc" id="msg-desat"></span></div>
 </form></dialog>
 <dialog id="dlg-mapa" aria-labelledby="dlg-mt"><div class="dlg">
   <div class="fila"><h2 id="dlg-mt">Mapa para la IA</h2><button class="cerrar" id="cerrar-mapa" aria-label="Cerrar">×</button></div>
@@ -2539,6 +2550,7 @@ function pintarInicio() {
   let h = `<div class="ini-cab"><h2>Inicio</h2><p class="ayuda">Lo que te espera en todos los sistemas. Toca un sistema para abrir su mapa.</p></div>`;
   h += '<div class="ini-tablero">';
   h += tarjetaNecesita();
+  h += tarjetaDesatendido();
   h += tarjetaNovedades(sis);
   h += `<div class="tarjeta"><h3>Te espera <span class="calc">${items.length}</span></h3>${S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : ''}${items.length ? (() => { const fila = ([, b, t, e]) => `<li class="ini-i"><span class="ini-e e-${e}">${esc(e)}</span><span>${t}</span>${b}</li>`; const o = items.sort((a, b) => a[0] - b[0]);
       // Las 12 primeras a la vista; el resto, sin esconderlo: desplegable con su número.
@@ -3923,6 +3935,105 @@ function pintarAvisos() {
   if (!$('#cons').hidden) pintarCons();
   if (S.inicio) pintarInicio();
 }
+/* ---------- Modo desatendido (desatendido.rs) ----------
+   El botón de la barra lo enciende o lo apaga; la tarjeta de Inicio dice por qué está encendido y, al volver, qué pasó
+   mientras no estabas. La actividad (tocar PactoCode en el ordenador, no en el móvil) se le cuenta al servidor. */
+const DIAS_DES = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+const MOTIVO_DES = {manual: 'lo encendiste tú', inactividad: 'llevabas un rato sin tocar PactoCode', bloqueo: 'bloqueaste la pantalla', horario: 'es la hora de tu horario'};
+const motivoDes = m => MOTIVO_DES[m] || (m?.startsWith('móvil: ') ? `lo encendiste desde ${m.slice(7)}` : m || '');
+const horaDes = t => new Date(t * 1000).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
+function diasTexto(d) {
+  if (!d || d.length === 7) return 'todos';
+  const l = [...d].sort((a, b) => a - b);
+  const seguidos = l.length > 2 && l.every((x, i) => i === 0 || x === l[i - 1] + 1);
+  return seguidos ? `${DIAS_DES[l[0] - 1]}-${DIAS_DES[l[l.length - 1] - 1]}` : l.map(x => DIAS_DES[x - 1]).join(',');
+}
+function horarioTexto(h) { return (h || []).map(f => `${diasTexto(f.dias)} ${f.desde}-${f.hasta}`).join('\n'); }
+// "L-V 22:00-07:00" → {dias: [1..5], desde, hasta}. null si una línea no se entiende.
+function leerHorario(t) {
+  const out = [];
+  for (const l of t.split('\n').map(x => x.trim()).filter(Boolean)) {
+    const m = l.match(/^(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/i); if (!m) return null;
+    const dia = c => DIAS_DES.indexOf(c.toUpperCase()) + 1;
+    let dias = [];
+    if (/^todos$/i.test(m[1])) dias = [1, 2, 3, 4, 5, 6, 7];
+    else for (const parte of m[1].split(',')) {
+      const r = parte.split('-');
+      if (r.length === 2 && dia(r[0]) && dia(r[1])) { for (let i = dia(r[0]); ; i = i % 7 + 1) { dias.push(i); if (i === dia(r[1])) break; } }
+      else if (r.length === 1 && dia(r[0])) dias.push(dia(r[0]));
+      else return null;
+    }
+    out.push({dias: [...new Set(dias)], desde: m[2].padStart(5, '0'), hasta: m[3].padStart(5, '0')});
+  }
+  return out;
+}
+function pintarBtnDes() {
+  const b = $('#btn-desat'), d = S.des; b.hidden = !S.vivo || !d;
+  if (!d) return;
+  b.classList.toggle('on', !!d.activo);
+  b.textContent = d.activo ? 'Desatendido' : 'Desatendido: no';
+  b.title = d.activo ? `Encendido desde las ${horaDes(d.desde)}: ${motivoDes(d.motivo)}. Pulsa para apagarlo (estás delante).` : 'Pulsa para encenderlo al irte: los agentes siguen, sin pasarse del tope de uso, y al volver te cuenta qué pasó. También se enciende solo (Inicio → Modo desatendido → Ajustes).';
+  b.setAttribute('aria-pressed', d.activo ? 'true' : 'false');
+}
+async function cambiarDes(activo) {
+  try { const r = await fetch('/api/desatendido', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({activo})}); if (r.ok) { S.des = await r.json(); pintarBtnDes(); if (S.inicio) pintarInicio(); } }
+  catch { toast('No se pudo: no hay servidor de PactoCode.'); }
+}
+$('#btn-desat').addEventListener('click', () => cambiarDes(!S.des?.activo));
+function abrirAjustesDes() {
+  const a = S.des?.ajustes || {}, f = $('#form-desat');
+  f.minutos.value = a.minutos ?? 15; f.tope.value = a.tope ?? 80; f.horario.value = horarioTexto(a.horario); $('#msg-desat').textContent = '';
+  $('#dlg-desat').showModal();
+}
+$('#form-desat').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'guardar') return; e.preventDefault();
+  const f = e.target, horario = leerHorario(f.horario.value);
+  if (!horario) { $('#msg-desat').textContent = 'No entiendo una línea del horario: escribe días y horas, como L-V 22:00-07:00.'; return; }
+  try { const r = await fetch('/api/desatendido', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ajustes: {minutos: +f.minutos.value, tope: +f.tope.value, horario}})});
+    if (!r.ok) { $('#msg-desat').textContent = 'No se pudo guardar.'; return; }
+    S.des = await r.json(); pintarBtnDes(); $('#dlg-desat').close(); toast('Guardado.'); if (S.inicio) pintarInicio(); }
+  catch { $('#msg-desat').textContent = 'No hay servidor de PactoCode.'; }
+});
+const DES_VISTO_K = 'pactocode.desatendido.visto';
+function tarjetaDesatendido() {
+  const d = S.des; if (!S.vivo || !d) return '';
+  const ajustes = S.puerta === 'aparato' ? '' : '<button class="b" data-des-ajustes>Ajustes</button>';
+  const pend = (S.peticiones || []).filter(p => p.estado === 'pendiente');
+  if (d.activo) {
+    const ret = pend.filter(p => (d.retenidas || []).includes(p.id));
+    return `<div class="tarjeta desat" style="margin-top:12px"><div class="fila"><h3>Modo desatendido, encendido</h3><button class="b prim" data-des-apagar>Ya estoy aquí</button>${ajustes}</div>
+      <p style="margin:0">Desde las ${esc(horaDes(d.desde))}: ${esc(motivoDes(d.motivo))}. No se da trabajo nuevo a una cuenta por encima del ${esc(String(d.ajustes?.tope ?? 80))} % de sus 5 horas.</p>
+      ${ret.length ? `<p class="calc" style="margin:0">${pl(ret.length, 'petición espera', 'peticiones esperan')} en la cola por el tope de uso.</p>` : ''}</div>`;
+  }
+  const u = d.ultima, visto = +(localStorage.getItem(DES_VISTO_K) || 0);
+  if (!u?.hasta || u.hasta <= visto) return '';
+  // Mientras no estabas: lo que respondieron los agentes, lo que sigue en la cola por el tope y lo que te espera ahora.
+  const hechas = (S.peticiones || []).filter(p => p.estado === 'hecha' && (p.ts_resuelta || 0) >= u.desde && (p.ts_resuelta || 0) <= u.hasta);
+  const ret = pend.filter(p => (u.retenidas || []).includes(p.id));
+  const min = Math.max(1, Math.round((u.hasta - u.desde) / 60)), dura = min < 90 ? `${min} min` : `${Math.round(min / 60)} h`;
+  const nec = (S.avisos || []).length;
+  return `<div class="tarjeta desat" style="margin-top:12px"><div class="fila"><h3>Mientras no estabas <span class="calc">de ${esc(horaDes(u.desde))} a ${esc(horaDes(u.hasta))}, ${dura}</span></h3><button class="b" data-des-visto="${u.hasta}">Visto</button>${ajustes}</div>
+    ${hechas.length ? `<p style="margin:0">Los agentes cerraron ${pl(hechas.length, 'petición', 'peticiones')}:</p><ul class="lista">${hechas.slice(-8).reverse().map(p => `<li><span class="calc">${esc(cuandoT(p.ts_resuelta, p.resuelta))} · ${esc(MOD[p.sis]?.sistema.nombre || p.sis || '')}</span><br><b>${esc((p.texto || '').slice(0, 90))}${(p.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((p.respuesta || '').slice(0, 220), p.sis)}</li>`).join('')}</ul>` : '<p style="margin:0">Ningún agente cerró ninguna petición.</p>'}
+    ${ret.length ? `<p style="margin:0">${pl(ret.length, 'petición sigue', 'peticiones siguen')} en la cola: no se repartieron por el tope de uso.</p>` : ''}
+    ${nec ? `<p style="margin:0"><b>${pl(nec, 'consola te necesita', 'consolas te necesitan')}</b>: lo tienes arriba, en Te necesita.</p>` : ''}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-des-ajustes], [data-des-apagar], [data-des-visto]'); if (!b) return;
+  if (b.dataset.desAjustes !== undefined) abrirAjustesDes();
+  else if (b.dataset.desApagar !== undefined) cambiarDes(false);
+  else { localStorage.setItem(DES_VISTO_K, b.dataset.desVisto); pintarInicio(); }
+});
+// Tocar PactoCode en el ordenador es estar delante: se le dice al servidor, como mucho cada 30 s (o enseguida si está
+// encendido por inactividad, para que se apague al volver).
+let ultActividad = 0;
+function actividad() {
+  if (!S.vivo || S.puerta === 'aparato') return;
+  const ya = Date.now(), urge = S.des?.activo && S.des.motivo === 'inactividad';
+  if (!urge && ya - ultActividad < 30000) return;
+  ultActividad = ya; fetch('/api/actividad', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => {});
+}
+for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, actividad, {capture: true, passive: true});
+addEventListener('focus', actividad);
 function tarjetaNecesita() {
   const l = S.avisos || []; if (!l.length) return '';
   return `<div class="tarjeta necesita" style="margin-top:12px"><h3>Te necesita <span class="calc">${pl(l.length, 'consola', 'consolas')}</span></h3><ul class="lista">${l.map(a => `<li>
@@ -4720,11 +4831,14 @@ async function conectar() {
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
       document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarVentanas(); pintarFranja(); pintarActividad();
       fetch('/api/avisos').then(r => r.json()).then(l => { S.avisos = l; pintarAvisos(); }).catch(() => {});
+      fetch('/api/desatendido').then(r => r.json()).then(d => { S.des = d; pintarBtnDes(); if (S.inicio) pintarInicio(); actividad(); }).catch(() => {});
       fetch('/api/senales').then(r => r.json()).then(ponerSenales).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/tareas').then(r => r.json()).then(l => { S.tareas = l; if (S.inicio) pintarInicio(); }).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
   es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('avisos', ev => { S.avisos = JSON.parse(ev.data); pintarAvisos(); });
+  es.addEventListener('desatendido', ev => { const antes = S.des?.activo; S.des = JSON.parse(ev.data); pintarBtnDes(); if (S.inicio) pintarInicio();
+    if (antes && !S.des.activo) toast('Modo desatendido apagado: en Inicio tienes lo que pasó mientras no estabas.', 'Modo desatendido'); });
   es.addEventListener('senales', ev => ponerSenales(JSON.parse(ev.data)));
   es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); Object.keys(TERMS).forEach(aTamReal); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
