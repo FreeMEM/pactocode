@@ -7,7 +7,12 @@
 //! - **Se niega**, con un mensaje para que el agente siga con otra cosa: subir a la rama principal o a la fuerza,
 //!   fusionar, borrar, desplegar, tocar otra máquina, reiniciar servicios, privilegios y saltarse los ganchos de git
 //!   (también el horario).
-//! - **Lo demás se queda parado** esperando a la persona, como siempre, y sale en el resumen al volver.
+//! - **Lo demás se queda parado** esperando a la persona, como siempre, y sale en el resumen al volver. También cambiar
+//!   la configuración de los agentes (`.claude/`, `.codex/`, `.gemini/`, `.mcp.json`), con la que podrían darse más
+//!   permisos o quitarse estos ganchos.
+//!
+//! Protege de errores, no de un agente que quiera saltársela: las pruebas que se permiten (`cargo test`, `npm run test`,
+//! `make test`…) ejecutan código del repositorio, y el agente puede cambiarlo. Para eso haría falta una caja aislada.
 //!
 //! Diseño en UX.md ("Modo desatendido"). Claude Code y Codex CLI: `PreToolUse` (solo para negar) y `PermissionRequest`
 //! (permitir o negar). Gemini CLI: `BeforeTool`, solo para negar (su documentación no dice que un "allow" quite la
@@ -58,7 +63,7 @@ pub fn decidir(herramienta: &str, entrada: &Value, s: &Sitio) -> Decision {
         "Edit" | "Write" | "MultiEdit" | "NotebookEdit" | "write_file" | "replace" => {
             let f = ["file_path", "notebook_path", "absolute_path", "path"].iter().find_map(|k| entrada[*k].as_str());
             match f {
-                Some(f) if dentro(f, s) => Decision::Permitir,
+                Some(f) if escribible(f, s) => Decision::Permitir,
                 _ => Decision::Parar,
             }
         }
@@ -118,6 +123,15 @@ fn dentro(ruta: &str, s: &Sitio) -> bool {
     real.starts_with(&s.raiz) && !real.starts_with(s.raiz.join(".git"))
 }
 
+/// Ficheros de configuración de los agentes, dentro de cualquier carpeta del repositorio. Con ellos un agente podría
+/// darse más permisos o quitarse los ganchos de esta lista blanca, así que cambiarlos espera a la persona.
+const CONFIG_AGENTES: &[&str] = &[".claude", ".codex", ".gemini", ".mcp.json"];
+
+/// ¿Se puede escribir ahí sin preguntar? Dentro del repositorio y fuera de la configuración de los agentes.
+fn escribible(ruta: &str, s: &Sitio) -> bool {
+    dentro(ruta, s) && !Path::new(ruta).components().any(|c| matches!(c, Component::Normal(n) if CONFIG_AGENTES.iter().any(|x| n == *x)))
+}
+
 /// Un parche de Codex (`*** Update File: ruta`…): se permite si todo lo que toca está en el repositorio; borrar
 /// ficheros, no.
 fn parche(t: &str, s: &Sitio) -> Decision {
@@ -130,7 +144,7 @@ fn parche(t: &str, s: &Sitio) -> Decision {
             rutas.push(r.trim().to_string());
         }
     }
-    if !rutas.is_empty() && rutas.iter().all(|r| dentro(r, s)) { Decision::Permitir } else { Decision::Parar }
+    if !rutas.is_empty() && rutas.iter().all(|r| escribible(r, s)) { Decision::Permitir } else { Decision::Parar }
 }
 
 /// Partes de una orden de shell separadas por `;`, `&&`, `||`, `|`, `&` o saltos de línea, respetando comillas. Cada
@@ -351,7 +365,9 @@ fn permitido(p: &[String], s: &Sitio) -> bool {
     if a.iter().any(|w| w.contains('$')) {
         return false;
     }
-    let en_repo = |w: &&str| w.starts_with('-') || !(w.starts_with('/') || w.starts_with('~') || w.contains("..")) || dentro(w, s);
+    // Cada palabra que no es una opción se mira como ruta: una que no existe (un patrón de grep) cuenta como dentro, y un
+    // enlace del repositorio que apunta fuera, como fuera.
+    let en_repo = |w: &&str| w.starts_with('-') || dentro(w, s);
     let primero = a.first().copied().unwrap_or("");
     let guion = |w: &str| w.starts_with('-');
     let script = |w: &str| {
@@ -605,9 +621,24 @@ mod pruebas {
         assert_eq!(decidir("Grep", &json!({"pattern": "x"}), &s), Decision::Permitir);
         assert_eq!(decidir("WebFetch", &json!({"url": "https://x"}), &s), Decision::Parar);
         assert_eq!(decidir("mcp__pactocode__resolver_peticion", &json!({}), &s), Decision::Permitir);
-        // Un enlace que sale del repositorio cuenta como fuera.
+        // Un enlace que sale del repositorio cuenta como fuera, también con la ruta relativa.
         std::os::unix::fs::symlink("/etc", s.raiz.join("src/etc")).unwrap();
         assert_eq!(decidir("Edit", &json!({"file_path": format!("{r}/src/etc/hosts")}), &s), Decision::Parar);
+        assert_eq!(bash("cat src/etc/hostname", &s), Decision::Parar);
+        assert_eq!(bash("cat src/a.rs", &s), Decision::Permitir);
+    }
+
+    #[test]
+    fn la_configuracion_de_los_agentes_espera_a_la_persona() {
+        // Con ella un agente podría darse más permisos o quitarse estos ganchos: no se toca sin la persona.
+        let (_t, s) = sitio("tarea/x");
+        for f in [".claude/settings.local.json", ".claude/settings.json", ".codex/hooks.json", ".codex/config.toml", ".gemini/settings.json", ".mcp.json", "sub/.claude/settings.json"] {
+            assert_eq!(decidir("Write", &json!({"file_path": f}), &s), Decision::Parar, "{f}");
+        }
+        let p = "*** Begin Patch\n*** Update File: .codex/hooks.json\n@@\n-x\n+y\n*** End Patch";
+        assert_eq!(decidir("apply_patch", &json!({"command": p}), &s), Decision::Parar);
+        // Leerla sí.
+        assert_eq!(decidir("Read", &json!({"file_path": ".claude/settings.json"}), &s), Decision::Permitir);
     }
 
     #[test]

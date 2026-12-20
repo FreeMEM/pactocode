@@ -94,8 +94,14 @@ comprobar(c.id != null, 'se abre una consola del proyecto', c.error || '');
 const barra = fs.readlinkSync(path.join(datos, 'barras', `c${c.id}.json`));
 const editar = {tool_name: 'Edit', tool_input: {file_path: path.join(repo, 'a.rs')}, cwd: repo};
 
-// 1. Apagado: el gancho no decide nada.
+// 1. Apagado: el gancho no decide nada, ni pregunta a PactoCode (no hay marca de encendido en la carpeta de datos).
 comprobar(gancho(barra, ['permiso', 'claude'], editar) === '', 'apagado, el gancho no decide nada');
+comprobar(!fs.existsSync(path.join(datos, 'desatendido.encendido')), 'apagado, no hay marca de encendido');
+const avisos = () => fetch(U + '/api/avisos').then(r => r.json());
+// Codex: su único gancho de permiso avisa a "Te necesita" cuando nadie decide.
+gancho(barra, ['permiso', 'codex'], {tool_name: 'Bash', tool_input: {command: 'curl https://ejemplo.org'}, cwd: repo});
+comprobar((await avisos()).some(a => a.id === c.id || a.consola === c.id), 'Codex, apagado: el permiso sale en Te necesita', JSON.stringify(await avisos()));
+gancho(barra, ['sigue'], {});
 
 // 2. Encendido: permite, niega o deja parado.
 await api('/api/desatendido', {activo: true});
@@ -105,8 +111,10 @@ const p2 = json(gancho(barra, ['antes', 'claude'], {tool_name: 'Bash', tool_inpu
 comprobar(p2?.hookSpecificOutput?.permissionDecision === 'deny', 'subir a la rama principal: negado', JSON.stringify(p2));
 comprobar(gancho(barra, ['antes', 'claude'], {tool_name: 'Bash', tool_input: {command: 'cargo test'}, cwd: repo}) === '', 'antes de una orden permitida, PreToolUse no dice nada');
 comprobar(gancho(barra, ['permiso', 'claude'], {tool_name: 'Bash', tool_input: {command: 'curl https://ejemplo.org'}, cwd: repo}) === '', 'lo que no está en la lista: se queda parado');
+comprobar(fs.existsSync(path.join(datos, 'desatendido.encendido')), 'encendido, está la marca en la carpeta de datos');
 const p3 = json(gancho(barra, ['permiso', 'codex'], {tool_name: 'Bash', tool_input: {command: ['bash', '-lc', 'cargo test 2>&1 | tail -5']}, cwd: repo}));
 comprobar(p3?.hookSpecificOutput?.decision?.behavior === 'allow', 'Codex: pasar las pruebas, permitido', JSON.stringify(p3));
+comprobar(!(await avisos()).length, 'Codex: lo que decide la lista blanca no sale en Te necesita', JSON.stringify(await avisos()));
 const p4 = json(gancho(barra, ['antes', 'gemini'], {tool_name: 'run_shell_command', tool_input: {command: 'rm -rf a.rs'}, cwd: repo}));
 comprobar(p4?.decision === 'deny' && /Borrar/.test(p4.reason), 'Gemini: borrar, negado', JSON.stringify(p4));
 comprobar(gancho(path.join(tmp, 'otra.json'), ['permiso', 'claude'], editar) === '', 'una consola que no es de PactoCode: nada');

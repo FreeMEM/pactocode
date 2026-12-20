@@ -78,6 +78,7 @@ impl Interno {
         // Hasta que el hilo mire, lo visto es lo que tenía encendido: así otra llamada no lo apaga antes de tiempo.
         let m = self.activo.as_ref().map(|x| x.0.as_str());
         self.visto = (m == Some("bloqueo"), m == Some("horario"));
+        self.marcar(e);
         // Al arrancar, como si se acabara de tocar: si no, un reinicio lo encendería por inactividad.
         self.actividad = ts();
     }
@@ -90,6 +91,18 @@ impl Interno {
         let tmp = fichero(e).with_extension("json.tmp");
         if std::fs::write(&tmp, serde_json::to_vec_pretty(&v).unwrap()).is_ok() {
             let _ = std::fs::rename(&tmp, fichero(e));
+        }
+        self.marcar(e);
+    }
+
+    /// La marca `desatendido.encendido` en la carpeta de datos: el gancho de permisos de las consolas solo pregunta a
+    /// PactoCode si está, para no gastar una llamada en cada herramienta con el modo apagado.
+    fn marcar(&self, e: &Estado) {
+        let f = e.datos.join("desatendido.encendido");
+        if self.activo.is_some() {
+            let _ = std::fs::write(&f, "");
+        } else {
+            let _ = std::fs::remove_file(&f);
         }
     }
 
