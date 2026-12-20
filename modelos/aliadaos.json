@@ -8,7 +8,10 @@
   "fuente": {
    "repo": "pacto",
    "doc": "docs/aliadaos-arquitectura.md",
-   "ruta": "/home/freemem/Projects/pacto"
+   "ruta": "/home/freemem/Projects/pacto",
+   "fuera": [
+    "pactocode"
+   ]
   },
   "proyecto": "pacto"
  },
