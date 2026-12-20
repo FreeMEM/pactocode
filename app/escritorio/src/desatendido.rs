@@ -40,6 +40,8 @@ struct Interno {
     retenidas: BTreeSet<u64>,
     /// La última sesión cerrada: de cuándo a cuándo y por qué, para el resumen al volver.
     ultima: Value,
+    /// Lo último que vio el hilo del sistema: (pantalla bloqueada, dentro del horario).
+    visto: (bool, bool),
 }
 
 fn fichero(e: &Estado) -> std::path::PathBuf {
@@ -68,6 +70,9 @@ impl Interno {
             self.activo = Some((m.to_string(), v["activo"]["desde"].as_u64().unwrap_or_else(ts)));
         }
         self.ultima = v["ultima"].clone();
+        // Hasta que el hilo mire, lo visto es lo que tenía encendido: así otra llamada no lo apaga antes de tiempo.
+        let m = self.activo.as_ref().map(|x| x.0.as_str());
+        self.visto = (m == Some("bloqueo"), m == Some("horario"));
         // Al arrancar, como si se acabara de tocar: si no, un reinicio lo encendería por inactividad.
         self.actividad = ts();
     }
@@ -81,6 +86,49 @@ impl Interno {
         if std::fs::write(&tmp, serde_json::to_vec_pretty(&v).unwrap()).is_ok() {
             let _ = std::fs::rename(&tmp, fichero(e));
         }
+    }
+
+    /// Recalcula si está encendido y por qué. `visto`: lo que acaba de ver el hilo (pantalla bloqueada, dentro del
+    /// horario), o None si nadie ha mirado el sistema y vale lo último visto. Devuelve si cambió.
+    fn recalcular(&mut self, visto: Option<(bool, bool)>, ahora: u64) -> bool {
+        if let Some(v) = visto {
+            self.visto = v;
+        }
+        let (bloq, horario) = self.visto;
+        let minutos = self.ajustes["minutos"].as_u64().unwrap_or(MINUTOS);
+        let auto = if bloq {
+            Some("bloqueo")
+        } else if ahora.saturating_sub(self.actividad) >= minutos * 60 {
+            Some("inactividad")
+        } else if horario {
+            Some("horario")
+        } else {
+            None
+        };
+        // Lo apagado a mano dura hasta que se acabe la causa automática; lo encendido a mano, hasta apagarlo.
+        if self.manual.as_ref().is_some_and(|(b, _)| !b) && auto.is_none() {
+            self.manual = None;
+        }
+        let motivo: Option<String> = match &self.manual {
+            Some((true, por)) => Some(if por == "ordenador" { "manual".into() } else { format!("móvil: {por}") }),
+            Some((false, _)) => None,
+            None => auto.map(String::from),
+        };
+        let antes = self.activo.clone();
+        match (&antes, motivo) {
+            (None, Some(m)) => {
+                self.activo = Some((m, ahora));
+                self.retenidas.clear();
+            }
+            (Some((_, desde)), Some(m)) => self.activo = Some((m, *desde)),
+            (Some((m0, desde)), None) => {
+                self.ultima = json!({"desde": desde, "hasta": ahora, "motivo": m0, "retenidas": self.retenidas.iter().collect::<Vec<_>>()});
+                self.activo = None;
+                self.retenidas.clear();
+            }
+            (None, None) => {}
+        }
+        antes.as_ref().map(|x| &x.0) != self.activo.as_ref().map(|x| &x.0)
     }
 
     fn publico(&self) -> Value {
@@ -203,46 +251,14 @@ impl Desatendido {
 
     /// Recalcula si está encendido y por qué. `sistema`: mirar también el bloqueo y la hora (lo hace el hilo, cada 20 s).
     pub fn mirar(&self, e: &Estado, sistema: bool) {
-        let (bloq, hora) = if sistema { (bloqueada(), ahora_local()) } else { (false, None) };
+        // El bloqueo y la hora cuestan órdenes del sistema: solo los mira el hilo. Las demás llamadas usan lo último que
+        // vio (Interno::visto), para no apagar ni encender por no haber mirado.
+        let visto = sistema.then(|| (bloqueada(), ahora_local()));
         let cambio = {
             let mut i = self.i.lock().unwrap();
             i.cargar(e);
-            let minutos = i.ajustes["minutos"].as_u64().unwrap_or(MINUTOS);
-            let horario = hora.map(|(d, m)| en_horario(&i.ajustes["horario"], d, m));
-            let auto = if bloq {
-                Some("bloqueo")
-            } else if ts().saturating_sub(i.actividad) >= minutos * 60 {
-                Some("inactividad")
-            } else if horario.unwrap_or(matches!(&i.activo, Some((m, _)) if m == "horario")) {
-                // Sin mirar la hora (una llamada que no es del hilo), el horario sigue como estaba.
-                Some("horario")
-            } else {
-                None
-            };
-            // Lo apagado a mano dura hasta que se acabe la causa automática; lo encendido a mano, hasta apagarlo.
-            if i.manual.as_ref().is_some_and(|(b, _)| !b) && auto.is_none() {
-                i.manual = None;
-            }
-            let motivo: Option<String> = match &i.manual {
-                Some((true, por)) => Some(if por == "ordenador" { "manual".into() } else { format!("móvil: {por}") }),
-                Some((false, _)) => None,
-                None => auto.map(String::from),
-            };
-            let antes = i.activo.clone();
-            match (&antes, motivo) {
-                (None, Some(m)) => {
-                    i.activo = Some((m, ts()));
-                    i.retenidas.clear();
-                }
-                (Some((_, desde)), Some(m)) => i.activo = Some((m, *desde)),
-                (Some((m0, desde)), None) => {
-                    i.ultima = json!({"desde": desde, "hasta": ts(), "motivo": m0, "retenidas": i.retenidas.iter().collect::<Vec<_>>()});
-                    i.activo = None;
-                    i.retenidas.clear();
-                }
-                (None, None) => {}
-            }
-            let cambio = antes.as_ref().map(|x| &x.0) != i.activo.as_ref().map(|x| &x.0);
+            let visto = visto.map(|(bloq, hora)| (bloq, hora.is_some_and(|(d, m)| en_horario(&i.ajustes["horario"], d, m))));
+            let cambio = i.recalcular(visto, ts());
             if cambio {
                 i.guardar(e);
             }
@@ -292,6 +308,47 @@ mod pruebas {
         assert!(en_horario(&solo_viernes, 6, 60));
         assert!(!en_horario(&solo_viernes, 5, 60));
         assert!(!en_horario(&json!([]), 1, 600));
+    }
+
+    fn interno() -> Interno {
+        Interno { cargado: true, ajustes: con_defecto(&json!({})), actividad: 1_000, ..Default::default() }
+    }
+
+    #[test]
+    fn apagado_a_mano_con_la_pantalla_bloqueada_no_vuelve_solo() {
+        let mut i = interno();
+        // El hilo ve la pantalla bloqueada: se enciende.
+        i.recalcular(Some((true, false)), 1_010);
+        assert_eq!(i.activo.as_ref().map(|x| x.0.as_str()), Some("bloqueo"));
+        // Desde el móvil se apaga (una llamada que no mira el sistema): se apaga y no se olvida que fue a mano.
+        i.manual = Some((false, "móvil".into()));
+        i.actividad = 1_020;
+        i.recalcular(None, 1_020);
+        assert!(i.activo.is_none());
+        assert!(i.manual.is_some(), "con la pantalla aún bloqueada, lo apagado a mano sigue");
+        // El hilo vuelve a ver la pantalla bloqueada: sigue apagado.
+        i.recalcular(Some((true, false)), 1_040);
+        assert!(i.activo.is_none());
+        // Al desbloquear se acaba la causa y se olvida lo de a mano.
+        i.recalcular(Some((false, false)), 1_060);
+        assert!(i.activo.is_none() && i.manual.is_none());
+    }
+
+    #[test]
+    fn apagado_a_mano_en_el_horario_aguanta_otras_llamadas() {
+        let mut i = interno();
+        i.recalcular(Some((false, true)), 1_010);
+        assert_eq!(i.activo.as_ref().map(|x| x.0.as_str()), Some("horario"));
+        i.manual = Some((false, "ordenador".into()));
+        i.recalcular(None, 1_020);
+        assert!(i.activo.is_none());
+        // Otra llamada sin mirar el sistema (guardar ajustes, por ejemplo) no borra lo de a mano.
+        i.recalcular(None, 1_030);
+        assert!(i.manual.is_some());
+        i.recalcular(Some((false, true)), 1_040);
+        assert!(i.activo.is_none(), "dentro de la franja, sigue apagado");
+        i.recalcular(Some((false, false)), 1_060);
+        assert!(i.manual.is_none());
     }
 
     #[test]
