@@ -557,7 +557,9 @@ fn te_espera(e: &Estado, a: &Value) -> R {
         if id.is_empty() || id == "agentes" { continue }
         let nombre = m["sistema"]["nombre"].as_str().unwrap_or(&id).to_string();
         let lista = |k: &str| m[k].as_array().cloned().unwrap_or_default();
-        let abiertos: Vec<Value> = lista("hallazgos").into_iter().filter(|h| !["arreglado", "aceptado"].contains(&h["estado"].as_str().unwrap_or(""))).collect();
+        // Un problema que arregla un cambio ya aplicado no espera a nadie, aunque nadie lo marcara como arreglado.
+        let abiertos: Vec<Value> = lista("hallazgos").into_iter().filter(|h| !["arreglado", "aceptado"].contains(&h["estado"].as_str().unwrap_or(""))
+            && crate::ya_hecho::arreglado_por(&m, h["frase"].as_str().unwrap_or("")).is_none()).collect();
         for h in abiertos.iter().filter(|h| h["gravedad"] == "alta") {
             let donde = h["codigo"][0]["ruta"].as_str().map(|r| format!(" ({r}:{})", h["codigo"][0]["linea"])).unwrap_or_default();
             altas.push(format!("- [grave] {nombre} ({id}): {}{donde}", h["frase"].as_str().unwrap_or("")));
@@ -575,10 +577,16 @@ fn te_espera(e: &Estado, a: &Value) -> R {
             let det = p["estado"]["detalle"].as_str().unwrap_or("");
             avisos.push(format!("{nombre}: {} ({})", p["nombre"].as_str().unwrap_or(""), det.split(". ").next().unwrap_or(det)));
         }
+        // GitHub, si se mira: los PR abiertos y los despliegues van más abajo; aquí, para no pedir decidir la revisión de
+        // un PR que ya se fusionó o se cerró.
+        let ruta_gh = m["sistema"]["fuente"]["ruta"].as_str().filter(|_| con_gh).map(String::from);
+        let g = ruta_gh.as_deref().map(|r| crate::github::leer(&id, std::path::Path::new(r), &m, false)).unwrap_or(Value::Null);
+        let fusionado = |pr: &str| g["pr_cerrados"].as_array().is_some_and(|l| l.iter().any(|f| f["pr"] == pr));
         for c in lista("cambios") {
             let cid = c["id"].as_str().unwrap_or("");
-            // Solo lo que espera decisión: no lo aplicado ni lo rechazado (ni lo que se tituló "(ya aplicado)").
-            let cerrado = matches!(c["estado"].as_str(), Some("aplicado") | Some("rechazado")) || c["titulo"].as_str().is_some_and(|t| t.trim_end().ends_with("(ya aplicado)"));
+            // Solo lo que espera decisión: no lo aplicado ni lo rechazado (ni lo que se tituló "(ya aplicado)", ni lo que
+            // lleva la nota de aplicado), ni la revisión de un PR ya fusionado o cerrado.
+            let cerrado = c["estado"] == "rechazado" || crate::ya_hecho::cambio_aplicado(&c) || c["pr"].as_str().is_some_and(fusionado);
             if !cerrado && dec[format!("{id}/{cid}")]["voto"].is_null() {
                 altas.push(format!("- [decidir] {nombre} ({id}): el cambio {cid} \"{}\" espera su decisión", c["titulo"].as_str().or(c["nombre"].as_str()).unwrap_or("")));
             }
@@ -587,9 +595,8 @@ fn te_espera(e: &Estado, a: &Value) -> R {
             let k = nucleo::frescura::raiz_git(std::path::Path::new(m["sistema"]["fuente"]["ruta"].as_str().unwrap_or(""))).unwrap_or_default();
             if detras_vistos.insert(k) { detras.push(format!("{nombre} ({id}) {n} commits, fetch {f}")); }
         }
-        let Some(ruta) = m["sistema"]["fuente"]["ruta"].as_str().filter(|_| con_gh) else { continue };
+        let Some(ruta) = ruta_gh else { continue };
         let hondo = ruta.len();
-        let g = crate::github::leer(&id, std::path::Path::new(ruta), &m, false);
         // Todos los PR abiertos que no son borradores: se trabaja con PR, y los que no se fusionan son trabajo pendiente.
         for p in g["prs"].as_array().into_iter().flatten().filter(|p| p["borrador"] != true) {
             let k = format!("{}#{}", p["repo"].as_str().unwrap_or(""), p["numero"]);

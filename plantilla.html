@@ -597,13 +597,13 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 .fresc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;padding:8px 10px;border-radius:10px;font-size:14px;background:color-mix(in srgb,var(--cambia) 14%,var(--card));border:1px solid color-mix(in srgb,var(--cambia) 55%,var(--line))}
 .aviso{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--sens) 12%,var(--card));border:1px solid color-mix(in srgb,var(--sens) 50%,var(--line));font-size:14px}
 .calc{font-size:12.5px;color:var(--mute)}
-#toast{position:fixed;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--ink);color:var(--card);padding:10px 12px 12px 14px;border-radius:12px;border-left:6px solid var(--claude);font-weight:500;box-shadow:0 8px 30px #0005;opacity:0;pointer-events:none;transition:opacity .3s}
+#toast{position:fixed;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,92vw);background:var(--card);color:var(--ink);padding:10px 12px 12px 14px;border:1px solid var(--line);border-left:4px solid var(--claude);border-radius:12px;font-weight:500;box-shadow:0 8px 30px #0006;opacity:0;pointer-events:none;transition:opacity .3s}
 #toast.ver{opacity:1;pointer-events:auto}
-#toast .t-cab{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--card) 25%,transparent)}
+#toast .t-cab{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--line)}
 #toast .t-cab b{flex:1;font-size:15px;font-weight:700}
-#toast .t-cab .t-hora{font-size:12px;font-weight:500;opacity:.6}
+#toast .t-cab .t-hora{font-size:12px;font-weight:500;color:var(--mute)}
 #toast .t-x{background:none;border:0;color:inherit;font:inherit;font-size:18px;line-height:1;padding:2px 6px;border-radius:6px;cursor:pointer}
-#toast .t-x:hover,#toast .t-x:focus-visible{background:color-mix(in srgb,var(--card) 18%,transparent)}
+#toast .t-x:hover,#toast .t-x:focus-visible{background:var(--zona)}
 /* mapa */
 .capa{font:600 12px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;fill:var(--mute)}
 .pz{cursor:pointer}
@@ -2207,7 +2207,7 @@ $('#panel').addEventListener('submit', async e => {
   if (e.target.id === 'form-issue') { e.preventDefault(); const m = M(), x = m.hallazgos[+e.target.dataset.i]; if (!x) return;
     const repo = e.target.repo.value, {titulo, cuerpo} = textoIssue(m, x);
     const texto = `Crea una issue en ${repo} para este problema de ${m.sistema.nombre}. Título: "${titulo}". Cuerpo:\n${cuerpo}\n\n${x.tipo === 'seguridad' ? 'Es de seguridad: antes mira si el repo es público (gh repo view --json visibility); si lo es, no abras una issue: prepara un aviso de seguridad privado (borrador de GitHub Security Advisory) y dímelo. ' : ''}No copies valores secretos en ella. Cuando esté, apunta su dirección en el problema (cambiar_modelo, ajustar hallazgo, campo issue) y cierra esta petición con el enlace.`;
-    try { await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo: 'issue', texto, ref: refIssue(m, x)})}); S.issueHall = null; toast('Pedido al agente: creará la issue y te pedirá permiso antes.'); }
+    try { const r = await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo: 'issue', texto, ref: refIssue(m, x)})}); S.issueHall = null; const v = await r.json().catch(() => ({})); toast(v.ya || 'Pedido al agente: creará la issue y te pedirá permiso antes.', v.ya ? 'PactoCode, sin gastar agente' : undefined); }
     catch { toast('No se pudo: no hay servidor de PactoCode.'); }
     pintar(); return; }
   if (e.target.id === 'form-aprobar') { e.preventDefault(); const f = e.target, id = f.dataset.id, confirma = f.confirma.value.trim();
@@ -2257,7 +2257,12 @@ document.addEventListener('keydown', e => {
 /* ---------- modos de trabajo ---------- */
 const NLENTE = {ficheros: 'Ficheros', recorridos: 'Recorridos', pantallas: 'Pantallas', datos: 'Datos', radio: 'Radio de daño', preguntas: 'Preguntas', cambios: 'Revisar cambio',
   auditar: 'Auditar', medir: 'Medir', disenar: 'Diseñar', operar: 'Estado', alertas: 'Alertas', tareas: 'Tareas', agentes: 'Agentes', github: 'GitHub', conversacion: 'Conversación'};
-const abiertos = m => m.hallazgos.filter(h => !['arreglado', 'aceptado'].includes(h.estado));
+// Un cambio ya aplicado: estado "aplicado", título acabado en "(ya aplicado)" o la nota `aplicado` que deja el agente al
+// aplicarlo (aunque se le olvide el estado). Lo mismo que ya_hecho::cambio_aplicado en el servidor.
+function cambioAplicado(ch) { return ch.estado === 'aplicado' || /\(ya aplicado\)\s*$/.test(ch.titulo || '') || (ch.estado !== 'rechazado' && typeof ch.aplicado === 'string' && !!ch.aplicado.trim()); }
+// El cambio aplicado que arregla un problema (lo nombra en sus hallazgos): con él, el problema ya no espera a nadie.
+const arregladoPor = (m, frase) => (m.cambios || []).find(c => cambioAplicado(c) && (c.hallazgos || []).includes(frase));
+const abiertos = m => m.hallazgos.filter(h => !['arreglado', 'aceptado'].includes(h.estado) && !arregladoPor(m, h.frase));
 /* ---------- Proyectos: sistemas que van juntos ---------- */
 // Un proyecto junta los sistemas que dicen el mismo (`sistema.proyecto`), los que tienen el código en la misma carpeta
 // de primer nivel (~/Projects/<proyecto>/...) y los que se enlazan entre sí (un contenedor y la aplicación que lleva).
@@ -2356,10 +2361,21 @@ function pendientesDe(m) {
 }
 // Inicio lee GitHub de todos los sistemas con código, de uno en uno (cada uno lanza varias órdenes gh; el servidor
 // guarda lo leído 2 minutos). Lo que llega repinta Inicio: PR listos para revisar y despliegues fallidos.
+// Lo leído se pone viejo a los 3 minutos y se vuelve a leer sin avisar: antes se leía una vez por página, y un PR
+// fusionado o un despliegue aprobado en GitHub seguía en Te espera hasta recargar.
+const GH_VIEJO = 180000;
 async function leerGHTodos() {
-  if (!S.vivo || S.ghTodos) return;
-  const cola = Object.values(MOD).filter(m => m.sistema.fuente?.ruta && !GH[m.sistema.id] && !GHcarga[m.sistema.id]).map(m => m.sistema.id);
-  if (!cola.length) return;
+  if (!S.vivo || S.ghTodos || S.ghRefresco) return;
+  const con = Object.values(MOD).filter(m => m.sistema.fuente?.ruta).map(m => m.sistema.id);
+  const cola = con.filter(id => !GH[id] && !GHcarga[id]);
+  if (!cola.length) {
+    const viejos = con.filter(id => GH[id] && Date.now() - (GHt[id] || 0) > GH_VIEJO);
+    if (!viejos.length) return;
+    S.ghRefresco = true;
+    try { for (const id of viejos) { GHcarga[id] = false; await cargarGH(id); } } finally { S.ghRefresco = false; }
+    if (S.inicio) pintarInicio();
+    return;
+  }
   S.ghTodos = {hechos: 0, total: cola.length};
   for (const id of cola) { await cargarGH(id); S.ghTodos.hechos++; if (S.inicio) pintarInicio(); }
   S.ghTodos = null; if (S.inicio) pintarInicio();
@@ -2989,7 +3005,7 @@ function tarjetaCobertura(m) {
   return h + '</div>';
 }
 /* ---------- GitHub: PR, issues y despliegues (solo lectura) ---------- */
-const GH = {}; const GHcarga = {};
+const GH = {}; const GHcarga = {}; const GHt = {};
 const ghId = x => x.repo + '#' + x.numero;
 const GHPR = {};
 async function cargarPR(sis, id) {
@@ -3023,7 +3039,7 @@ function prEnMapa(m, id) {
 async function cargarGH(sis, fresco) {
   if (!S.vivo || !MOD[sis]?.sistema?.fuente?.ruta || (GHcarga[sis] && !fresco)) return;
   GHcarga[sis] = true;
-  try { const r = await fetch('/api/github?sis=' + encodeURIComponent(sis) + (fresco ? '&fresco=1' : '')); if (r.ok) { GH[sis] = await r.json(); pintar(); } }
+  try { const r = await fetch('/api/github?sis=' + encodeURIComponent(sis) + (fresco ? '&fresco=1' : '')); if (r.ok) { GH[sis] = await r.json(); GHt[sis] = Date.now(); pintar(); } }
   catch { GHcarga[sis] = false; }
 }
 const NCHECK = {pasan: 'en-marcha', fallan: 'crítica', 'en curso': 'aviso', 'sin pruebas': 'info'};
@@ -3480,15 +3496,19 @@ function petHall(m, x) {
 }
 // Los cambios propuestos para un problema: los que lo nombran en `hallazgos` (lo pone Claude al proponerlos).
 const cambiosDeHall = (m, x) => m.cambios.filter(c => (c.hallazgos || []).includes(x.frase));
-const aplicado = ch => ch.estado === 'aplicado' || /\(ya aplicado\)\s*$/.test(ch.titulo || '');
+const aplicado = cambioAplicado;
 /* El estado de un cambio, juntando lo que dice el modelo (`estado`, que pone Claude), tu decisión y la petición que
    salió de ella. k: por-decidir, en-cola, en-curso, aplicado, rechazado, rehecho, aprobado. */
 function estadoCambio(m, ch) {
   const dec = S.decision[ch.id], p = petDe(m.sistema.id, refCambio(ch));
   if (aplicado(ch)) return {k: 'aplicado', t: 'Aplicado', bloquea: true};
+  // La revisión de un PR que ya se fusionó o se cerró: no queda nada que decidir.
+  { const c = ch.pr && (GH[m.sistema.id]?.pr_cerrados || []).find(f => f.pr === ch.pr);
+    if (c) return {k: 'aplicado', t: c.estado === 'MERGED' ? 'PR ya fusionado' : 'PR cerrado sin fusionar', bloquea: true}; }
   if (ch.estado === 'rechazado' || dec?.voto === 'rechazar') return {k: 'rechazado', t: 'Rechazado', bloquea: true, p};
   if (p?.estado === 'pendiente') return {k: p.recogida ? 'en-curso' : 'en-cola', bloquea: true, p,
     t: dec?.voto === 'cambios' ? (p.recogida ? 'El agente lo está rehaciendo' : 'Rehacer · en cola') : (p.recogida ? 'El agente lo está aplicando' : 'Aprobado · en cola')};
+  if (p?.sin_agente && dec?.voto === 'aprobar') return {k: 'aplicado', t: 'Ya estaba aplicado', bloquea: true, p};
   // Claude rehízo la propuesta con tu nota: vuelve a estar por decidir.
   if (dec?.voto === 'cambios' && p?.estado === 'hecha') return {k: 'rehecho', t: 'Propuesta rehecha: vuelve a decidir', p};
   if (dec?.voto === 'aprobar') return {k: 'aprobado', t: p?.estado === 'hecha' ? 'Aprobado · el agente respondió' : 'Aprobado', bloquea: true, p};
@@ -3499,7 +3519,7 @@ function estadoCambio(m, ch) {
 const porDecidir = m => m.cambios.filter(c => ['por-decidir', 'rehecho'].includes(estadoCambio(m, c).k));
 const chipCambio = e => `<span class="est-enc e-${e.k}">${['en-cola', 'en-curso'].includes(e.k) ? '<span class="giro"></span>' : ''}${esc(e.t)}</span>`;
 // Lo que respondió Claude a una petición hecha, en una línea (con fecha).
-const respuestaDe = p => p?.estado === 'hecha' && p.respuesta ? `<p class="resp-claude"><b>El agente respondió ${esc(aLas(p.ts_resuelta, p.resuelta))}:</b> ${enlazarCitas(p.respuesta, p.sis)}</p>` : '';
+const respuestaDe = p => p?.estado === 'hecha' && p.respuesta ? `<p class="resp-claude"><b>${p.sin_agente ? 'PactoCode respondió (ya estaba hecho)' : 'El agente respondió'} ${esc(aLas(p.ts_resuelta, p.resuelta))}:</b> ${enlazarCitas(p.respuesta, p.sis)}</p>` : '';
 
 const ACTS_PIDEN = new Set(['arreglar', 'estudiar', 'auditar', 'carga', 'medir', 'pantallas', 'estado', 'alerta-claude', 'operar-accion', 'cobertura-claude', 'alertas-unir',
   'construir-pieza', 'construir-fase', 'discutir-pieza', 'gh-revisar', 'gh-issue', 'ysi-claude', 'sesion-pregunta', 'poner-al-dia', 'al-dia-repasar']);
@@ -4182,6 +4202,9 @@ new ResizeObserver(ajustarCons).observe($('#cons-area'));
 // Varias ventanas pueden mirar la misma consola y su tamaño lo pone la última que lo pidió: la que vuelve a tener
 // el foco pide otra vez el suyo, para que Claude Code no dibuje con el ancho de otra pantalla.
 addEventListener('focus', ajustarCons);
+// Al volver a la ventana y cada minuto, Inicio mira si lo leído de GitHub se ha puesto viejo.
+addEventListener('focus', () => { if (S.inicio) leerGHTodos(); });
+setInterval(() => { if (S.inicio) leerGHTodos(); }, 60000);
 tirador($('#tirador-cons'), {clave: 'pactocode.altoCons', prop: '--alto-cons', eje: 'y', signo: -1, min: 120,
   // Lo más alto: lo que deja libre la barra de arriba y el resto de la franja (su fila, el aviso, las peticiones abiertas).
   max: () => Math.max(120, innerHeight - $('.top').offsetHeight - ($('#franja').scrollHeight - $('#cons-area').getBoundingClientRect().height) - 8),
@@ -4275,7 +4298,11 @@ async function pedir(tipo, texto, refDada) {
   }
   try {
     const r = await fetch('/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: m.sistema.id, tipo, texto, ...(ref ? {ref} : {})})});
-    const v = await r.json(); avisarPedido(v.id, texto);
+    const v = await r.json();
+    // Ya estaba hecho (el servidor lo mira antes de mandarlo, ya_hecho.rs): se dice aquí y no se gasta ningún agente.
+    if (v.ya) { S.peticiones = [...(S.peticiones || []).filter(x => x.id !== v.id), {id: v.id, sis: m.sistema.id, tipo, texto, ref, estado: 'hecha', sin_agente: true, respuesta: v.ya, ts: Date.now() / 1000}];
+      toast(v.ya, 'PactoCode, sin gastar agente'); marcarPedidos(); pintar(); return; }
+    avisarPedido(v.id, texto);
     S.peticiones = [...(S.peticiones || []).filter(x => x.id !== v.id), {id: v.id, sis: m.sistema.id, tipo, texto, ref, estado: 'pendiente', ts: Date.now() / 1000}];
     marcarPedidos();
   } catch { toast('No se pudo pedir: no hay servidor de PactoCode.'); }
@@ -4623,7 +4650,7 @@ document.addEventListener('click', e => {
 }, true);
 function toast(t, de) {
   const el = $('#toast');
-  de = de || (Date.now() - ultimoClic.t < 15000 ? `Al pulsar «${ultimoClic.que}»` : 'PactoCode');
+  de = de || (Date.now() - ultimoClic.t < 15000 ? `Al pulsar "${ultimoClic.que}"` : 'PactoCode');
   $('#toast-de').textContent = de; $('#toast-hora').textContent = new Date().toLocaleTimeString('es-ES');
   $('#toast-txt').textContent = t; el.classList.add('ver');
   // Los cortos ("Copiado", "Conexión quitada.") se leen de un vistazo y se van solos; con el ratón encima, esperan.
