@@ -1287,6 +1287,64 @@
      ]
     }
    ]
+  },
+  {
+   "id": "modelo-local-pi5",
+   "titulo": "Responder: qué modelo local cabe en una Pi 5 de 8 GB",
+   "ref": "docs/aliadaos-arquitectura.md",
+   "tamano": "un párrafo en \"Modelos e IAs\" y quitar la pregunta de la línea 363",
+   "estado": "propuesto",
+   "hallazgos": [
+    "Pregunta abierta: ¿qué modelo local cabe en una Pi 5 con 8 GB sin ahogar el escritorio?"
+   ],
+   "resumen": "Propuesta, sin tocar aún el documento; decides tú. La respuesta se da como presupuesto, no como un nombre de modelo, porque los modelos cambian cada pocos meses. En una Pi 5 la CPU (4 Cortex-A76) genera texto al ritmo de la memoria: cada palabra lee el modelo entero, y la LPDDR4X da en la práctica unos 10 GB/s. (1) Siempre cargado: un modelo de 1 a 2 mil millones de parámetros cuantizado a 4 bits (alrededor de 1 a 1,5 GB): unas 8 a 12 palabras por segundo, bastante para clasificar, extraer datos, resumir algo corto y decidir a qué servicio va cada cosa. (2) Bajo demanda: uno de 3 a 4 mil millones a 4 bits (unos 2 a 2,5 GB), a unas 3 a 5 palabras por segundo, que se descarga cuando lleva un rato sin usarse. (3) Tope para el servicio modelos: 3 GB entre pesos y caché de contexto (unos 4.000 tokens), y 2 de los 4 núcleos, con la clase de plazo del planificador, para que el escritorio, el sonido y el compositor sigan teniendo sitio en los 8 GB. Lo que no quepa ahí (razonar largo, código, documentos grandes) va a un modelo remoto con su llave de red, y la persona lo ve en el registro. Las cifras salen de la cuenta, no de una medida: la puerta de la fase D sería medirlo en una Pi 5 con el escritorio abierto (palabras por segundo y si el compositor baja de 60 imágenes por segundo). Otras respuestas posibles: \"ninguno local en la Pi 5, todo remoto\" (más simple, pero sin red no hay ayuda) o \"un 7-8B\" (mejor calidad, pero se come la memoria y va a 1-2 palabras por segundo).",
+   "cambian": [
+    "modelos"
+   ],
+   "poder": [
+    "El servicio modelos de la Pi 5 tiene un tope de memoria y de núcleos; lo que no cabe va a un modelo remoto con llave."
+   ],
+   "promesas": [
+    {
+     "estado": "sin prueba",
+     "frase": "La inferencia local no ahoga el escritorio",
+     "detalle": "Tope de 3 GB y 2 núcleos con la clase de plazo; se comprueba midiendo en una Pi 5 con el escritorio abierto.",
+     "codigo": [
+      {
+       "ruta": "docs/aliadaos-arquitectura.md",
+       "linea": 191
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pr1-claude-md-agentes",
+   "titulo": "CLAUDE.md: agentes intercambiables y consolas tras un apagón (PR #1)",
+   "estado": "propuesto",
+   "pr": "FreeMEM/pacto#1",
+   "ref": "FreeMEM/pacto#1 · rama claude-md-agentes (f8f5a5b), abierto el 2026-12-18, sin fusionar",
+   "tamano": "1 fichero: CLAUDE.md +3 −2",
+   "hallazgos": [],
+   "resumen": "Solo documentación: no cambia código de Pacto, de AliadaOS ni de PactoCode. No toca ninguna pieza del mapa de AliadaOS (la herramienta github lo da «sin pieza en el mapa», y CLAUDE.md no sale en el modelo), así que impacto no tiene a quién preguntar. Lo que describe son piezas de PactoCode.\n\nAntes: CLAUDE.md, el contexto que lee cada sesión de Claude en este repositorio, no decía tres cosas de PactoCode: el botón «Ciérralo» de te_espera, que las consolas vuelven solas tras un apagón (consolas.json, terminal::reabrir con claude --resume), y los agentes intercambiables (trait Agente con Claude Code, Codex CLI y Gemini CLI, agente por proyecto en cuentas.json, «Conectar…», el gancho común pactocode-aviso.sh y la prueba probar-agentes.mjs).\nDespués: lo dice, y las sesiones nuevas lo saben sin tener que buscarlo.\n\nComprobado contra el código de PactoCode en su main de hoy: existen app/escritorio/src/agente/ (claude.rs, codex.rs, gemini.rs), app/escritorio/avisos/pactocode-aviso.sh, probar-agentes.mjs, terminal::reabrir con consolas.json y --resume (terminal.rs:134-177), el botón Ciérralo (plantilla.html:2258) y el agente por proyecto en los ajustes (terminal.rs:319). UX.md no está en git, como dice CLAUDE.md. main no se ha movido desde que se abrió: el PR se fusiona limpio. Tampoco choca con las ramas de los PR #2 a #7, aunque cuatro de ellas también tocan CLAUDE.md.",
+   "poder": [
+    "Ninguno: es texto que leen las sesiones de Claude, sin código ni permisos."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "La copia principal (~/Projects/pacto, rama llaves-no-suben) tiene este mismo texto como cambio sin guardar en CLAUDE.md. Al fusionar el PR y traer main, ese cambio sobra; si se guarda con commit, sale como un choque o como texto repetido. Hay que descartarlo después de fusionar."
+    },
+    {
+     "gravedad": "baja",
+     "frase": "Es documentación que envejece: si PactoCode cambia (por ejemplo, el nombre de terminal::reabrir o dónde se guarda consolas.json), las sesiones leerán algo que ya no es verdad. Hoy cuadra con el código."
+    }
+   ],
+   "probar": [
+    "Fusionar #1 antes que los PR #2 a #7, que también tocan CLAUDE.md. Comprobado sin choques, pero conviene mirar que el CLAUDE.md final conserva los tres párrafos nuevos.",
+    "Tras fusionar, en ~/Projects/pacto: descartar el cambio sin guardar de CLAUDE.md, que es el mismo texto, y comprobar que git status ya no lo marca.",
+    "Abrir una sesión nueva de Claude en el repositorio y preguntarle cómo vuelven las consolas tras un apagón: debe citar consolas.json y terminal::reabrir."
+   ]
   }
  ],
  "hallazgos": [
@@ -1339,7 +1397,8 @@
    ],
    "verificado": true,
    "estado": "abierto",
-   "origen": "lectura"
+   "origen": "lectura",
+   "nota": "Respuesta propuesta en Revisar el 2026-12-18 (cambio modelo-local-pi5), sin tocar el documento: un presupuesto de memoria y núcleos en vez de un nombre de modelo; falta medirlo en una Pi 5."
   },
   {
    "tipo": "otro",
