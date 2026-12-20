@@ -8,7 +8,7 @@
   "fuente": {
    "ruta": "/home/freemem/Projects/pacto/pactocode",
    "repo": "pacto/pactocode",
-   "commit": "a05b903"
+   "commit": "485d2ad"
   }
  },
  "capas": [
@@ -45,15 +45,15 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1934
+     "linea": 1938
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2130
+     "linea": 2134
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2227
+     "linea": 2231
     }
    ]
   },
@@ -95,7 +95,7 @@
    "tipo": "pantalla",
    "capa": "app",
    "nivel": 1,
-   "que": "El mapa, los modos y los paneles. Un solo HTML con JavaScript y SVG, sin librerías. También la bandeja de avisos de los agentes (botón Avisos), el modo Ficheros (árbol y visor de solo lectura), sacar la franja del agente y las consolas a otra ventana y devolverla, y el botón del modo desatendido con sus ajustes.",
+   "que": "El mapa, los modos y los paneles. Un solo HTML con JavaScript y SVG, sin librerías. También la bandeja de avisos de los agentes (botón Avisos), el modo Ficheros (árbol y visor de solo lectura), sacar la franja del agente y las consolas a otra ventana y devolverla, el botón del modo desatendido y la página Ajustes.",
    "codigo": [
     {
      "ruta": "plantilla.html",
@@ -103,15 +103,7 @@
     },
     {
      "ruta": "plantilla.html",
-     "linea": 683
-    },
-    {
-     "ruta": "plantilla.html",
-     "linea": 4981
-    },
-    {
-     "ruta": "plantilla.html",
-     "linea": 3970
+     "linea": 668
     }
    ],
    "origen": "lectura"
@@ -122,27 +114,27 @@
    "tipo": "api",
    "capa": "app",
    "nivel": 1,
-   "que": "Sirve la página y la API en 127.0.0.1:8940, y avisa de los cambios en vivo. Entre sus rutas: los avisos de los agentes y marcarlos leídos (/api/senales, /api/leido), los ficheros y el editor (/api/ficheros/*, /api/editor), fusionar un PR aprobado (/api/fusionar), el modo desatendido (/api/desatendido) y la pregunta de permisos de las consolas (/api/permiso).",
+   "que": "Sirve la página y la API en 127.0.0.1:8940, y avisa de los cambios en vivo. Entre sus rutas: los avisos de los agentes y marcarlos leídos (/api/senales, /api/leido), los ficheros y el editor (/api/ficheros/*, /api/editor), fusionar un PR aprobado (/api/fusionar), el modo desatendido (/api/desatendido), la pregunta de permisos de las consolas (/api/permiso), la versión que corre (/api/version: versión, commit y fecha que el compilador mete con build.rs, y si es la instalada) y los agentes de cada cuenta (/api/agentes/conexiones, solo desde el ordenador).",
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1532
+     "linea": 1559
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1240
+     "linea": 1267
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1295
+     "linea": 1322
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1243
+     "linea": 1270
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1346
+     "linea": 1373
     }
    ],
    "origen": "lectura",
@@ -188,7 +180,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1059
+     "linea": 1086
     }
    ],
    "origen": "lectura"
@@ -288,11 +280,11 @@
    "tipo": "modulo",
    "capa": "nucleo",
    "nivel": 1,
-   "que": "Reconoce tecnologías y saca piezas y dependencias de cualquier carpeta.",
+   "que": "Reconoce tecnologías y saca piezas y dependencias de cualquier carpeta. Se salta las carpetas de sistema.fuente.fuera, que tienen su propio mapa (también el auditor).",
    "codigo": [
     {
      "ruta": "app/nucleo/src/detectar.rs",
-     "linea": 1153
+     "linea": 1167
     }
    ],
    "origen": "lectura"
@@ -688,7 +680,7 @@
    "capa": "app",
    "nivel": 2,
    "padre": "consolas",
-   "que": "El trait Agente con tres adaptadores: Claude Code, Codex CLI y Gemini CLI. Consolas, tareas, Ciérralo, reabrir tras un apagón, reparto de peticiones y cuentas por proyecto solo hablan con él; lo que un agente no da (cuota, nombre de sesión) sale «sin datos». «Conectar…» pone también el gancho de permisos del modo desatendido (PermissionRequest y PreToolUse en Claude Code y Codex; BeforeTool en Gemini, solo para negar), sin repetir los que ya hay.",
+   "que": "El trait Agente con tres adaptadores: Claude Code, Codex CLI y Gemini CLI. Consolas, tareas, Ciérralo, reabrir tras un apagón, reparto de peticiones y cuentas por proyecto solo hablan con él; lo que un agente no da (cuota, nombre de sesión) sale «sin datos». «Conectar…» (en Ajustes → Agentes, cuenta por cuenta) pone también el gancho de permisos del modo desatendido (PermissionRequest y PreToolUse en Claude Code y Codex; BeforeTool en Gemini, solo para negar), sin repetir los que ya hay; en Codex quita el gancho de espera antiguo, porque un permiso sin decidir ya avisa a Te necesita.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/agente/mod.rs",
@@ -795,7 +787,7 @@
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1397
+     "linea": 1424
     }
    ],
    "origen": "diseno"
@@ -805,7 +797,7 @@
    "nombre": "Modo desatendido",
    "tipo": "modulo",
    "capa": "app",
-   "que": "Mientras no estás, los agentes siguen con lo suyo sin pasarse de tokens, y al volver hay un resumen. Se enciende a mano (botón o móvil), al bloquear la sesión de la máquina (logind), tras unos minutos sin tocar PactoCode en el ordenador o dentro de un horario; las causas automáticas se quitan solas al acabar. Encendido, no da trabajo nuevo a una consola cuya cuenta pase del tope de la ventana de 5 horas o no tenga datos de uso. Lo vigila cada 20 s.",
+   "que": "Mientras no estás, los agentes siguen con lo suyo sin pasarse de tokens, y al volver hay un resumen. Se enciende a mano (botón o móvil), al bloquear la sesión de la máquina (logind), tras unos minutos sin tocar PactoCode en el ordenador o dentro de un horario; las causas automáticas se quitan solas al acabar. Lo apagado a mano no vuelve a encenderse por la misma causa (pantalla aún bloqueada, mismo horario): solo cuando esa causa empieza de nuevo. Encendido, no da trabajo nuevo a una consola cuya cuenta pase del tope de la ventana de 5 horas o no tenga datos de uso, y deja el fichero desatendido.encendido en la carpeta de datos para que el gancho de permisos sepa sin preguntar que está apagado. Lo vigila cada 20 s.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/desatendido.rs",
@@ -813,11 +805,11 @@
     },
     {
      "ruta": "app/escritorio/src/desatendido.rs",
-     "linea": 28
+     "linea": 111
     },
     {
      "ruta": "app/escritorio/src/desatendido.rs",
-     "linea": 293
+     "linea": 100
     }
    ],
    "origen": "lectura"
@@ -827,7 +819,7 @@
    "nombre": "Lista blanca de permisos",
    "tipo": "modulo",
    "capa": "app",
-   "que": "Decide los permisos que piden las consolas de PactoCode, solo con el modo desatendido encendido (apagado, el agente pregunta como siempre). Permite editar y leer ficheros del repositorio de la consola, pasar pruebas, compilar, mirar git, hacer commit fuera de la rama principal y usar las herramientas de PactoCode. Niega, con un mensaje para que el agente siga con otra cosa, subir a la rama principal o a la fuerza, fusionar, borrar, desplegar, tocar otra máquina, reiniciar servicios, privilegios y saltarse los ganchos de git. Lo demás se queda esperando a la persona y sale en el resumen.",
+   "que": "Decide los permisos que piden las consolas de PactoCode, solo con el modo desatendido encendido (apagado, el gancho ni pregunta y el agente pregunta como siempre). Permite editar y leer ficheros del repositorio de la consola, pasar pruebas, compilar, mirar git, hacer commit fuera de la rama principal y usar las herramientas de PactoCode. Niega, con un mensaje para que el agente siga con otra cosa, subir a la rama principal o a la fuerza, fusionar, borrar, desplegar, tocar otra máquina, reiniciar servicios, privilegios y saltarse los ganchos de git. Cambiar la configuración de los agentes (.claude, .codex, .gemini, .mcp.json) y lo demás se queda esperando a la persona y sale en el resumen; un enlace que sale del repositorio cuenta como fuera. Protege de errores, no de un agente que quiera saltársela.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/permisos.rs",
@@ -835,11 +827,11 @@
     },
     {
      "ruta": "app/escritorio/src/permisos.rs",
-     "linea": 48
+     "linea": 128
     },
     {
      "ruta": "app/escritorio/src/permisos.rs",
-     "linea": 468
+     "linea": 14
     }
    ],
    "origen": "lectura"
@@ -920,6 +912,38 @@
     {
      "ruta": "app/nucleo/src/secretos.rs",
      "linea": 147
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "ajustes",
+   "nombre": "Ajustes",
+   "tipo": "pantalla",
+   "capa": "app",
+   "nivel": 2,
+   "padre": "pagina",
+   "que": "Todos los ajustes en una página (#ajustes/APARTADO), con una columna de apartados: Apariencia (tema), Cuentas, Agentes («Conectar…» de cada cuenta), Móvil, Correo (cuentas y llaves), Editor, Desatendido y Acerca de (versión, commit, si tiene cambios sin commit, fecha de compilación y si es la instalada o una copia de trabajo, con su ruta). Desde un aparato vinculado solo salen Apariencia y Acerca de. Donde antes estaba cada ajuste queda un enlace aquí.",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 2338
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 2342
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 2379
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 4045
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 4807
     }
    ],
    "origen": "lectura"
@@ -1013,7 +1037,7 @@
    "codigo": [
     {
      "ruta": "app/nucleo/src/detectar.rs",
-     "linea": 175
+     "linea": 189
     }
    ],
    "origen": "lectura"
@@ -1162,23 +1186,23 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1934
+     "linea": 1938
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2094
+     "linea": 2098
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2130
+     "linea": 2134
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2211
+     "linea": 2215
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2227
+     "linea": 2231
     }
    ]
   },
@@ -1205,7 +1229,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 839
+     "linea": 836
     }
    ],
    "origen": "lectura"
@@ -1219,7 +1243,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 4848
+     "linea": 4941
     }
    ],
    "origen": "lectura"
@@ -1285,7 +1309,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1478
+     "linea": 1505
     }
    ],
    "origen": "lectura"
@@ -1415,7 +1439,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1053
+     "linea": 1080
     }
    ],
    "origen": "lectura"
@@ -1467,7 +1491,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1017
+     "linea": 1044
     }
    ],
    "origen": "lectura"
@@ -1485,7 +1509,7 @@
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1444
+     "linea": 1471
     }
    ],
    "origen": "lectura"
@@ -1515,7 +1539,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/terminal.rs",
-     "linea": 911
+     "linea": 920
     }
    ],
    "origen": "lectura"
@@ -1528,7 +1552,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1390
+     "linea": 1417
     }
    ],
    "origen": "lectura"
@@ -1567,11 +1591,11 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 753
+     "linea": 780
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 734
+     "linea": 761
     }
    ],
    "origen": "lectura"
@@ -1636,7 +1660,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1010
+     "linea": 1037
     }
    ],
    "origen": "diseno"
@@ -1662,7 +1686,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1542
+     "linea": 1569
     }
    ],
    "origen": "diseno"
@@ -1688,11 +1712,11 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1243
+     "linea": 1270
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1636
+     "linea": 1665
     }
    ],
    "origen": "lectura"
@@ -1718,7 +1742,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/avisos/pactocode-aviso.sh",
-     "linea": 17
+     "linea": 22
     }
    ],
    "origen": "lectura"
@@ -1731,7 +1755,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1351
+     "linea": 1378
     }
    ],
    "origen": "lectura"
@@ -1744,7 +1768,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/permisos.rs",
-     "linea": 469
+     "linea": 485
     }
    ],
    "origen": "lectura"
@@ -1757,7 +1781,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1268
+     "linea": 1295
     }
    ],
    "origen": "lectura"
@@ -1901,6 +1925,24 @@
     {
      "ruta": "app/nucleo/src/fragmento.rs",
      "linea": 61
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "ajustes",
+   "a": "servidor",
+   "efecto": "net.call",
+   "protocolo": "HTTP",
+   "lleva": "la versión (/api/version), los agentes y si están conectados (/api/agentes/conexiones), conectar uno, los ajustes del modo desatendido y del correo",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 2362
+    },
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 1576
     }
    ],
    "origen": "lectura"
@@ -2118,7 +2160,7 @@
      "lleva": "cita",
      "codigo": {
       "ruta": "plantilla.html",
-      "linea": 839
+      "linea": 836
      }
     },
     {
@@ -2270,7 +2312,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 3685
+       "linea": 3747
       }
      ]
     },
@@ -2280,7 +2322,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 3704
+       "linea": 3766
       }
      ]
     },
@@ -2290,7 +2332,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 3705
+       "linea": 3767
       }
      ]
     },
@@ -2300,7 +2342,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 3648
+       "linea": 3710
       }
      ]
     }
@@ -2367,7 +2409,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 1955
+       "linea": 1959
       }
      ]
     }
@@ -2393,7 +2435,7 @@
       },
       {
        "ruta": "app/escritorio/src/terminal.rs",
-       "linea": 872
+       "linea": 881
       }
      ]
     }
@@ -2431,7 +2473,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 2756
+       "linea": 2818
       }
      ]
     },
@@ -2497,7 +2539,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 4318
+       "linea": 4388
       }
      ]
     }
@@ -2634,7 +2676,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 2756
+       "linea": 2818
       }
      ]
     }
@@ -2718,11 +2760,11 @@
      "codigo": [
       {
        "ruta": "app/escritorio/src/servidor.rs",
-       "linea": 781
+       "linea": 808
       },
       {
        "ruta": "app/escritorio/src/servidor.rs",
-       "linea": 899
+       "linea": 926
       }
      ]
     }
@@ -2814,7 +2856,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 4420
+       "linea": 4490
       }
      ]
     }
@@ -2887,11 +2929,11 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 3967
+     "linea": 4027
     },
     {
      "ruta": "plantilla.html",
-     "linea": 3937
+     "linea": 3997
     }
    ],
    "verificado": true,
@@ -2910,7 +2952,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 2754
+     "linea": 2816
     },
     {
      "ruta": "app/escritorio/src/github.rs",
@@ -2931,11 +2973,11 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1508
+     "linea": 1505
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2756
+     "linea": 2818
     }
    ],
    "verificado": true,
@@ -2952,7 +2994,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 4318
+     "linea": 4388
     },
     {
      "ruta": "app/escritorio/src/mcp.rs",
@@ -2974,11 +3016,11 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1558
+     "linea": 1555
     },
     {
      "ruta": "plantilla.html",
-     "linea": 1913
+     "linea": 1917
     }
    ],
    "verificado": true,
