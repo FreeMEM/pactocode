@@ -179,6 +179,8 @@ pub fn frescura(m: &Value, hecho: Option<std::time::SystemTime>) -> Option<Value
         "piezas": piezas,
         "git": top.is_some(),
         "por_fecha": por_fecha && hecho.is_some(),
+        // Problemas abiertos cuyo código cambió desde la última vez que se vieron (`evidencias`).
+        "por_comprobar": crate::evidencias::por_comprobar(m),
     }))
 }
 

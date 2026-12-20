@@ -2675,12 +2675,24 @@ function tarjetaHall(m, x, i, lineaFusion) {
     ${x.piezas?.length ? `<div class="pzs">${x.piezas.map(id => `<span class="chip">${esc(nom(id))}</span>`).join('')}</div>` : ''}
     ${x.issue ? `<a class="calc" href="${esc(x.issue)}" target="_blank" rel="noopener">Issue en GitHub</a>` : ''}
     ${lineaFusion(x)}
-    <span class="calc">${x.origen === 'firma' ? 'Lo dice el comprobador de Pacto: es seguro' : (x.verificado ? 'Comprobado a mano' : 'Sin comprobar a mano') + (x.origen ? ' · ' + esc(ORIGEN[x.origen] || x.origen) : '')}</span>
+    <span class="calc">${x.origen === 'firma' ? 'Lo dice el comprobador de Pacto: es seguro' : (x.verificado ? 'Comprobado a mano' : 'Sin comprobar a mano') + (x.origen ? ' · ' + esc(ORIGEN[x.origen] || x.origen) : '')}${vistoHall(x)}</span>
+    ${porComprobar(m, x) ? `<span class="calc" style="color:var(--cambia)" title="El código que cita ha cambiado desde la última vez que alguien vio este problema: puede que ya no pase, o que haya cambiado.">Por comprobar: su código ha cambiado desde que se vio</span>` : ''}
     ${enc}
     <div class="fila acciones-hall">${pedir}<button class="b" data-hall-det="${i}" aria-expanded="${abierto}">${abierto ? 'Menos' : 'Detalles y más acciones'}</button></div>
     ${abierto ? refs(x.codigo, 'Código') + (x.arreglo ? `<p class="ayuda" style="margin:0"><b>Cómo arreglarlo:</b> ${esc(x.arreglo)}</p>` : '')
       + (S.vivo ? `<div class="fila" style="flex-wrap:wrap;gap:6px"><button class="b" data-hest="arreglado" data-id="${i}" title="Ya no pasa: sale de la lista y queda en Arreglados.">Ya está arreglado</button><button class="b" data-hest="aceptado" data-id="${i}" title="Es así a propósito o no compensa: deja de contar como abierto.">Lo acepto así</button>${m.sistema.fuente?.ruta && !x.issue ? `<button class="b" data-act="hall-issue" data-id="${i}">Crear una issue</button>` : ''}</div>` + issueHallazgo(m, x, i) : '') : ''}
   </div>`;
+}
+/* Cuántas veces se ha visto un problema y cuándo fue la última (sus pruebas: analizar, un agente o la persona). */
+const QUIEN_VIO = {analizar: 'el análisis automático', agente: 'un agente', persona: 'tú'};
+function vistoHall(x) {
+  const p = x.pruebas || []; if (!p.length) return '';
+  const u = p[p.length - 1], f = (u.fecha || '').slice(0, 10).split('-').reverse().slice(0, 2).join('-');
+  return ` · ${p.length === 1 ? 'visto una vez' : `visto ${p.length} veces`}${f ? `, la última el ${esc(f)}` : ''}${u.quien ? ` (${esc(QUIEN_VIO[u.quien] || u.quien)})` : ''}`;
+}
+/* ¿Ha cambiado su código desde que se vio? Lo dice /api/frescura (nucleo::evidencias::por_comprobar). */
+function porComprobar(m, x) {
+  return !['arreglado', 'aceptado'].includes(x.estado) && (S.fresc?.[m.sistema.id]?.v?.por_comprobar || []).includes(x.frase);
 }
 function botonesAuditar(m) {
   return `<div class="fila" style="flex-wrap:wrap;gap:8px">${m.sistema.fuente?.ruta ? '<button class="b" data-act="analizar">Analizar de nuevo</button>' : ''}<button class="b" data-act="auditar">Pedir al agente que audite a fondo</button></div>
@@ -4277,9 +4289,11 @@ function avisoFrescura(m) {
   if (S.vivo && (!f || (Date.now() - f.t > 45000 && !f.leyendo))) {
     S.fresc[id] = {...(f || {}), t: Date.now(), leyendo: true};
     fetch('/api/frescura?sis=' + encodeURIComponent(id)).then(r => r.json()).then(v => {
-      const antes = S.fresc[id]?.v?.aviso; S.fresc[id] = {t: Date.now(), v};
+      const antes = S.fresc[id]?.v?.aviso, antesPC = S.fresc[id]?.v?.por_comprobar; S.fresc[id] = {t: Date.now(), v};
       const h = v?.ahora; if (h && S.headCopia[id] && h !== S.headCopia[id]) cargarGH(id, true); if (h) S.headCopia[id] = h;
       if ((v?.aviso || null) !== (antes || null) && S.sis === id && !S.inicio) pintarCabecera();
+      // Los problemas "por comprobar" se pintan en Auditar: si cambian, se repinta el panel.
+      if (JSON.stringify(v?.por_comprobar || []) !== JSON.stringify(antesPC || []) && S.sis === id && !S.inicio && S.lente === 'auditar') pintarPanel();
     }).catch(() => { S.fresc[id] = {t: Date.now(), v: null}; });
   }
   const v = f?.v; if (!v?.aviso) return '';

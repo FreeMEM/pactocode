@@ -119,25 +119,10 @@ impl Git {
 
 // ---------- secretos ----------
 
-struct Patron {
-    re: Regex,
-    que: &'static str,
-    grave: &'static str,
-}
-
-fn patrones() -> &'static [Patron] {
-    static P: OnceLock<Vec<Patron>> = OnceLock::new();
-    P.get_or_init(|| {
-        let p = |re: &str, que, grave| Patron { re: Regex::new(re).unwrap(), que, grave };
-        vec![
-            p(r"-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY", "una clave privada", "alta"),
-            p(r"\bAKIA[0-9A-Z]{16}\b", "una clave de acceso de AWS", "alta"),
-            p(r"\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{40,}", "un token de GitHub", "alta"),
-            p(r"\bxox[baprs]-[A-Za-z0-9-]{10,}", "un token de Slack", "alta"),
-            p(r"\bsk-(ant-)?[A-Za-z0-9_-]{24,}", "una clave de API (sk-…)", "alta"),
-            p(r"\bAIza[0-9A-Za-z_-]{35}\b", "una clave de Google", "media"),
-        ]
-    })
+/// Las credenciales con forma conocida: la lista común de `secretos` (sin los datos personales: en el código suelen ser
+/// datos de prueba, y se tapan al enseñarlos, pero no son un secreto escrito).
+fn conocidos(l: &str) -> Vec<(String, &'static str)> {
+    crate::secretos::buscar(l, false).into_iter().map(|h| (h.patron.que.to_string(), h.patron.grave)).collect()
 }
 
 fn asignacion() -> &'static Regex {
@@ -205,13 +190,14 @@ fn secretos(raiz: &Path, ficheros: &[PathBuf], mapa: &Mapa, git: &mut Git) -> Ve
             if l.len() > 2000 {
                 continue;
             }
-            for p in patrones() {
-                if p.re.is_match(l) {
-                    por_fichero.entry(r.clone()).or_default().push((n + 1, p.que.to_string(), p.grave));
-                }
+            let vistos = conocidos(l);
+            let hay = !vistos.is_empty();
+            for (que, grave) in vistos {
+                por_fichero.entry(r.clone()).or_default().push((n + 1, que, grave));
             }
+            // Si la línea ya tiene una credencial con forma conocida, no se cuenta otra vez por su nombre.
             let re = if es_env { entorno() } else { asignacion() };
-            if let Some(c) = re.captures(l) {
+            if let Some(c) = re.captures(l).filter(|_| !hay) {
                 let (k, v) = (c.get(1).unwrap().as_str(), c.get(2).unwrap().as_str().trim_matches(|x| x == '"' || x == '\''));
                 if !parece_relleno(v) && !v.starts_with('$') {
                     por_fichero.entry(r.clone()).or_default().push((n + 1, k.to_string(), "media"));
@@ -352,15 +338,19 @@ pub fn conexiones_por_rutas(raiz: &Path, m: &Value) -> Vec<Value> {
 pub fn sustituir(m: &mut Value, mut nuevos: Vec<Value>) -> (usize, usize) {
     let lista = m["hallazgos"].as_array_mut().map(std::mem::take).unwrap_or_default();
     let antes = lista.iter().filter(|h| h["auto"] == true).count();
-    // Lo que decidió la persona sobre un problema automático (aceptado, arreglado, su nota) se conserva si vuelve a salir.
+    let commit = crate::evidencias::commit_del(m);
+    let hoy = crate::busqueda::fecha(crate::busqueda::hoy());
+    // Lo que decidió la persona sobre un problema automático (aceptado, arreglado, su nota) y sus pruebas se conservan si
+    // vuelve a salir; volver a verlo suma una prueba de `analizar`.
     for n in nuevos.iter_mut() {
         if let Some(v) = lista.iter().find(|h| h["auto"] == true && h["frase"] == n["frase"]) {
-            for k in ["estado", "nota"] {
+            for k in ["estado", "nota", "pruebas"] {
                 if !v[k].is_null() {
                     n[k] = v[k].clone();
                 }
             }
         }
+        crate::evidencias::anotar(n, "analizar", commit.as_deref(), &hoy);
     }
     let mut quedan: Vec<Value> = lista.into_iter().filter(|h| h["auto"] != true).collect();
     // Un aviso automático de una sola cita que ya cubre uno escrito a mano (mismo fichero, a tres líneas o menos) sobra:
