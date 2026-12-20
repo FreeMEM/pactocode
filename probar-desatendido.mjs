@@ -117,15 +117,16 @@ await fetch(U + '/api/actividad', {method: 'POST', headers: MOVIL, body: '{}'});
 comprobar((await estado()).actividad === act0, 'tocar el móvil no cuenta como estar delante');
 await api('/api/desatendido', {activo: false});
 
-// 6. Ajustes: un horario que cubre todo el día lo enciende solo (el servidor mira la hora cada 20 s).
+// 6. Ajustes → Desatendido (el botón Ajustes de la tarjeta lleva allí): un horario que cubre todo el día lo enciende solo
+// (el servidor mira la hora cada 20 s).
 await ev(`document.querySelector('[data-des-ajustes]')?.click() ?? abrirAjustesDes()`);
-await hasta(`document.querySelector('#dlg-desat').open`, 3000);
-await ev(`(() => { const f = document.querySelector('#form-desat'); f.horario.value = 'L-D 00:00-24:00'; f.tope.value = '70'; document.querySelector('#ok-desat').click(); })()`);
-await hasta(`!document.querySelector('#dlg-desat').open`, 3000);
-d = await estado();
+comprobar(!!await hasta(`location.hash === '#ajustes/desatendido' && !!document.querySelector('#form-desat')`, 3000), 'los ajustes del modo están en Ajustes → Desatendido');
+await ev(`(() => { const f = document.querySelector('#form-desat'); f.horario.value = 'L-D 00:00-24:00'; f.tope.value = '70'; f.querySelector('[value=guardar]').click(); })()`);
+d = await (async () => { for (let i = 0; i < 30; i++) { const x = await estado(); if (x.ajustes.tope === 70) return x; await espera(100); } return estado(); })();
 comprobar(d.ajustes.tope === 70 && d.ajustes.horario.length === 1 && d.ajustes.horario[0].dias.length === 7, 'los ajustes se guardan (tope 70 y un horario de todos los días)', JSON.stringify(d.ajustes));
-const malo = await ev(`(() => { abrirAjustesDes(); const f = document.querySelector('#form-desat'); f.horario.value = 'cuando sea'; document.querySelector('#ok-desat').click(); const m = document.querySelector('#msg-desat').textContent; document.querySelector('#dlg-desat').close(); return m; })()`);
+const malo = await ev(`(async () => { const f = document.querySelector('#form-desat'); f.horario.value = 'cuando sea'; f.querySelector('[value=guardar]').click(); await new Promise(r => setTimeout(r, 300)); return document.querySelector('#msg-desat').textContent; })()`);
 comprobar(/No entiendo/.test(malo || ''), 'un horario que no se entiende no se guarda', malo);
+await ev(`location.hash = '#inicio'`);
 const porHorario = await hasta(`fetch('/api/desatendido').then(r => r.json()).then(d => d.activo && d.motivo)`, 30000, 1000);
 comprobar(porHorario === 'horario', 'dentro de la franja se enciende solo', porHorario);
 // Apagado a mano dentro de la franja: aguanta la siguiente vuelta del servidor.
