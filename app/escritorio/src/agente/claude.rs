@@ -5,7 +5,7 @@
 
 use super::{casa, Agente, Capacidades, Entorno, Lanzar, SesionViva};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub struct Claude;
 
@@ -67,6 +67,19 @@ impl Agente for Claude {
         let v: Value = serde_json::from_str(&std::fs::read_to_string(self.config(cuenta).join(format!("sessions/{pid}.json"))).ok()?).ok()?;
         let estado = match v["status"].as_str().unwrap_or("") { "busy" => "trabajando", "idle" => "esperando", "shell" => "en la terminal", e => e };
         Some(SesionViva { id: v["sessionId"].as_str().unwrap_or("").into(), estado: estado.into(), nombre: v["name"].as_str().unwrap_or("").into() })
+    }
+    fn conectar(&self, cuenta: &str, aviso: &Path, _pactocode: &Path) -> Option<(PathBuf, String)> {
+        let f = self.config(cuenta).join("settings.json");
+        let antes: Value = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+        let a = aviso.to_string_lossy();
+        let v = super::con_ganchos(antes.clone(), &[
+            ("Notification", format!("bash {a} espera")),
+            ("Stop", format!("bash {a} termina")),
+            ("UserPromptSubmit", format!("bash {a} sigue")),
+            ("PermissionRequest", format!("bash {a} permiso claude")),
+            ("PreToolUse", format!("bash {a} antes claude")),
+        ]);
+        (v != antes).then(|| (f, serde_json::to_string_pretty(&v).unwrap()))
     }
     fn guardada(&self, cuenta: &str, sesion: &str) -> bool {
         // projects/<carpeta>/<sesión>.jsonl: una sesión sin mensajes no deja fichero.

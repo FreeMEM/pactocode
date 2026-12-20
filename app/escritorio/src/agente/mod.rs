@@ -91,7 +91,8 @@ pub trait Agente: Send + Sync {
     }
     /// ¿Guardó el agente esa conversación, de modo que se pueda reanudar?
     fn guardada(&self, cuenta: &str, sesion: &str) -> bool;
-    /// Qué hay que añadir a su configuración para avisar a "Te necesita" y usar el MCP de PactoCode: (fichero,
+    /// Qué hay que añadir a su configuración para avisar a "Te necesita", decidir permisos en desatendido (la lista
+    /// blanca, `permisos.rs`) y usar el MCP de PactoCode: (fichero,
     /// contenido nuevo entero). None si no hace falta nada o no se sabe hacer.
     fn conectar(&self, _cuenta: &str, _aviso: &Path, _pactocode: &Path) -> Option<(PathBuf, String)> {
         None
@@ -204,7 +205,8 @@ pub(crate) fn toml_cadena(s: &str) -> String {
 }
 
 /// Añade a un JSON de configuración con ganchos al estilo de Claude Code / Gemini CLI (`hooks.EVENTO = [{matcher?,
-/// hooks: [{type, command}]}]`) los de PactoCode, sin tocar los que ya hubiera ni repetir los nuestros.
+/// hooks: [{type, command}]}]`) los de PactoCode, sin tocar los que ya hubiera ni repetir los nuestros (tampoco uno
+/// que llame a otra copia de `pactocode-aviso.sh` con lo mismo, como la de `~/.claude`).
 pub(crate) fn con_ganchos(mut v: Value, ganchos: &[(&str, String)]) -> Value {
     if !v.is_object() {
         v = json!({});
@@ -216,8 +218,10 @@ pub(crate) fn con_ganchos(mut v: Value, ganchos: &[(&str, String)]) -> Value {
         if !v["hooks"][*evento].is_array() {
             v["hooks"][*evento] = json!([]);
         }
+        let cola = orden.split_once("pactocode-aviso.sh").map(|(_, c)| c.to_string());
+        let mismo = |c: &str| c == orden || cola.as_deref().is_some_and(|k| c.split_once("pactocode-aviso.sh").is_some_and(|(_, x)| x == k));
         let ya = v["hooks"][*evento].as_array().unwrap().iter()
-            .any(|g| g["hooks"].as_array().is_some_and(|h| h.iter().any(|x| x["command"].as_str() == Some(orden.as_str()))));
+            .any(|g| g["hooks"].as_array().is_some_and(|h| h.iter().any(|x| x["command"].as_str().is_some_and(mismo))));
         if !ya {
             v["hooks"][*evento].as_array_mut().unwrap().push(json!({"hooks": [{"type": "command", "command": orden}]}));
         }
@@ -259,6 +263,11 @@ mod pruebas {
         assert_eq!(v["model"], "x");
         assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2, "el suyo y el nuestro, una vez");
         assert_eq!(v["hooks"]["Notification"].as_array().unwrap().len(), 1);
+        // Otra copia del gancho con el mismo evento cuenta como puesta.
+        let v = json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "bash /home/x/.claude/pactocode-aviso.sh termina"}]}]}});
+        let v = con_ganchos(v, &[("Stop", "bash /datos/pactocode-aviso.sh termina".to_string()), ("PreToolUse", "bash /datos/pactocode-aviso.sh antes claude".to_string())]);
+        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 1);
+        assert_eq!(v["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
     }
 
     #[test]

@@ -714,6 +714,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 <dialog id="dlg-desat" aria-labelledby="dlg-dt"><form class="dlg" method="dialog" id="form-desat">
   <div class="fila"><h2 id="dlg-dt">Modo desatendido</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
   <p class="ayuda" style="margin:0">Mientras no estás, los agentes siguen con lo suyo, pero no se da trabajo nuevo a una cuenta que pase del tope de su ventana de 5 horas (ni a una sin datos de uso): espera en la cola. Al volver, Inicio te cuenta qué pasó. Se enciende con el botón de arriba o desde el móvil (y se apaga igual), al bloquear la pantalla de esta máquina, tras un rato sin tocar PactoCode en el ordenador, o en las franjas del horario.</p>
+  <p class="ayuda" style="margin:0">Los permisos de las consolas los decide una lista blanca: editar el repositorio, pasar las pruebas y hacer commit en su rama, sí; subir a la rama principal, fusionar, borrar, desplegar o tocar otra máquina, nunca; lo demás te espera. Protege de errores, no de un agente que quiera saltársela: las pruebas que se permiten ejecutan código del repositorio, y ese código lo puede cambiar el agente. Cambiar la configuración de los agentes (<code>.claude/</code>, <code>.codex/</code>, <code>.gemini/</code>, <code>.mcp.json</code>) siempre te espera.</p>
   <label><span class="calc">Minutos sin tocar PactoCode para encenderlo</span><input name="minutos" type="number" min="1" max="240" required></label>
   <label><span class="calc">Tope de uso de la ventana de 5 horas, en %</span><input name="tope" type="number" min="1" max="100" required></label>
   <label><span class="calc">Horario: una franja por línea, días y horas. Por ejemplo <code>L-V 22:00-07:00</code>, <code>S,D 00:00-24:00</code> o <code>todos 14:00-16:00</code>. Vacío, sin horario.</span><textarea name="horario" rows="3" style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px"></textarea></label>
@@ -4003,7 +4004,8 @@ function tarjetaDesatendido() {
     const ret = pend.filter(p => (d.retenidas || []).includes(p.id));
     return `<div class="tarjeta desat" style="margin-top:12px"><div class="fila"><h3>Modo desatendido, encendido</h3><button class="b prim" data-des-apagar>Ya estoy aquí</button>${ajustes}</div>
       <p style="margin:0">Desde las ${esc(horaDes(d.desde))}: ${esc(motivoDes(d.motivo))}. No se da trabajo nuevo a una cuenta por encima del ${esc(String(d.ajustes?.tope ?? 80))} % de sus 5 horas.</p>
-      ${ret.length ? `<p class="calc" style="margin:0">${pl(ret.length, 'petición espera', 'peticiones esperan')} en la cola por el tope de uso.</p>` : ''}</div>`;
+      ${ret.length ? `<p class="calc" style="margin:0">${pl(ret.length, 'petición espera', 'peticiones esperan')} en la cola por el tope de uso.</p>` : ''}
+      ${permisosDes(d.permisos)}${sinListaDes()}</div>`;
   }
   const u = d.ultima, visto = +(localStorage.getItem(DES_VISTO_K) || 0);
   if (!u?.hasta || u.hasta <= visto) return '';
@@ -4015,11 +4017,31 @@ function tarjetaDesatendido() {
   return `<div class="tarjeta desat" style="margin-top:12px"><div class="fila"><h3>Mientras no estabas <span class="calc">de ${esc(horaDes(u.desde))} a ${esc(horaDes(u.hasta))}, ${dura}</span></h3><button class="b" data-des-visto="${u.hasta}">Visto</button>${ajustes}</div>
     ${hechas.length ? `<p style="margin:0">Los agentes cerraron ${pl(hechas.length, 'petición', 'peticiones')}:</p><ul class="lista">${hechas.slice(-8).reverse().map(p => `<li><span class="calc">${esc(cuandoT(p.ts_resuelta, p.resuelta))} · ${esc(MOD[p.sis]?.sistema.nombre || p.sis || '')}</span><br><b>${esc((p.texto || '').slice(0, 90))}${(p.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((p.respuesta || '').slice(0, 220), p.sis)}</li>`).join('')}</ul>` : '<p style="margin:0">Ningún agente cerró ninguna petición.</p>'}
     ${ret.length ? `<p style="margin:0">${pl(ret.length, 'petición sigue', 'peticiones siguen')} en la cola: no se repartieron por el tope de uso.</p>` : ''}
+    ${permisosDes(u.permisos)}
     ${nec ? `<p style="margin:0"><b>${pl(nec, 'consola te necesita', 'consolas te necesitan')}</b>: lo tienes arriba, en Te necesita.</p>` : ''}</div>`;
 }
+/* Lo que decidió la lista blanca (permisos.rs): cuántos permisos dio, y qué negó y qué dejó esperándote. */
+function permisosDes(p) {
+  if (!p || !(p.permitidos || p.negados?.length || p.parados?.length)) return '';
+  const item = x => `<li><span class="calc">${esc(cuandoT(x.t))} · ${esc(x.titulo || 'Consola ' + x.consola)}${x.sis ? ' · ' + esc(nomSisC(x.sis)) : ''}</span><br><code>${esc(x.que)}</code>${x.porque ? `<br>${esc(x.porque)}` : ''}</li>`;
+  const ult = l => l.slice(-6).reverse().map(item).join('');
+  return `<p style="margin:0">Permisos: ${p.permitidos ? `la lista blanca dio ${pl(p.permitidos, 'permiso', 'permisos')} sin preguntarte` : 'la lista blanca no dio ningún permiso'}.</p>
+    ${p.negados?.length ? `<p style="margin:0">Negó ${pl(p.negados.length, 'cosa', 'cosas')} que nunca se hacen sin ti:</p><ul class="lista">${ult(p.negados)}</ul>` : ''}
+    ${p.parados?.length ? `<p style="margin:0">${pl(p.parados.length, 'cosa quedó', 'cosas quedaron')} esperando tu permiso:</p><ul class="lista">${ult(p.parados)}</ul>` : ''}`;
+}
+/* Consolas abiertas cuyo agente no tiene los ganchos de la lista blanca: en desatendido te preguntarán todo. */
+function sinListaDes() {
+  const l = S.desSin || []; if (!l.length || S.puerta === 'aparato') return '';
+  return `<p class="calc" style="margin:0">Sin lista blanca (preguntarán todo): ${l.map((x, i) => `${esc(x.nombre)}, cuenta ${esc(x.cuenta)} (${esc(x.consolas.join(', '))}) <button class="b" data-des-conectar="${i}">Conectar…</button>`).join(' · ')}</p>`;
+}
+async function leerSinLista() {
+  if (!S.vivo || S.puerta === 'aparato') return;
+  try { const d = await (await fetch('/api/desatendido')).json(); S.desSin = d.sin_lista || []; if (S.inicio) pintarInicio(); } catch {}
+}
 document.addEventListener('click', e => {
-  const b = e.target.closest?.('[data-des-ajustes], [data-des-apagar], [data-des-visto]'); if (!b) return;
-  if (b.dataset.desAjustes !== undefined) abrirAjustesDes();
+  const b = e.target.closest?.('[data-des-ajustes], [data-des-apagar], [data-des-visto], [data-des-conectar]'); if (!b) return;
+  if (b.dataset.desConectar !== undefined) { const x = (S.desSin || [])[+b.dataset.desConectar]; if (x) conectarAgente('', {id: x.agente, nombre: x.nombre, cuenta: x.cuenta}); }
+  else if (b.dataset.desAjustes !== undefined) abrirAjustesDes();
   else if (b.dataset.desApagar !== undefined) cambiarDes(false);
   else { localStorage.setItem(DES_VISTO_K, b.dataset.desVisto); pintarInicio(); }
 });
@@ -4234,26 +4256,28 @@ function selCuenta(sis) {
 function selAgente(sis) {
   const c = S.cuentaDe[sis]; if (!c?.agentes) return '';
   const ag = agenteDe(sis);
-  const conectar = ag.id !== 'claude' ? `<button class="b" data-cons-conectar title="Añade a la configuración de ${esc(ag.nombre)} (cuenta ${esc(c.cuenta)}) los avisos de Te necesita${ag.puede.mcp_por_orden ? '' : ' y el MCP de PactoCode'}. Te enseña antes qué cambia.">Conectar…</button>` : '';
+  const conectar = `<button class="b" data-cons-conectar title="Añade a la configuración de ${esc(ag.nombre)} (cuenta ${esc(c.cuenta)}) los avisos de Te necesita, la lista blanca del modo desatendido${ag.puede.mcp_por_orden ? '' : ' y el MCP de PactoCode'}. Te enseña antes qué cambia.">Conectar…</button>`;
   return `<label>Agente <select data-cons-agente title="El programa que se abre en las consolas nuevas de este proyecto. Todos usan el MCP de PactoCode; lo que alguno no sabe dar (cuota, nombre de sesión) sale como sin datos.">
     ${c.agentes.map(a => `<option value="${esc(a.id)}" title="${esc(a.nombre)}, de ${esc(a.empresa)}"${a.id === ag.id ? ' selected' : ''}${a.instalado ? '' : ' disabled'}>${esc(a.nombre)}${a.instalado ? '' : ' (no está en esta máquina)'}</option>`).join('')}</select></label>${conectar}`;
 }
-async function conectarAgente(sis) {
-  const c = S.cuentaDe[sis], ag = agenteDe(sis);
+/* Conectar el agente de un proyecto o, desde la tarjeta del modo desatendido, uno dado ({id, nombre, cuenta}). */
+async function conectarAgente(sis, dado) {
+  const ag = dado || agenteDe(sis), c = dado ? {cuenta: dado.cuenta} : S.cuentaDe[sis];
+  const mcp = !dado && !ag.puede?.mcp_por_orden;
   const pedir = aplicar => fetch('/api/agente/conectar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({agente: ag.id, cuenta: c.cuenta, aplicar})}).then(r => r.json());
   const v = await pedir(false); if (v.error) return toast(v.error);
   if (v.hecho) return toast(v.que);
   let d = $('#dlg-conectar');
   if (!d) { d = document.createElement('dialog'); d.id = 'dlg-conectar'; d.className = 'dlg-atajos'; document.body.append(d); }
   d.innerHTML = `<h3 style="margin-top:0">Conectar ${esc(ag.nombre)} con PactoCode</h3>
-    <p>Se cambia <code>${esc(v.fichero.replace(/^\/home\/[^/]+/, '~'))}</code> (cuenta ${esc(c.cuenta)}): sus ganchos avisarán a Te necesita${ag.puede.mcp_por_orden ? '' : ' y usará el MCP de PactoCode'}. Lo que ya tenía se queda; se guarda una copia del fichero de antes.</p>
+    <p>Se cambia <code>${esc(v.fichero.replace(/^\/home\/[^/]+/, '~'))}</code> (cuenta ${esc(c.cuenta)}): sus ganchos avisarán a Te necesita y, con el modo desatendido encendido, dejarán que PactoCode decida sus permisos con la lista blanca${mcp ? '; además usará el MCP de PactoCode' : ''}. Con el modo apagado, pregunta como siempre. Lo que ya tenía se queda; se guarda una copia del fichero de antes.${ag.id === 'codex' ? ' Codex pide revisar los ganchos nuevos: escribe /hooks en su consola y apruébalos.' : ''}${ag.id === 'claude' ? ' Las consolas ya abiertas los usan desde el próximo permiso.' : ''}</p>
     <pre style="max-height:40vh;overflow:auto;font-size:12px">${esc(v.despues)}</pre>
     <div class="fila"><button class="b prim" data-ok>Conectar</button><button class="b" data-no>Cancelar</button></div>`;
   d.showModal();
   d.onclick = async e => {
     if (e.target.closest('[data-no]') || e.target === d) return d.close();
     if (!e.target.closest('[data-ok]')) return;
-    const r = await pedir(true); d.close(); toast(r.error || r.que);
+    const r = await pedir(true); d.close(); toast(r.error || r.que); leerSinLista();
   };
 }
 $('#cons-tabs').addEventListener('change', async e => {
@@ -4831,14 +4855,15 @@ async function conectar() {
       if (Array.isArray(v.conectadas)) S.conectadas = v.conectadas;
       document.body.classList.toggle('en-aparato', S.puerta === 'aparato'); pintarVentanas(); pintarFranja(); pintarActividad();
       fetch('/api/avisos').then(r => r.json()).then(l => { S.avisos = l; pintarAvisos(); }).catch(() => {});
-      fetch('/api/desatendido').then(r => r.json()).then(d => { S.des = d; pintarBtnDes(); if (S.inicio) pintarInicio(); actividad(); }).catch(() => {});
+      fetch('/api/desatendido').then(r => r.json()).then(d => { S.des = d; S.desSin = d.sin_lista || []; pintarBtnDes(); if (S.inicio) pintarInicio(); actividad(); }).catch(() => {});
       fetch('/api/senales').then(r => r.json()).then(ponerSenales).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/tareas').then(r => r.json()).then(l => { S.tareas = l; if (S.inicio) pintarInicio(); }).catch(() => {});
       if (S.puerta !== 'aparato') fetch('/api/terminales').then(r => r.json()).then(l => { S.cons = l; pintarCons(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); }).catch(() => {}); visToDelServidor(v.visto); S.primeraCarga = false; if (S.inicio) pintarInicio(); }).catch(() => {}); };
   es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('avisos', ev => { S.avisos = JSON.parse(ev.data); pintarAvisos(); });
   es.addEventListener('desatendido', ev => { const antes = S.des?.activo; S.des = JSON.parse(ev.data); pintarBtnDes(); if (S.inicio) pintarInicio();
-    if (antes && !S.des.activo) toast('Modo desatendido apagado: en Inicio tienes lo que pasó mientras no estabas.', 'Modo desatendido'); });
+    if (antes && !S.des.activo) toast('Modo desatendido apagado: en Inicio tienes lo que pasó mientras no estabas.', 'Modo desatendido');
+    if (!antes && S.des.activo) leerSinLista(); });
   es.addEventListener('senales', ev => ponerSenales(JSON.parse(ev.data)));
   es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); Object.keys(TERMS).forEach(aTamReal); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });

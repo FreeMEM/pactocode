@@ -69,19 +69,47 @@ impl Agente for Codex {
     fn conectar(&self, cuenta: &str, aviso: &Path, _pactocode: &Path) -> Option<(PathBuf, String)> {
         let f = self.config(cuenta).join("hooks.json");
         let antes: Value = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
-        let a = aviso.to_string_lossy();
-        let v = super::con_ganchos(antes.clone(), &[
-            ("UserPromptSubmit", format!("bash {a} sigue")),
-            ("Stop", format!("bash {a} termina")),
-            ("PermissionRequest", format!("bash {a} espera")),
-        ]);
+        let v = ganchos(antes.clone(), &aviso.to_string_lossy());
         (v != antes).then(|| (f, serde_json::to_string_pretty(&v).unwrap()))
     }
+}
+
+/// Los ganchos de PactoCode en `hooks.json`. En PermissionRequest va uno solo, el de permiso: decide con la lista blanca
+/// del modo desatendido y, si no decide, avisa a "Te necesita". El de espera que se ponía antes ahí se quita, porque
+/// avisaba aunque la lista blanca ya hubiera decidido.
+fn ganchos(mut v: Value, a: &str) -> Value {
+    if let Some(l) = v["hooks"]["PermissionRequest"].as_array_mut() {
+        for g in l.iter_mut() {
+            if let Some(h) = g["hooks"].as_array_mut() {
+                h.retain(|x| !x["command"].as_str().is_some_and(|c| c.contains("pactocode-aviso.sh") && c.trim_end().ends_with(" espera")));
+            }
+        }
+        l.retain(|g| g["hooks"].as_array().is_some_and(|h| !h.is_empty()));
+    }
+    super::con_ganchos(v, &[
+        ("UserPromptSubmit", format!("bash {a} sigue")),
+        ("Stop", format!("bash {a} termina")),
+        ("PermissionRequest", format!("bash {a} permiso codex")),
+        ("PreToolUse", format!("bash {a} antes codex")),
+    ])
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn conectar_deja_un_solo_gancho_de_permiso() {
+        // Antes se ponían dos en PermissionRequest (espera y permiso): el de espera avisaba aunque la lista blanca ya
+        // hubiera decidido. Ahora el de permiso avisa él mismo si nadie decide, y el viejo se quita.
+        let antes = json!({"hooks": {"PermissionRequest": [{"hooks": [{"type": "command", "command": "bash /x/pactocode-aviso.sh espera"}]},
+            {"hooks": [{"type": "command", "command": "otro"}]}]}});
+        let v = ganchos(antes, "/d/pactocode-aviso.sh");
+        let l: Vec<&str> = v["hooks"]["PermissionRequest"].as_array().unwrap().iter().flat_map(|g| g["hooks"].as_array().unwrap()).filter_map(|h| h["command"].as_str()).collect();
+        assert_eq!(l, ["otro", "bash /d/pactocode-aviso.sh permiso codex"]);
+        // Otra vez no cambia nada.
+        assert_eq!(ganchos(v.clone(), "/d/pactocode-aviso.sh"), v);
+    }
 
     #[test]
     fn orden_con_mcp_reanudar_y_primer_mensaje() {
