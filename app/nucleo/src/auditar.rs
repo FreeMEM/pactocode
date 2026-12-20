@@ -303,7 +303,7 @@ fn muertos(raiz: &Path, m: &Value) -> Vec<Value> {
 
 /// Todos los hallazgos automáticos de la carpeta `raiz` para el modelo `m` (cuyas rutas cuelgan de `raiz`).
 pub fn auditar(raiz: &Path, m: &Value) -> Vec<Value> {
-    let ficheros = recorrer(raiz);
+    let ficheros = crate::detectar::recorrer_sistema(raiz, m);
     let mapa = Mapa::nuevo(raiz, m);
     let mut git = Git { repos: HashMap::new() };
     let mut h = secretos(raiz, &ficheros, &mapa, &mut git);
@@ -322,7 +322,7 @@ pub fn auditar(raiz: &Path, m: &Value) -> Vec<Value> {
 /// Las conexiones pantalla → servidor que salen de cruzar las llamadas del frontend con las rutas del backend
 /// (también con los repositorios de `sistema.fuente.junto`). Solo las que el modelo aún no tiene.
 pub fn conexiones_por_rutas(raiz: &Path, m: &Value) -> Vec<Value> {
-    let ficheros = recorrer(raiz);
+    let ficheros = crate::detectar::recorrer_sistema(raiz, m);
     let mapa = Mapa::nuevo(raiz, m);
     let otros: Vec<(PathBuf, Vec<PathBuf>)> = m["sistema"]["fuente"]["junto"].as_array().into_iter().flatten()
         .filter_map(Value::as_str).map(PathBuf::from).filter(|p| p.is_dir()).map(|p| { let f = recorrer(&p); (p, f) }).collect();
@@ -409,6 +409,26 @@ mod pruebas {
         assert_eq!(s[0]["codigo"][0]["linea"], 2);
         assert_eq!(s[0]["piezas"][0], "app");
         assert!(!s[0].to_string().contains("q8Zr2LmP0vX7tKw9"), "el secreto no debe copiarse");
+    }
+
+    #[test]
+    fn no_mira_las_carpetas_de_fuera() {
+        // Una carpeta con su propio mapa (sistema.fuente.fuera) no da hallazgos a este sistema.
+        let dir = std::env::temp_dir().join(format!("pactocode-auditar-fuera-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("app")).unwrap();
+        fs::create_dir_all(dir.join("otro/src")).unwrap();
+        fs::create_dir_all(dir.join("otrosistema")).unwrap();
+        fs::write(dir.join("app/config.py"), "API_KEY = \"q8Zr2LmP0vX7tKw9\"\n").unwrap();
+        fs::write(dir.join("otro/src/config.py"), "API_KEY = \"z7Yx6WvU5tSr4QpO\"\n").unwrap();
+        fs::write(dir.join("otrosistema/config.py"), "API_KEY = \"m3Nb4Vc5Xz6Lk7Jh\"\n").unwrap();
+        let m = json!({"sistema": {"fuente": {"fuera": ["otro/"]}},
+            "piezas": [{"id": "app", "tipo": "modulo", "codigo": [{"ruta": "app", "linea": 1}]}], "conexiones": []});
+        let h = auditar(&dir, &m);
+        let _ = fs::remove_dir_all(&dir);
+        let rutas: Vec<&str> = h.iter().filter(|x| x["tipo"] == "seguridad").map(|x| x["codigo"][0]["ruta"].as_str().unwrap()).collect();
+        // «otro/» salta solo esa carpeta, no «otrosistema», que solo empieza igual.
+        assert_eq!(rutas, vec!["app/config.py", "otrosistema/config.py"], "{h:?}");
     }
 
     #[test]
