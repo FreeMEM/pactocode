@@ -240,17 +240,27 @@ fn repartir(e: &Estado, consolas: &Value) {
     }
     let pacto = Some(e.carpeta_propia());
     let mut usadas = std::collections::HashSet::new();
+    // En desatendido, solo a consolas cuya cuenta tiene margen (desatendido.rs); lo demás espera en la cola.
+    let des = e.desatendido.activo(e);
+    let (uso, tope) = if des { (crate::agentes::uso_cuentas(), e.desatendido.tope(e)) } else { (Value::Null, 0.0) };
     for p in pend {
         let Some(id) = p["id"].as_u64() else { continue };
         // La carpeta, del modelo de ahora (las peticiones viejas no la llevan).
         let carpeta = p["sis"].as_str().and_then(|s| e.modelos.lock().unwrap().get(s)?["sistema"]["fuente"]["ruta"].as_str().map(String::from))
             .or_else(|| p["carpeta"].as_str().map(String::from));
-        let libre = consolas.as_array().into_iter().flatten().find(|t| {
+        let mut candidatas = consolas.as_array().into_iter().flatten().filter(|t| {
             t["orden"] != "shell" && t["viva"] == true && !usadas.contains(&t["id"].as_u64())
                 && toca(carpeta.as_deref(), Path::new(t["cwd"].as_str().unwrap_or("")), pacto.as_deref())
                 && estado_consola(e, t).as_deref() == Some("esperando")
-        });
-        let Some(t) = libre else { continue };
+        }).peekable();
+        let habia = candidatas.peek().is_some();
+        let libre = candidatas.find(|t| !des || crate::desatendido::sin_margen(&uso, t["cuenta"].as_str().unwrap_or("desarrollo"), tope).is_none());
+        let Some(t) = libre else {
+            if des && habia {
+                e.desatendido.retener(id);
+            }
+            continue;
+        };
         usadas.insert(t["id"].as_u64());
         let texto = format!("Petición {id} desde la pantalla de PactoCode ({}): {}\n\nCuando acabes, ciérrala con la herramienta resolver_peticion de PactoCode (id {id}) con una respuesta corta para la persona.",
             p["sis"].as_str().unwrap_or(""), p["texto"].as_str().unwrap_or(""));
