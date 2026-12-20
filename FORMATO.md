@@ -23,7 +23,7 @@ Cada hecho dice de dónde sale, en el campo `origen`, para que la interfaz disti
 ```json
 {
   "version": 0,
-  "sistema": {"nombre": "", "que": "", "fuente": {"repo": "", "commit": "", "ruta": "", "junto": []}},
+  "sistema": {"nombre": "", "que": "", "fuente": {"repo": "", "commit": "", "ruta": "", "junto": [], "fuera": []}},
   "capas":   [{"id": "", "nombre": ""}],
   "piezas":  [{"id": "", "nombre": "", "tipo": "", "capa": "", "que": "", "codigo": [], "origen": ""}],
   "conexiones": [{"de": "", "a": "", "efecto": "", "protocolo": "", "lleva": "", "codigo": [], "origen": ""}],
@@ -114,5 +114,8 @@ sistema, cuando el frontend y el backend viven en repositorios distintos: la her
 al día el modelo: con él, PactoCode dice qué ficheros citados han cambiado desde entonces (`/api/frescura` y la
 segunda línea de la herramienta `mapa`). Quien ponga al día un modelo debe actualizarlo. `sistema.fuente.prefijo`
 (opcional) es el nombre que llevan delante las citas de la carpeta principal cuando no coincide con el de la carpeta:
-Visor3d cita "Visor3d-ciudad/src/proxy.js" y su copia está en `Visor3d-ciudad-copia`. Las citas también se pueden
+Visor3d cita "Visor3d-ciudad/src/proxy.js" y su copia está en `Visor3d-ciudad-copia`. `sistema.fuente.fuera`
+(opcional) lista subcarpetas de `ruta`, relativas a ella, que los análisis automáticos no miran (hallazgos,
+conexiones por rutas, tareas, alertas e inventario) porque tienen su propio mapa: el de AliadaOS, cuya carpeta es el
+repositorio de Pacto, deja fuera `pactocode/`. Las citas también se pueden
 abrir desde la pantalla (`/api/fragmento`): solo las que el modelo cita y dentro de estas carpetas.

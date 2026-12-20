@@ -429,7 +429,7 @@ pub fn alertas(raiz: &Path, ficheros: &[PathBuf], nombres: &Nombres, pieza_de: &
 /// etiqueta `ct`) y los registros (configuraciones de promtail con el número del contenedor en su ruta). Lo que no
 /// cuadra con el mapa son huecos: un contenedor declarado que no está en el mapa, uno sin vigilancia o sin registros.
 pub fn inventario(raiz: &Path, m: &Value) -> Value {
-    let ficheros = crate::detectar::recorrer(raiz);
+    let ficheros = crate::detectar::recorrer_sistema(raiz, m);
     let linea = Regex::new(r"^\s*(\d{3,4})\s+([A-Za-z0-9._-]+)(?:\s+(\S+))?\s*$").unwrap();
     let ct_ruta = Regex::new(r"(?i)ct-?(\d{3})").unwrap();
     let mut maq: std::collections::BTreeMap<String, Map<String, Value>> = std::collections::BTreeMap::new();
@@ -506,7 +506,7 @@ pub fn inventario(raiz: &Path, m: &Value) -> Value {
 /// Saca las tareas y alertas de la carpeta del sistema y las pone en el modelo (sin tocar las escritas a mano).
 /// `fusionado` es el modelo con sus piezas completas, para unirlas.
 pub fn analizar(raiz: &Path, fusionado: &Value, m: &mut Value) -> (usize, usize) {
-    let ficheros = crate::detectar::recorrer(raiz);
+    let ficheros = crate::detectar::recorrer_sistema(raiz, m);
     let mapa = crate::auditar::Mapa::nuevo(raiz, fusionado);
     let nombres = Nombres::nuevo(fusionado);
     let t = tareas(raiz, &ficheros, &nombres, &|r| mapa.pieza(r));

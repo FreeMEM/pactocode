@@ -172,6 +172,20 @@ fn linea_de(texto: &str, aguja: &str) -> usize {
     texto.lines().position(|l| l.contains(aguja)).map_or(1, |n| n + 1)
 }
 
+/// Los ficheros de `raiz` que miran los análisis automáticos del sistema `m`: todos menos los de las carpetas de
+/// `sistema.fuente.fuera` (relativas a `raiz`), que tienen su propio mapa.
+pub(crate) fn recorrer_sistema(raiz: &Path, m: &serde_json::Value) -> Vec<PathBuf> {
+    let fuera: Vec<PathBuf> = m["sistema"]["fuente"]["fuera"].as_array().into_iter().flatten()
+        .filter_map(serde_json::Value::as_str)
+        .map(|c| c.trim_start_matches("./").trim_end_matches('/'))
+        .filter(|c| !c.is_empty())
+        .map(|c| raiz.join(c))
+        .collect();
+    let mut v = recorrer(raiz);
+    v.retain(|f| !fuera.iter().any(|c| f.starts_with(c)));
+    v
+}
+
 pub(crate) fn recorrer(raiz: &Path) -> Vec<PathBuf> {
     let mut v = Vec::new();
     let mut pila = vec![(raiz.to_path_buf(), 0)];
