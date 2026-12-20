@@ -55,6 +55,62 @@ fn datos() -> PathBuf {
     xdg.join("pactocode")
 }
 
+/// Qué hacer con un `window.open` de la página: la franja suelta y «Nueva ventana» (mismo origen) abren una ventana
+/// nativa; un enlace a otro sitio va al navegador del sistema; lo demás (file:, javascript:, about:) se niega.
+#[derive(Debug, PartialEq)]
+enum Destino {
+    Ventana,
+    Navegador,
+    Negar,
+}
+
+fn que_hacer_con(u: &tauri::Url, origen: &tauri::Url) -> Destino {
+    match u.scheme() {
+        "http" | "https" if u.origin() == origen.origin() => Destino::Ventana,
+        "http" | "https" => Destino::Navegador,
+        _ => Destino::Negar,
+    }
+}
+
+/// Atiende un `window.open`: una ventana nativa más (en Linux, emparentada con la que la pide, con `window_features`)
+/// que solo navega por el mismo origen y que a su vez puede abrir otras; o el navegador del sistema.
+fn abrir_ventana(app: &tauri::AppHandle, origen: &tauri::Url, u: tauri::Url, f: tauri::webview::NewWindowFeatures)
+    -> tauri::webview::NewWindowResponse<tauri::Wry> {
+    use tauri::webview::NewWindowResponse;
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+    match que_hacer_con(&u, origen) {
+        Destino::Negar => NewWindowResponse::Deny,
+        Destino::Navegador => {
+            #[cfg(target_os = "macos")]
+            let abrir = "open";
+            #[cfg(not(target_os = "macos"))]
+            let abrir = "xdg-open";
+            let _ = std::process::Command::new(abrir).arg(u.as_str()).spawn();
+            NewWindowResponse::Deny
+        }
+        Destino::Ventana => {
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let franja = u.query_pairs().any(|(k, v)| k == "vista" && v == "franja");
+            let (o1, o2, h) = (origen.clone(), origen.clone(), app.clone());
+            let r = tauri::WebviewWindowBuilder::new(app, format!("ventana-{n}"), tauri::WebviewUrl::External("about:blank".parse().expect("about:blank")))
+                .window_features(f)
+                .title(if franja { "PactoCode · Agente y consolas" } else { "PactoCode" })
+                .min_inner_size(600.0, 300.0)
+                .on_document_title_changed(|w, t| { let _ = w.set_title(&t); })
+                .on_navigation(move |x| x.scheme() == "about" || que_hacer_con(x, &o1) == Destino::Ventana)
+                .on_new_window(move |u, f| abrir_ventana(&h, &o2, u, f))
+                .build();
+            match r {
+                Ok(window) => NewWindowResponse::Create { window },
+                Err(e) => {
+                    eprintln!("[pactocode] no pude abrir otra ventana: {e}");
+                    NewWindowResponse::Deny
+                }
+            }
+        }
+    }
+}
+
 fn main() {
     // En una AppImage, los modos sin ventana dejan el entorno como el de la persona (ver nucleo::orden); la ventana
     // necesita las librerías de dentro para WebKit.
@@ -218,7 +274,10 @@ fn main() {
                     max = true;
                 }
             }
+            let origen: tauri::Url = url.parse().expect("dirección");
+            let h = app.handle().clone();
             tauri::WebviewWindowBuilder::new(app, "principal", destino)
+                .on_new_window(move |u, f| abrir_ventana(&h, &origen, u, f))
                 .title("PactoCode")
                 .inner_size(an, al)
                 .min_inner_size(900.0, 600.0)
@@ -228,4 +287,23 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("no se pudo abrir la ventana");
+}
+
+#[cfg(test)]
+mod pruebas_ventanas {
+    use super::*;
+
+    #[test]
+    fn solo_el_mismo_origen_abre_ventana() {
+        let o: tauri::Url = "http://127.0.0.1:8950/".parse().unwrap();
+        let u = |s: &str| s.parse::<tauri::Url>().unwrap();
+        assert_eq!(que_hacer_con(&u("http://127.0.0.1:8950/?vista=franja#inicio"), &o), Destino::Ventana);
+        assert_eq!(que_hacer_con(&u("http://127.0.0.1:8950/#uno/recorridos/m"), &o), Destino::Ventana);
+        assert_eq!(que_hacer_con(&u("http://127.0.0.1:8951/"), &o), Destino::Navegador, "otro puerto es otro origen");
+        assert_eq!(que_hacer_con(&u("http://localhost:8950/"), &o), Destino::Navegador);
+        assert_eq!(que_hacer_con(&u("https://github.com/FreeMEM/pactocode/pull/16"), &o), Destino::Navegador);
+        assert_eq!(que_hacer_con(&u("file:///etc/passwd"), &o), Destino::Negar);
+        assert_eq!(que_hacer_con(&u("javascript:alert(1)"), &o), Destino::Negar);
+        assert_eq!(que_hacer_con(&u("about:blank"), &o), Destino::Negar);
+    }
 }

@@ -1,0 +1,159 @@
+// Prueba en Chrome sin ventana las ventanas (diseño 2026-12-19-ventanas): «⧉ Sacar» lleva la franja (agente,
+// consolas, peticiones) a otra ventana y deja una tira en la principal; la consola sigue viva y conectada solo en la
+// suelta; «Devolver», cerrar la suelta o que deje de latir la devuelven abajo; la columna de proyectos de la suelta
+// mueve la principal; «Nueva ventana» abre otra PactoCode; recargar la principal no abre una segunda suelta.
+// Arranca su propio PactoCode (app/target/debug/pactocode) en un puerto libre, con una carpeta de datos temporal.
+// Necesita node 22+ y Chrome o Chromium. Uso: node pactocode/probar-ventanas.mjs   (antes: cargo build en app/).
+// Sale con 0 si pasa, 1 si falla, 2 si no puede.
+import {spawn, execFileSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+
+const DIR = path.dirname(new URL(import.meta.url).pathname);
+const EXE = process.env.PACTOCODE_EXE || path.join(DIR, 'app/target/debug/pactocode');
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const noSePuede = msg => { console.log('sin probar: ' + msg); process.exit(2); };
+if (!fs.existsSync(EXE)) noSePuede('falta app/target/debug/pactocode (cargo build en app/)');
+const CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].find(c => {
+  try { execFileSync('which', [c], {stdio: 'ignore'}); return true; } catch { return false; }
+});
+if (!CHROME) noSePuede('no hay Chrome ni Chromium');
+if (typeof WebSocket === 'undefined') noSePuede('este node no trae WebSocket (hace falta node 22 o más)');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-ventanas-'));
+const datos = path.join(tmp, 'datos'), proy = path.join(tmp, 'proy');
+fs.mkdirSync(path.join(datos, 'modelos'), {recursive: true}); fs.mkdirSync(proy);
+fs.writeFileSync(path.join(datos, 'modelos', 'uno.json'), JSON.stringify({
+  version: 1, sistema: {id: 'uno', nombre: 'Uno', que: 'Proyecto de prueba.', fuente: {ruta: proy}},
+  capas: [{id: 'c', nombre: 'Todo'}], piezas: [{id: 'p', nombre: 'Pieza', tipo: 'modulo', capa: 'c', que: 'Algo.'}],
+  conexiones: [], datos: [], promesas: [], roles: [], recorridos: [], cambios: [], hallazgos: [], alertas: [], tareas: [], mediciones: [],
+}));
+
+const libre = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const PUERTO = await libre(), U = `http://127.0.0.1:${PUERTO}`;
+const srv = spawn(EXE, ['--servidor'], {env: {...process.env, PACTOCODE_DATOS: datos, PACTOCODE_PUERTO: String(PUERTO), PACTOCODE_DIR: DIR}, stdio: 'ignore'});
+const perfil = path.join(tmp, 'chrome');
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', '--window-size=1600,1000', 'about:blank'], {stdio: 'ignore'});
+const cerrar = code => {
+  try { chrome.kill(); } catch {}
+  try { srv.kill(); } catch {}
+  // Las consolas viven en su propio proceso (pactocode --consolas): se paran los procesos con la carpeta de datos de la prueba.
+  for (const p of fs.readdirSync('/proc').filter(p => /^\d+$/.test(p))) {
+    try { if (+p !== process.pid && fs.readFileSync(`/proc/${p}/environ`, 'latin1').split('\0').includes('PACTOCODE_DATOS=' + datos)) process.kill(+p, 'SIGKILL'); } catch {}
+  }
+  setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
+};
+process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
+for (let i = 0; i < 80; i++) { try { await fetch(U + '/api/terminales'); break; } catch { await espera(100); } }
+
+let puerto;
+for (let i = 0; i < 100 && !puerto; i++) { await espera(100); try { puerto = fs.readFileSync(path.join(perfil, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch {} }
+if (!puerto) { console.log('sin probar: Chrome no arrancó'); cerrar(2); await espera(1e9); }
+const D = `http://127.0.0.1:${puerto}`;
+const paginas = async () => (await (await fetch(`${D}/json/list`)).json()).filter(p => p.type === 'page');
+const errores = [];
+async function abrir(p) {
+  const ws = new WebSocket(p.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
+  let n = 0; const pend = {};
+  ws.onmessage = m => { const v = JSON.parse(m.data);
+    if (v.method === 'Runtime.exceptionThrown') errores.push(v.params.exceptionDetails.exception?.description || v.params.exceptionDetails.text);
+    pend[v.id]?.(v); };
+  const cdp = (method, params = {}) => new Promise(r => { const id = ++n; pend[id] = r; ws.send(JSON.stringify({id, method, params})); });
+  await cdp('Runtime.enable'); await cdp('Page.enable');
+  const ev = async e => (await cdp('Runtime.evaluate', {expression: e, returnByValue: true, awaitPromise: true, userGesture: true})).result?.result?.value;
+  const hasta = async (expr, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(expr)) return true; await espera(150); } return false; };
+  return {ws, cdp, ev, hasta, id: p.id};
+}
+let pagina;
+for (let i = 0; i < 50 && !pagina; i++) { try { pagina = (await paginas())[0]; } catch {} if (!pagina) await espera(100); }
+const P = await abrir(pagina);
+let fallos = 0;
+const comprobar = (bien, que, detalle = '') => { fallos += !bien; console.log((bien ? 'ok     ' : 'FALLA  ') + que + (detalle ? ` (${detalle})` : '')); };
+const cerrarPag = async id => { await fetch(`${D}/json/close/${id}`); for (let i = 0; i < 60 && (await paginas()).some(p => p.id === id); i++) await espera(100); };
+const buscarSuelta = async (ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const s = (await paginas()).find(p => p.url.includes('vista=franja')); if (s) return s; await espera(150); } return null; };
+const TIRA = `!!document.getElementById('franja-tira') && !document.getElementById('franja-tira').hidden`;
+const FRANJA_AQUI = `!document.getElementById('franja').hidden && !document.body.classList.contains('franja-fuera')`;
+
+await P.cdp('Page.navigate', {url: U + '/#inicio'});
+comprobar(await P.hasta(`typeof S !== 'undefined' && S.vivo && !document.getElementById('btn-cons').hidden`, 15000), 'la principal abre en vivo');
+
+// Una shell en las consolas de la principal.
+await P.ev(`document.getElementById('btn-cons').click()`);
+await P.hasta(`!!document.querySelector('[data-cons-nueva="shell"]')`);
+await P.ev(`document.querySelector('[data-cons-nueva="shell"]').click()`);
+comprobar(await P.hasta(`Object.keys(TERMS).length === 1`), 'la shell se abre en la principal');
+const idCons = await P.ev(`Number(Object.keys(TERMS)[0])`);
+
+// 1. Sacar.
+await P.ev(`document.getElementById('btn-sacar').click()`);
+let s = await buscarSuelta();
+comprobar(!!s, '«⧉ Sacar» abre la ventana suelta');
+let Sx = s && await abrir(s);
+comprobar(await P.hasta(TIRA), 'la principal enseña la tira');
+comprobar((await P.ev(`document.getElementById('franja-tira')?.textContent || ''`)).includes('otra ventana'), 'la tira dice dónde está');
+comprobar(await P.hasta(`Object.keys(TERMS).length === 0`), 'la principal suelta sus consolas');
+comprobar(Sx && await Sx.hasta(`document.body.classList.contains('vista-franja') && !document.getElementById('cons').hidden && !!TERMS[${idCons}]`, 15000), 'la suelta enseña las consolas, con la shell conectada');
+comprobar(Sx && await Sx.hasta(`!!document.querySelector('#cons-area .xterm') && document.getElementById('cons-area').getBoundingClientRect().height > 300`), 'en la suelta las consolas son altas');
+const viva = async () => (await (await fetch(U + '/api/terminales')).json()).some(t => t.id === idCons && t.viva);
+comprobar(await viva(), 'la shell sigue viva');
+
+// 2. Cambiar de proyecto en la principal mueve la suelta; y la columna de la suelta mueve la principal.
+await P.ev(`location.hash = '#uno'`);
+comprobar(await Sx.hasta(`S.sis === 'uno' && !S.inicio && !!document.querySelector('[data-cons-grupo="uno"]')`), 'ir a Uno en la principal lleva allí la suelta');
+await Sx.ev(`document.querySelector('[data-cons-grupo=""]').click()`);
+comprobar(await P.hasta(`S.inicio`), 'un clic en Inicio en la columna de la suelta lleva allí la principal');
+await P.ev(`location.hash = '#uno'`); await P.hasta(`S.sis === 'uno' && !S.inicio`);
+
+// 3. Recargar la principal con la suelta viva no abre otra.
+await P.cdp('Page.reload');
+await espera(4000);
+comprobar((await paginas()).filter(p => p.url.includes('vista=franja')).length === 1, 'recargar la principal no abre otra suelta');
+comprobar(await P.hasta(TIRA), 'tras recargar, la principal sigue con la tira');
+
+// 4. Devolver desde la principal.
+await P.ev(`document.querySelector('#franja-tira [data-devolver]').click()`);
+comprobar(await P.hasta(FRANJA_AQUI), '«Devolver» trae la franja abajo');
+comprobar(!await buscarSuelta(3000), '«Devolver» cierra la suelta');
+await P.ev(`location.hash = '#inicio'`);
+await P.ev(`if (document.getElementById('cons').hidden) document.getElementById('btn-cons').click()`);
+comprobar(await P.hasta(`!!TERMS[${idCons}]`), 'la shell se vuelve a conectar en la principal');
+comprobar(await viva(), 'y sigue viva');
+
+// 5. Cerrar la suelta la devuelve.
+await P.ev(`document.getElementById('btn-sacar').click()`);
+s = await buscarSuelta();
+await cerrarPag(s.id);
+comprobar(await P.hasta(FRANJA_AQUI, 10000), 'al cerrar la suelta, la franja vuelve');
+
+// 6. Si la suelta deja de latir, la principal la recupera.
+await P.ev(`document.getElementById('btn-sacar').click()`);
+s = await buscarSuelta(); Sx = await abrir(s);
+await P.hasta(TIRA);
+await Sx.cdp('Page.setWebLifecycleState', {state: 'frozen'});
+comprobar(await P.hasta(FRANJA_AQUI, 12000), 'si la suelta se cuelga, la principal recupera la franja');
+await cerrarPag(s.id);
+
+// 6b. «↙ Devolver» en la suelta; aunque la ventana no se cerrara, deja de latir y no se vuelve a quedar la franja.
+await P.ev(`document.getElementById('btn-sacar').click()`);
+s = await buscarSuelta(); Sx = await abrir(s);
+await P.hasta(TIRA);
+await Sx.ev(`window.close = () => {}; document.getElementById('btn-sacar').click()`);
+comprobar(await P.hasta(FRANJA_AQUI), '«↙ Devolver» en la suelta trae la franja abajo');
+await espera(5000);
+comprobar(await P.ev(FRANJA_AQUI), 'una suelta que no se cierra no vuelve a quedarse la franja');
+await cerrarPag(s.id);
+
+// 7. Nueva ventana.
+await P.ev(`location.hash = '#uno'`); await P.hasta(`S.sis === 'uno' && !S.inicio`);
+const antes = (await paginas()).length;
+await P.ev(`document.getElementById('btn-ventana').click()`);
+let nueva = null;
+for (let i = 0; i < 40 && !nueva; i++) { const l = await paginas(); if (l.length > antes) nueva = l.find(p => p.id !== P.id && !p.url.includes('vista=franja')); await espera(150); }
+const hashP = await P.ev(`location.hash`);
+comprobar(!!nueva && hashP.startsWith('#uno') && nueva.url.endsWith(hashP), '«Nueva ventana» abre otra PactoCode en el mismo proyecto', `${nueva?.url} frente a ${hashP}`);
+
+comprobar(!errores.length, 'sin errores de JavaScript', errores.join(' | ').slice(0, 300));
+console.log(fallos ? `\n${fallos} comprobaciones fallan` : '\nLas ventanas pasan');
+cerrar(fallos ? 1 : 0);
