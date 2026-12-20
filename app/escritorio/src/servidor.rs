@@ -139,13 +139,20 @@ impl Estado {
         self.eventos.lock().unwrap().get(&id).cloned()
     }
 
-    pub fn aviso(&self, barra: &str, evento: &str, mensaje: &str, sesion: &str) -> Result<(), String> {
-        let dir = self.datos.join("barras");
-        let id = std::fs::read_dir(&dir).map_err(|x| x.to_string())?.flatten().find_map(|d| {
+    /// La consola de ese fichero de la barra de estado (`PACTOCODE_BARRA`), si es de este PactoCode.
+    pub fn consola_de_barra(&self, barra: &str) -> Option<u64> {
+        if barra.is_empty() {
+            return None;
+        }
+        std::fs::read_dir(self.datos.join("barras")).ok()?.flatten().find_map(|d| {
             let n = d.file_name().to_string_lossy().into_owned();
             let id = n.strip_prefix('c')?.strip_suffix(".json")?.parse::<u64>().ok()?;
             (std::fs::read_link(d.path()).ok()?.to_string_lossy() == barra).then_some(id)
-        }).ok_or("Esa consola no es de este PactoCode.")?;
+        })
+    }
+
+    pub fn aviso(&self, barra: &str, evento: &str, mensaje: &str, sesion: &str) -> Result<(), String> {
+        let id = self.consola_de_barra(barra).ok_or("Esa consola no es de este PactoCode.")?;
         if !["espera", "termina", "sigue"].contains(&evento) {
             return Err("Evento desconocido.".into());
         }
@@ -699,7 +706,11 @@ async fn desatendido(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    sin_cache(Json(e.desatendido.estado(&e)))
+    let e2 = e.clone();
+    let sin = tokio::task::spawn_blocking(move || crate::permisos::sin_lista(&e2)).await.unwrap_or(Value::Null);
+    let mut v = e.desatendido.estado(&e);
+    v["sin_lista"] = sin;
+    sin_cache(Json(v))
 }
 
 async fn avisos(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
@@ -1331,6 +1342,15 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        // El gancho de permisos de una consola: la lista blanca del modo desatendido decide, o nadie.
+        "/api/permiso" => {
+            if por_aparato {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let e2 = e.clone();
+            let salida = tokio::task::spawn_blocking(move || crate::permisos::responder(&e2, &v)).await.ok().flatten();
+            return sin_cache(Json(json!({"salida": salida})));
+        }
         "/api/aviso" => {
             let r = e.aviso(v["barra"].as_str().unwrap_or(""), v["evento"].as_str().unwrap_or(""), v["mensaje"].as_str().unwrap_or(""), v["sesion"].as_str().unwrap_or(""));
             return match r {
@@ -1537,6 +1557,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/correo/llaves", post(recibir))
         .route("/api/correo/quitar", post(recibir))
         .route("/api/aviso", post(recibir))
+        .route("/api/permiso", post(recibir))
         .route("/api/tareas", get(tareas))
         .route("/api/pendiente", get(pendiente))
         .route("/api/pendiente/cerrar", post(recibir))

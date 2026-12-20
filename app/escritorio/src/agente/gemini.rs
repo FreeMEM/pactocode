@@ -79,6 +79,7 @@ impl Agente for Gemini {
             ("BeforeAgent", format!("bash {a} sigue")),
             ("AfterAgent", format!("bash {a} termina")),
             ("Notification", format!("bash {a} espera")),
+            ("BeforeTool", format!("bash {a} antes gemini")),
         ]);
         if !v["mcpServers"].is_object() {
             v["mcpServers"] = json!({});

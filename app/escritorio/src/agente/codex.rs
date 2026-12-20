@@ -74,6 +74,8 @@ impl Agente for Codex {
             ("UserPromptSubmit", format!("bash {a} sigue")),
             ("Stop", format!("bash {a} termina")),
             ("PermissionRequest", format!("bash {a} espera")),
+            ("PermissionRequest", format!("bash {a} permiso codex")),
+            ("PreToolUse", format!("bash {a} antes codex")),
         ]);
         (v != antes).then(|| (f, serde_json::to_string_pretty(&v).unwrap()))
     }
