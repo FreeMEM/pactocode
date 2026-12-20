@@ -695,6 +695,33 @@ async fn correo(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderMa
     }
 }
 
+/// Ajustes → Acerca de: la versión, el commit y la fecha con que se compiló (build.rs) y si es la instalada o una copia
+/// de trabajo, con su carpeta.
+pub fn version(e: &Estado) -> Value {
+    let commit = env!("PACTOCODE_COMMIT");
+    let instalado = e.base.canonicalize().ok().zip(crate::instalado().canonicalize().ok()).is_some_and(|(a, b)| a == b);
+    json!({"version": env!("CARGO_PKG_VERSION"), "commit": (!commit.is_empty()).then_some(commit),
+        "cambios": !env!("PACTOCODE_CAMBIOS").is_empty(), "compilado": env!("PACTOCODE_COMPILADO").parse::<u64>().ok(),
+        "instalado": instalado, "ruta": e.base, "ejecutable": std::env::current_exe().ok()})
+}
+
+async fn version_api(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    sin_cache(Json(version(&e)))
+}
+
+/// Ajustes → Agentes: cada agente instalado, con sus cuentas y si ya tiene puestos los ganchos de PactoCode. Solo desde
+/// el ordenador.
+async fn conexiones(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let e2 = e.clone();
+    sin_cache(Json(tokio::task::spawn_blocking(move || crate::terminal::conexiones(&e2)).await.unwrap_or(Value::Null)))
+}
+
 async fn senales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) {
         return StatusCode::FORBIDDEN.into_response();
@@ -1546,6 +1573,8 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/desatendido", get(desatendido).post(recibir))
         .route("/api/actividad", post(recibir))
         .route("/api/senales", get(senales))
+        .route("/api/version", get(version_api))
+        .route("/api/agentes/conexiones", get(conexiones))
         .route("/api/correo/cuentas", get(correo))
         .route("/api/correo/carpetas", get(correo))
         .route("/api/correo/lista", get(correo))

@@ -470,6 +470,15 @@ pub fn script_aviso(e: &Estado) -> Result<PathBuf, String> {
 /// "Conectar" un agente con PactoCode: añadir a su configuración los ganchos de "Te necesita" y, si no se le puede
 /// pasar al lanzarlo, el MCP de PactoCode. Sin `aplicar`, solo dice qué fichero cambiaría y cómo quedaría, para
 /// enseñarlo antes; con `aplicar`, lo escribe (con una copia `.antes-pactocode` del que había).
+/// Los agentes instalados en esta máquina, cada uno con sus cuentas: su correo y si ya tiene los ganchos de PactoCode
+/// (Te necesita y la lista blanca del modo desatendido). [{id, nombre, cuentas: [{cuenta, correo, conectado}]}]
+pub fn conexiones(e: &Estado) -> Value {
+    let (aviso, exe) = (script_aviso(e).ok(), ejecutable().ok());
+    json!(crate::agente::todos().iter().filter(|a| a.programa().is_some()).map(|a| json!({"id": a.id(), "nombre": a.nombre(),
+        "cuentas": a.cuentas().iter().map(|c| json!({"cuenta": c, "correo": a.correo(c),
+            "conectado": match (&aviso, &exe) { (Some(av), Some(x)) => json!(a.conectar(c, av, x).is_none()), _ => Value::Null }})).collect::<Vec<_>>()})).collect::<Vec<_>>())
+}
+
 pub fn conectar_agente(e: &Estado, id: &str, cuenta: &str, aplicar: bool) -> Result<Value, String> {
     let ag = crate::agente::de(id).ok_or("No conozco ese agente.")?;
     if !ag.cuentas().iter().any(|c| c == cuenta) {
