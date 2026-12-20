@@ -32,6 +32,25 @@ fn notas_hallazgo(h: &Value, revisar: &[String]) -> String {
     o
 }
 
+/// Lo que se añade a una promesa en el mapa: quién la miró y si su código ha cambiado desde entonces.
+fn notas_promesa(p: &Value, revisar: &[String]) -> String {
+    let mut o = String::new();
+    if let Some(r) = crate::evidencias::resumen_promesa(p) { o += &format!(" · {r}"); }
+    let k = p["id"].as_str().or(p["frase"].as_str()).unwrap_or("");
+    if revisar.iter().any(|f| f == k) { o += " · por comprobar: su código o su prueba ha cambiado desde que se miró"; }
+    o
+}
+
+/// Lo que se añade a una medición en el mapa: la anterior, para comparar, y si su código ha cambiado desde que se midió.
+fn notas_medicion(x: &Value, revisar: &[String]) -> String {
+    let mut o = String::new();
+    if let Some(a) = x["antes"].as_array().and_then(|a| a.last()) {
+        o += &format!(" · antes p95 {} ms{}", a["p95_ms"], a["cuando"].as_str().map(|c| format!(" ({c})")).unwrap_or_default());
+    }
+    if revisar.iter().any(|k| *k == crate::evidencias::clave_medicion(x)) { o += " · por comprobar: su código ha cambiado desde que se midió"; }
+    o
+}
+
 struct Vista<'a> {
     by: HashMap<&'a str, &'a Value>,
     visibles: HashSet<&'a str>,
@@ -188,11 +207,12 @@ pub fn mapa(m: &Value, nivel: u64, foco: Option<&str>) -> String {
     if !datos.is_empty() {
         let _ = writeln!(o, "\n## Datos\n{}", datos.join("\n"));
     }
-    let proms: Vec<String> = lista(m, "promesas").iter().map(|p| format!("- [{}] {}", s(p, "estado"), s(p, "frase"))).collect();
+    let rev = crate::evidencias::revisar(m);
+    let proms: Vec<String> = lista(m, "promesas").iter().map(|p| format!("- [{}] {}{}", s(p, "estado"), s(p, "frase"), notas_promesa(p, &rev.promesas))).collect();
     if !proms.is_empty() && foco.is_none() {
         let _ = writeln!(o, "\n## Promesas\n{}", proms.join("\n"));
     }
-    let revisar = crate::evidencias::por_comprobar(m);
+    let revisar = rev.hallazgos;
     let halls: Vec<String> = lista(m, "hallazgos").iter().filter(|h| !matches!(s(h, "estado"), "arreglado" | "aceptado")).filter(|h| {
         let ids: Vec<&str> = lista(h, "piezas").iter().filter_map(Value::as_str).collect();
         toca(&ids)
@@ -277,15 +297,16 @@ pub fn impacto(m: &Value, pieza: &str) -> String {
     if !datos.is_empty() {
         let _ = writeln!(o, "\n## Datos que guarda\n{}", datos.join("\n"));
     }
-    let revisar = crate::evidencias::por_comprobar(m);
+    let rev = crate::evidencias::revisar(m);
+    let revisar = &rev.hallazgos;
     let halls: Vec<String> = lista(m, "hallazgos").iter().filter(|h| !matches!(s(h, "estado"), "arreglado" | "aceptado"))
         .filter(|h| lista(h, "piezas").iter().filter_map(Value::as_str).any(|x| dentro.contains(x)))
-        .map(|h| format!("- [{} {}] {}{}{}", s(h, "gravedad"), s(h, "tipo"), s(h, "frase"), donde(h), notas_hallazgo(h, &revisar))).collect();
+        .map(|h| format!("- [{} {}] {}{}{}", s(h, "gravedad"), s(h, "tipo"), s(h, "frase"), donde(h), notas_hallazgo(h, revisar))).collect();
     if !halls.is_empty() {
         let _ = writeln!(o, "\n## Problemas abiertos aquí (aprovecha)\n{}", halls.join("\n"));
     }
     let meds: Vec<String> = lista(m, "mediciones").iter().filter(|x| [s(x, "de"), s(x, "a"), s(x, "pieza")].iter().any(|y| dentro.contains(y)))
-        .map(|x| format!("- {} -> {}: p50 {} ms, p95 {} ms", s(x, "de"), s(x, "a"), x["p50_ms"], x["p95_ms"])).collect();
+        .map(|x| format!("- {}: p50 {} ms, p95 {} ms{}", crate::evidencias::clave_medicion(x), x["p50_ms"], x["p95_ms"], notas_medicion(x, &rev.mediciones))).collect();
     if !meds.is_empty() {
         let _ = writeln!(o, "\n## Tiempos medidos (compara después del cambio)\n{}", meds.join("\n"));
     }
