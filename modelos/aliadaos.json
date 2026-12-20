@@ -1321,9 +1321,9 @@
   {
    "id": "pr1-claude-md-agentes",
    "titulo": "CLAUDE.md: agentes intercambiables y consolas tras un apagón (PR #1)",
-   "estado": "propuesto",
+   "estado": "aplicado",
    "pr": "FreeMEM/pacto#1",
-   "ref": "FreeMEM/pacto#1 · rama claude-md-agentes (f8f5a5b), abierto el 2026-12-18, sin fusionar",
+   "ref": "FreeMEM/pacto#1, fusionado el 2026-12-19; el cambio sin guardar de la copia principal se descartó el 2026-12-20 al pasarla a main",
    "tamano": "1 fichero: CLAUDE.md +3 −2",
    "hallazgos": [],
    "resumen": "Solo documentación: no cambia código de Pacto, de AliadaOS ni de PactoCode. No toca ninguna pieza del mapa de AliadaOS (la herramienta github lo da «sin pieza en el mapa», y CLAUDE.md no sale en el modelo), así que impacto no tiene a quién preguntar. Lo que describe son piezas de PactoCode.\n\nAntes: CLAUDE.md, el contexto que lee cada sesión de Claude en este repositorio, no decía tres cosas de PactoCode: el botón «Ciérralo» de te_espera, que las consolas vuelven solas tras un apagón (consolas.json, terminal::reabrir con claude --resume), y los agentes intercambiables (trait Agente con Claude Code, Codex CLI y Gemini CLI, agente por proyecto en cuentas.json, «Conectar…», el gancho común pactocode-aviso.sh y la prueba probar-agentes.mjs).\nDespués: lo dice, y las sesiones nuevas lo saben sin tener que buscarlo.\n\nComprobado contra el código de PactoCode en su main de hoy: existen app/escritorio/src/agente/ (claude.rs, codex.rs, gemini.rs), app/escritorio/avisos/pactocode-aviso.sh, probar-agentes.mjs, terminal::reabrir con consolas.json y --resume (terminal.rs:134-177), el botón Ciérralo (plantilla.html:2258) y el agente por proyecto en los ajustes (terminal.rs:319). UX.md no está en git, como dice CLAUDE.md. main no se ha movido desde que se abrió: el PR se fusiona limpio. Tampoco choca con las ramas de los PR #2 a #7, aunque cuatro de ellas también tocan CLAUDE.md.",
@@ -1344,6 +1344,29 @@
     "Fusionar #1 antes que los PR #2 a #7, que también tocan CLAUDE.md. Comprobado sin choques, pero conviene mirar que el CLAUDE.md final conserva los tres párrafos nuevos.",
     "Tras fusionar, en ~/Projects/pacto: descartar el cambio sin guardar de CLAUDE.md, que es el mismo texto, y comprobar que git status ya no lo marca.",
     "Abrir una sesión nueva de Claude en el repositorio y preguntarle cómo vuelven las consolas tras un apagón: debe citar consolas.json y terminal::reabrir."
+   ]
+  },
+  {
+   "id": "pr9-memoria-de-agente",
+   "titulo": "Memoria de agentes con llave, pruebas y deshacer (PR #9)",
+   "estado": "propuesto",
+   "pr": "FreeMEM/pacto#9",
+   "ref": "FreeMEM/pacto#9 · rama memoria-de-agente (6124308), abierto el 2026-12-19",
+   "tamano": "1 fichero: docs/aliadaos-arquitectura.md +46 −1",
+   "hallazgos": [],
+   "resumen": "Solo diseño: no hay código de AliadaOS todavía.\n\nAntes: la arquitectura decía en una línea que la memoria de un agente vive en un volumen propio y cifrado, pero no cómo se entra, qué se guarda ni cómo se protege (docs/aliadaos-arquitectura.md:180).\nDespués: una sección \"Memoria de agentes\" dentro de Datos. Los recuerdos se guardan en bancos y solo se entra con Llave<Memoria>, que se restringe como las demás. Un subagente recibe como mucho una parte de la llave del padre. Compartir un banco de lado pasa por guardian, y no hay memoria común a todos los agentes. Cada recuerdo es un valor con tipo, procedencia (con hash) y pruebas, y queda «por comprobar» si cambia lo que lo prueba. Lo recordado es dato y nunca orden; lo que viene de fuera lleva la marca de_fuera. No se guardan llaves ni credenciales, y los datos personales solo con Llave<Memoria, Personales>. Todo queda en el registro y se puede deshacer. Se busca sin modelo (por palabras, por objetos conectados y por fechas, con fusión de rangos), y el tamaño de cada banco cuenta en el presupuesto del agente.\n\nComprobado: lo que cita de PactoCode existe en main (app/nucleo/src/evidencias.rs, busqueda.rs con reciprocal rank fusion, secretos.rs); Hindsight es MIT (vectorize-io/hindsight); no choca con main (git merge-tree) y es coherente con las reglas de las llaves (no se guardan en registros, y desde el PR #2 tampoco en listas).",
+   "poder": [
+    "Da a los agentes un sitio donde guardar lo que aprenden, pero solo con Llave<Memoria> y dentro de su banco.",
+    "Quita poder a lo que llega de fuera: un recuerdo de_fuera no puede volverse regla ni orden."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "Llave<Memoria, Personales> introduce una llave con dos parámetros; el resto del documento usa llaves de uno (Llave<Instalar>, Llave<Lectura>). Es una forma nueva que la especificación de Pacto aún no recoge."
+    }
+   ],
+   "probar": [
+    "Leer la sección \"Memoria de agentes\" en docs/aliadaos-arquitectura.md de la rama, sobre todo \"Bancos con llave\": ya dice que la persona siempre ve, corrige y borra los bancos de sus agentes, y que guardian solo se pide para dar acceso a otro agente, otra persona o un dispositivo ajeno (precisado el 2026-12-20, commit 6124308)."
    ]
   }
  ],
