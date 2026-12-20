@@ -1581,52 +1581,6 @@
    "origen": "lectura"
   },
   {
-   "tipo": "seguridad",
-   "gravedad": "media",
-   "frase": "Hay un secreto escrito en pactocode/probar-ficheros.mjs (API_KEY). Quien lea el repositorio lo tiene.",
-   "auto": true,
-   "origen": "analisis",
-   "verificado": false,
-   "codigo": [
-    {
-     "ruta": "pactocode/probar-ficheros.mjs",
-     "linea": 45
-    }
-   ],
-   "arreglo": "Sacar el valor a una variable de entorno o a un gestor de secretos, y cambiarlo: el viejo sigue en la historia de git.",
-   "pruebas": [
-    {
-     "fecha": "2026-12-20",
-     "quien": "analizar",
-     "donde": "pactocode/probar-ficheros.mjs:45",
-     "commit": "5f88d71"
-    }
-   ]
-  },
-  {
-   "tipo": "muerto",
-   "gravedad": "baja",
-   "auto": true,
-   "origen": "analisis",
-   "verificado": false,
-   "frase": "1 rutas del backend no las llama el frontend: /api/correo/mensaje.",
-   "codigo": [
-    {
-     "ruta": "pactocode/app/escritorio/src/servidor.rs",
-     "linea": 1532
-    }
-   ],
-   "arreglo": "Mirar si las usa alguien de fuera (otra aplicación, el móvil, un proveedor). Si no, sobran: menos código y menos superficie de ataque.",
-   "pruebas": [
-    {
-     "fecha": "2026-12-20",
-     "quien": "analizar",
-     "donde": "pactocode/app/escritorio/src/servidor.rs:1532",
-     "commit": "5f88d71"
-    }
-   ]
-  },
-  {
    "tipo": "documentacion",
    "gravedad": "baja",
    "frase": "La descripción de estas 24 piezas es de antes de traer 3 commits (f8350df..5f88d71): Persona, Agente nativo, Subagente, App de IA en una caja, Lienzos de tarea, guardian, Panel de agentes, App móvil, inicio y delegador, Registro auditable, Presupuestos, Almacén versionado, Servicio modelos, Usuarios, Red, Kit y compositor, Llaves y canales, Micronúcleo, Controladores, Hipervisor de cajas, Caja Linux, Puente MCP, Modelo remoto, Internet. Hay que repasarla con el código nuevo.",
