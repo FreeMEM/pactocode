@@ -8,7 +8,7 @@
   "fuente": {
    "ruta": "/home/freemem/Projects/pacto/pactocode",
    "repo": "pacto/pactocode",
-   "commit": "bab5093"
+   "commit": "d5124bd"
   }
  },
  "capas": [
@@ -40,8 +40,22 @@
    "tipo": "persona",
    "capa": "persona",
    "nivel": 1,
-   "que": "Quien mira el mapa, decide y aprueba.",
-   "origen": "diseno"
+   "que": "Quien mira el mapa, decide y aprueba: navega por modos y niveles, decide los cambios en Revisar, aprueba PR y despliegues y pide cosas al agente. No ejecuta nada directamente: todo llega al agente, que vuelve a pedir permiso.",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 1658
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 1854
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 1951
+    }
+   ]
   },
   {
    "id": "claude",
@@ -49,7 +63,7 @@
    "tipo": "agente",
    "capa": "persona",
    "nivel": 1,
-   "que": "La IA: estudia el código y cambia el modelo por el MCP.",
+   "que": "La IA: estudia el código y cambia el modelo por el MCP. En las consolas puede ser también Codex CLI o Gemini CLI (Agentes intercambiables).",
    "origen": "lectura"
   },
   {
@@ -62,7 +76,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/main.rs",
-     "linea": 153
+     "linea": 212
     }
    ],
    "origen": "lectura"
@@ -92,7 +106,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1059
+     "linea": 1236
     }
    ],
    "origen": "lectura",
@@ -122,7 +136,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 363
+     "linea": 477
     }
    ],
    "origen": "lectura"
@@ -138,7 +152,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 754
+     "linea": 899
     }
    ],
    "origen": "lectura"
@@ -149,11 +163,11 @@
    "tipo": "api",
    "capa": "app",
    "nivel": 1,
-   "que": "Las herramientas de Claude: ver, cambiar, abrir, analizar, señalar, leer lo que miras.",
+   "que": "Las herramientas del agente: ver, cambiar, abrir, analizar, señalar, leer lo que miras, te_espera y novedades.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 556
+     "linea": 789
     }
    ],
    "origen": "lectura"
@@ -199,7 +213,7 @@
    "codigo": [
     {
      "ruta": "app/nucleo/src/lib.rs",
-     "linea": 175
+     "linea": 177
     }
    ],
    "origen": "lectura"
@@ -215,7 +229,7 @@
    "codigo": [
     {
      "ruta": "app/nucleo/src/lib.rs",
-     "linea": 80
+     "linea": 82
     }
    ],
    "origen": "lectura"
@@ -245,7 +259,7 @@
    "codigo": [
     {
      "ruta": "app/nucleo/src/auditar.rs",
-     "linea": 316
+     "linea": 320
     }
    ],
    "origen": "lectura"
@@ -290,7 +304,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/main.rs",
-     "linea": 29
+     "linea": 30
     }
    ],
    "origen": "lectura"
@@ -316,8 +330,18 @@
    "tipo": "ficheros",
    "capa": "fuera",
    "nivel": 1,
-   "que": "El código de los proyectos. PactoCode solo los lee.",
-   "origen": "diseno"
+   "que": "El código de los proyectos. PactoCode los lee para el mapa y escribe en ellos solo en dos casos: al crear una tarea (rama y carpeta) y al ponerlos al día (git fetch y solo avanzar). Las consolas que abre trabajan dentro con las llaves de su agente.",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/tareas.rs",
+     "linea": 71
+    },
+    {
+     "ruta": "app/nucleo/src/aldia.rs",
+     "linea": 43
+    }
+   ]
   },
   {
    "id": "git",
@@ -355,11 +379,15 @@
    "tipo": "modulo",
    "capa": "nucleo",
    "nivel": 2,
-   "que": "¿Sigue valiendo el mapa? Comprueba cada cita fichero:línea y qué ficheros citados cambiaron desde el commit del modelo.",
+   "que": "¿Sigue valiendo el mapa? Comprueba cada cita fichero:línea y qué ficheros citados cambiaron desde el commit del modelo, y si la copia local va por detrás de su rama remota (según el último fetch).",
    "codigo": [
     {
      "ruta": "app/nucleo/src/frescura.rs",
-     "linea": 65
+     "linea": 95
+    },
+    {
+     "ruta": "app/nucleo/src/frescura.rs",
+     "linea": 25
     }
    ],
    "origen": "lectura",
@@ -386,11 +414,15 @@
    "tipo": "modulo",
    "capa": "app",
    "nivel": 2,
-   "que": "PR, issues y despliegues de un sistema, solo para leer, con gh y la sesión de la persona.",
+   "que": "PR, issues y despliegues de un sistema, solo para leer, con gh y la sesión de la persona. Cuenta los PR fusionados en la rama que sigue la copia (para el aviso de copia atrasada) y qué ramas subidas no tienen PR.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/github.rs",
-     "linea": 167
+     "linea": 166
+    },
+    {
+     "ruta": "app/escritorio/src/github.rs",
+     "linea": 293
     }
    ],
    "origen": "lectura"
@@ -401,7 +433,7 @@
    "tipo": "modulo",
    "capa": "app",
    "nivel": 2,
-   "que": "Las sesiones de Claude Code de esta máquina como un sistema más: quién manda a quién y lo que gasta cada cuenta.",
+   "que": "Las sesiones de Claude Code de esta máquina como un sistema más: quién manda a quién, lo que gasta cada cuenta (todas las de la máquina) y el gasto de la última hora.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/agentes.rs",
@@ -455,111 +487,201 @@
    ],
    "origen": "lectura",
    "padre": "mapa-ia"
-  }
- ],
- "conexiones": [
+  },
   {
-   "de": "persona",
-   "a": "pagina",
-   "efecto": "ui",
-   "lleva": "clics, modo, nivel, decisiones",
+   "id": "release",
+   "nombre": "Flujo de release",
+   "tipo": "trabajador",
+   "capa": "fuera",
+   "nivel": 2,
+   "que": "GitHub Actions: al subir una etiqueta vX.Y.Z compila el .deb, el AppImage y el paquete de pacman, y crea la release con SHA256SUMS.",
+   "codigo": [
+    {
+     "ruta": ".github/workflows/release.yml",
+     "linea": 8
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "releases",
+   "nombre": "GitHub Releases",
+   "tipo": "ficheros",
+   "capa": "fuera",
+   "nivel": 2,
+   "que": "Los paquetes de cada versión. En shiva, pactocode-actualizar baja el de pacman, comprueba su SHA-256 y lo instala con pacman -U.",
+   "codigo": [
+    {
+     "ruta": ".github/workflows/release.yml",
+     "linea": 142
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "indice-pacman",
+   "nombre": "Índice de pacman",
+   "tipo": "ficheros",
+   "capa": "fuera",
+   "nivel": 2,
+   "que": "pactocode.db y pactocode.files (repo-add) en cada release: con ellos, releases/latest/download hace de repositorio de pacman.",
+   "codigo": [
+    {
+     "ruta": ".github/workflows/release.yml",
+     "linea": 92
+    }
+   ],
+   "origen": "lectura",
+   "nuevo_en": "pr1-repo-pacman"
+  },
+  {
+   "id": "pacman",
+   "nombre": "pacman de cada máquina",
+   "tipo": "externo",
+   "capa": "fuera",
+   "nivel": 2,
+   "que": "Con el bloque [pactocode] en /etc/pacman.conf, instala PactoCode y lo pone al día en cada pacman -Syu, como root y sin firma.",
+   "codigo": [
+    {
+     "ruta": ".github/workflows/release.yml",
+     "linea": 133
+    }
+   ],
+   "origen": "lectura",
+   "nuevo_en": "pr1-repo-pacman"
+  },
+  {
+   "id": "consolas",
+   "nombre": "Consolas",
+   "tipo": "trabajador",
+   "capa": "app",
+   "nivel": 1,
+   "que": "Un proceso aparte (pactocode --consolas) con una terminal de verdad por pestaña: el agente del proyecto o una shell, en su carpeta. El servidor le habla por consolas.sock, así que reiniciarlo no las cierra; tras un apagón se reabren con su sesión (consolas.json). Se va solo tras 15 minutos sin consolas.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/terminal.rs",
+     "linea": 1
+    },
+    {
+     "ruta": "app/escritorio/src/terminal.rs",
+     "linea": 177
+    },
+    {
+     "ruta": "app/escritorio/src/main.rs",
+     "linea": 164
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "adaptadores",
+   "nombre": "Agentes intercambiables",
+   "tipo": "modulo",
+   "capa": "app",
+   "nivel": 2,
+   "padre": "consolas",
+   "que": "El trait Agente con tres adaptadores: Claude Code, Codex CLI y Gemini CLI. Consolas, tareas, Ciérralo, reabrir tras un apagón, reparto de peticiones y cuentas por proyecto solo hablan con él; lo que un agente no da (cuota, nombre de sesión) sale «sin datos».",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/agente/mod.rs",
+     "linea": 67
+    },
+    {
+     "ruta": "app/escritorio/src/agente/mod.rs",
+     "linea": 106
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "tareas",
+   "nombre": "Tareas",
+   "tipo": "modulo",
+   "capa": "app",
+   "nivel": 2,
+   "que": "«+ Tarea…»: cada encargo en su rama tarea/NOMBRE y su carpeta (git worktree, en la carpeta de datos, nunca dentro del repo), con una consola del agente abierta allí con el encargo. Lo que se sabe de cada una, en tareas.json.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/tareas.rs",
+     "linea": 42
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "pendiente",
+   "nombre": "Trabajo sin cerrar",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "que": "Lo que está en tu máquina y no en GitHub, por repositorio y en todas sus carpetas de trabajo: cambios sin commit, commits sin subir, ramas que no están en GitHub, ramas subidas sin PR y git stash. Solo lee. Lo usan «Te espera» en Inicio, la herramienta te_espera y «Ciérralo».",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/pendiente.rs",
+     "linea": 51
+    },
+    {
+     "ruta": "app/nucleo/src/pendiente.rs",
+     "linea": 152
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "aldia",
+   "nombre": "Poner al día",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "que": "El botón «Poner al día» cuando la copia local va por detrás: git fetch y solo avanzar (merge --ff-only), nunca mezclar. No toca nada, y dice por qué, si hay cambios sin guardar, commits propios o no es la rama que sigue el sistema. Devuelve los ficheros que trajeron los commits nuevos.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/aldia.rs",
+     "linea": 43
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "id": "ficheros",
+   "nombre": "Ficheros",
+   "tipo": "modulo",
+   "capa": "nucleo",
+   "nivel": 2,
+   "que": "El árbol de un proyecto y cada fichero entero, de solo lectura: lo seguido por git y lo nuevo sin ignorar (sin node_modules, target…, hasta 20.000), los secretos tapados con las reglas de fragmento y un .env* entero. Nunca sale de fuente.ruta ni de junto. Está en el PR #16, todavía sin fusionar.",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/ficheros.rs",
+     "linea": 74
+    },
+    {
+     "ruta": "app/nucleo/src/ficheros.rs",
+     "linea": 114
+    }
+   ],
    "origen": "diseno"
   },
   {
-   "de": "ventana",
-   "a": "servidor",
-   "efecto": "net.call",
-   "protocolo": "HTTP",
-   "lleva": "la página",
+   "id": "editor",
+   "nombre": "Abrir en el editor",
+   "tipo": "modulo",
+   "capa": "app",
+   "nivel": 2,
+   "que": "Lanza el editor que elijas (VS Code, VSCodium, Cursor, Zed, Sublime, Kate, gedit u otro) con la carpeta del proyecto y el fichero en su línea, sin shell y en el ordenador donde corre el servidor. Está en el PR #16, todavía sin fusionar.",
    "codigo": [
     {
-     "ruta": "app/escritorio/src/main.rs",
-     "linea": 128
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "pagina",
-   "a": "servidor",
-   "efecto": "net.call",
-   "protocolo": "HTTP",
-   "lleva": "modelos, abrir, analizar, peticiones, trozos de código",
-   "codigo": [
+     "ruta": "app/escritorio/src/editor.rs",
+     "linea": 15
+    },
     {
-     "ruta": "plantilla.html",
-     "linea": 701
+     "ruta": "app/escritorio/src/editor.rs",
+     "linea": 55
     }
    ],
-   "origen": "lectura"
-  },
-  {
-   "de": "eventos",
-   "a": "pagina",
-   "efecto": "net.send",
-   "protocolo": "SSE",
-   "lleva": "modelo nuevo, foco de Claude",
-   "codigo": [
-    {
-     "ruta": "plantilla.html",
-     "linea": 3814
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "claude",
-   "a": "mcp",
-   "efecto": "net.call",
-   "protocolo": "MCP por stdio",
-   "lleva": "órdenes y preguntas",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 570
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "mcp",
-   "a": "validar",
-   "efecto": "usa",
-   "lleva": "modelo cambiado",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 71
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "mcp",
-   "a": "ejemplos",
-   "efecto": "fs.write",
-   "lleva": "modelo validado",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 64
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "mcp",
-   "a": "abiertos",
-   "efecto": "fs.write",
-   "lleva": "modelo validado",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 64
-    }
-   ],
-   "origen": "lectura"
-  },
+   "origen": "diseno"
+  }
+ ],
+ "conexiones": [
   {
    "de": "mcp",
    "a": "servidor",
@@ -586,32 +708,6 @@
     }
    ],
    "origen": "lectura"
-  },
-  {
-   "de": "servidor",
-   "a": "proyectos",
-   "efecto": "usa",
-   "lleva": "ruta a abrir",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 1046
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "servidor",
-   "a": "memoria",
-   "efecto": "cache.write",
-   "lleva": "selección, decisiones, peticiones",
-   "origen": "lectura",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 172
-    }
-   ]
   },
   {
    "de": "proyectos",
@@ -718,84 +814,6 @@
    "origen": "lectura"
   },
   {
-   "de": "vigilante",
-   "a": "ejemplos",
-   "efecto": "fs.read",
-   "lleva": "fecha de cada modelo",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 312
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "vigilante",
-   "a": "abiertos",
-   "efecto": "fs.read",
-   "lleva": "fecha de cada modelo",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 312
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "vigilante",
-   "a": "nucleo",
-   "efecto": "usa",
-   "lleva": "modelos que cambiaron",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 262
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "vigilante",
-   "a": "eventos",
-   "efecto": "usa",
-   "lleva": "aviso de cambio",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 290
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "mcp",
-   "a": "mapa-ia",
-   "efecto": "usa",
-   "lleva": "herramientas mapa, buscar e impacto",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 108
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "mcp",
-   "a": "frescura",
-   "efecto": "usa",
-   "lleva": "si el mapa sigue valiendo",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 111
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
    "de": "frescura",
    "a": "git",
    "efecto": "net.call",
@@ -807,84 +825,6 @@
     }
    ],
    "origen": "lectura"
-  },
-  {
-   "de": "proyectos",
-   "a": "rutas",
-   "efecto": "usa",
-   "lleva": "conexiones pantalla → servidor",
-   "codigo": [
-    {
-     "ruta": "app/nucleo/src/auditar.rs",
-     "linea": 335
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "mcp",
-   "a": "rutas",
-   "efecto": "usa",
-   "lleva": "herramienta rutas",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 161
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "servidor",
-   "a": "github",
-   "efecto": "usa",
-   "lleva": "PR, issues y despliegues",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 748
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "servidor",
-   "a": "agentes",
-   "efecto": "usa",
-   "lleva": "sesiones y cuotas",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 459
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
-   "de": "mcp",
-   "a": "registro",
-   "efecto": "usa",
-   "lleva": "registro de acceso",
-   "origen": "lectura",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 176
-    }
-   ]
-  },
-  {
-   "de": "mcp",
-   "a": "trazas",
-   "efecto": "usa",
-   "lleva": "trazas",
-   "origen": "lectura",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 198
-    }
-   ]
   },
   {
    "de": "registro",
@@ -900,19 +840,6 @@
    ]
   },
   {
-   "de": "servidor",
-   "a": "visor",
-   "efecto": "usa",
-   "lleva": "la cita y el modelo",
-   "codigo": [
-    {
-     "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 712
-    }
-   ],
-   "origen": "lectura"
-  },
-  {
    "de": "visor",
    "a": "repos",
    "efecto": "fs.read",
@@ -924,6 +851,590 @@
     }
    ],
    "origen": "lectura"
+  },
+  {
+   "de": "release",
+   "a": "releases",
+   "efecto": "fs.write",
+   "lleva": ".deb, AppImage, .pkg.tar.zst y SHA256SUMS",
+   "codigo": [
+    {
+     "ruta": ".github/workflows/release.yml",
+     "linea": 142
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "release",
+   "a": "indice-pacman",
+   "efecto": "fs.write",
+   "lleva": "pactocode.db y pactocode.files",
+   "codigo": [
+    {
+     "ruta": ".github/workflows/release.yml",
+     "linea": 92
+    }
+   ],
+   "origen": "lectura",
+   "nuevo_en": "pr1-repo-pacman"
+  },
+  {
+   "de": "pacman",
+   "a": "indice-pacman",
+   "efecto": "net.call",
+   "protocolo": "HTTPS",
+   "lleva": "pactocode.db de la última release",
+   "codigo": [
+    {
+     "ruta": ".github/workflows/release.yml",
+     "linea": 134
+    }
+   ],
+   "origen": "lectura",
+   "nuevo_en": "pr1-repo-pacman"
+  },
+  {
+   "de": "pacman",
+   "a": "releases",
+   "efecto": "net.call",
+   "protocolo": "HTTPS",
+   "lleva": "el .pkg.tar.zst que dice el índice",
+   "codigo": [
+    {
+     "ruta": ".github/workflows/release.yml",
+     "linea": 134
+    }
+   ],
+   "origen": "lectura",
+   "nuevo_en": "pr1-repo-pacman"
+  },
+  {
+   "de": "persona",
+   "a": "pagina",
+   "efecto": "ui",
+   "lleva": "clics, modo, nivel, decisiones (/api/decision), aprobaciones y peticiones (/api/peticion)",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 1658
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 1818
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 1854
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 1935
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 1951
+    }
+   ]
+  },
+  {
+   "de": "ventana",
+   "a": "servidor",
+   "efecto": "net.call",
+   "protocolo": "HTTP",
+   "lleva": "la página",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/main.rs",
+     "linea": 129
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "pagina",
+   "a": "servidor",
+   "efecto": "net.call",
+   "protocolo": "HTTP",
+   "lleva": "modelos, abrir, analizar, peticiones, trozos de código",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 769
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "eventos",
+   "a": "pagina",
+   "efecto": "net.send",
+   "protocolo": "SSE",
+   "lleva": "modelo nuevo, foco de Claude",
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 4277
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "claude",
+   "a": "mcp",
+   "efecto": "net.call",
+   "protocolo": "MCP por stdio",
+   "lleva": "órdenes y preguntas",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 613
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "validar",
+   "efecto": "usa",
+   "lleva": "modelo cambiado",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 74
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "ejemplos",
+   "efecto": "fs.write",
+   "lleva": "modelo validado",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 67
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "abiertos",
+   "efecto": "fs.write",
+   "lleva": "modelo validado",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 67
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "proyectos",
+   "efecto": "usa",
+   "lleva": "ruta a abrir",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 1223
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "memoria",
+   "efecto": "cache.write",
+   "lleva": "selección, decisiones, peticiones",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 205
+    }
+   ]
+  },
+  {
+   "de": "vigilante",
+   "a": "ejemplos",
+   "efecto": "fs.read",
+   "lleva": "fecha de cada modelo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 420
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "vigilante",
+   "a": "abiertos",
+   "efecto": "fs.read",
+   "lleva": "fecha de cada modelo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 420
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "vigilante",
+   "a": "nucleo",
+   "efecto": "usa",
+   "lleva": "modelos que cambiaron",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 370
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "vigilante",
+   "a": "eventos",
+   "efecto": "usa",
+   "lleva": "aviso de cambio",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 398
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "mapa-ia",
+   "efecto": "usa",
+   "lleva": "herramientas mapa, buscar e impacto",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 130
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "frescura",
+   "efecto": "usa",
+   "lleva": "si el mapa sigue valiendo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 133
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "proyectos",
+   "a": "rutas",
+   "efecto": "usa",
+   "lleva": "conexiones pantalla → servidor",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/auditar.rs",
+     "linea": 339
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "rutas",
+   "efecto": "usa",
+   "lleva": "herramienta rutas",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 183
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "github",
+   "efecto": "usa",
+   "lleva": "PR, issues y despliegues",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 893
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "agentes",
+   "efecto": "usa",
+   "lleva": "sesiones y cuotas",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 573
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "registro",
+   "efecto": "usa",
+   "lleva": "registro de acceso",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 198
+    }
+   ]
+  },
+  {
+   "de": "mcp",
+   "a": "trazas",
+   "efecto": "usa",
+   "lleva": "trazas",
+   "origen": "lectura",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 220
+    }
+   ]
+  },
+  {
+   "de": "servidor",
+   "a": "visor",
+   "efecto": "usa",
+   "lleva": "la cita y el modelo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 857
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "consolas",
+   "efecto": "net.call",
+   "protocolo": "socket de Unix (consolas.sock)",
+   "lleva": "abrir, escribir, leer y cambiar de tamaño las consolas",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/terminal.rs",
+     "linea": 50
+    },
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 1189
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "consolas",
+   "a": "adaptadores",
+   "efecto": "usa",
+   "lleva": "con qué orden, cuenta y sesión se lanza cada agente",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/terminal.rs",
+     "linea": 270
+    },
+    {
+     "ruta": "app/escritorio/src/terminal.rs",
+     "linea": 318
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "consolas",
+   "a": "repos",
+   "efecto": "proc.spawn",
+   "lleva": "el agente o la shell, con la carpeta del proyecto como directorio: lo que hagan dentro lo deciden sus propias llaves y permisos",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/terminal.rs",
+     "linea": 872
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "tareas",
+   "efecto": "usa",
+   "lleva": "crear una tarea o abrir su consola",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 1164
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "tareas",
+   "a": "repos",
+   "efecto": "git.write",
+   "lleva": "rama tarea/NOMBRE y su carpeta (git worktree add)",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/tareas.rs",
+     "linea": 71
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "tareas",
+   "a": "consolas",
+   "efecto": "usa",
+   "lleva": "la consola del agente en la carpeta de la tarea, con el encargo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/tareas.rs",
+     "linea": 144
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "pendiente",
+   "efecto": "usa",
+   "lleva": "Te espera en Inicio y Ciérralo",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 636
+    },
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 617
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "pendiente",
+   "efecto": "usa",
+   "lleva": "herramienta te_espera",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 531
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "pendiente",
+   "a": "repos",
+   "efecto": "fs.read",
+   "lleva": "git status, ramas, commits sin subir y stash",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/pendiente.rs",
+     "linea": 36
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "proyectos",
+   "a": "aldia",
+   "efecto": "usa",
+   "lleva": "la carpeta y la rama que sigue el sistema",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/proyectos.rs",
+     "linea": 271
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "aldia",
+   "a": "repos",
+   "efecto": "git.write",
+   "lleva": "git fetch y merge --ff-only",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/aldia.rs",
+     "linea": 43
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "ficheros",
+   "efecto": "usa",
+   "lleva": "/api/ficheros, /leer y /crudo, solo desde el ordenador",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 850
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "ficheros",
+   "a": "repos",
+   "efecto": "fs.read",
+   "lleva": "git ls-files y el fichero entero",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/ficheros.rs",
+     "linea": 38
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "servidor",
+   "a": "editor",
+   "efecto": "usa",
+   "lleva": "POST /api/editor/abrir, solo desde el ordenador",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 1246
+    }
+   ],
+   "origen": "diseno"
+  },
+  {
+   "de": "editor",
+   "a": "repos",
+   "efecto": "proc.spawn",
+   "lleva": "el editor elegido, con la carpeta y el fichero:línea",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/editor.rs",
+     "linea": 55
+    }
+   ],
+   "origen": "diseno"
   }
  ],
  "datos": [
@@ -955,7 +1466,7 @@
    "cumple": [
     {
      "ruta": "app/escritorio/src/mcp.rs",
-     "linea": 57
+     "linea": 60
     }
    ],
    "origen": "lectura"
@@ -983,7 +1494,7 @@
    "cumple": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 424
+     "linea": 538
     }
    ],
    "origen": "lectura"
@@ -1000,7 +1511,7 @@
    "pruebas": [
     {
      "ruta": "app/nucleo/src/auditar.rs",
-     "linea": 279
+     "linea": 283
     }
    ],
    "origen": "lectura"
@@ -1138,7 +1649,7 @@
      "lleva": "cita",
      "codigo": {
       "ruta": "plantilla.html",
-      "linea": 701
+      "linea": 769
      }
     },
     {
@@ -1177,7 +1688,688 @@
    ]
   }
  ],
- "cambios": [],
+ "cambios": [
+  {
+   "id": "pr1-repo-pacman",
+   "titulo": "La release como repositorio de pacman (PR #1)",
+   "estado": "aplicado",
+   "pr": "FreeMEM/pactocode#1",
+   "ref": "FreeMEM/pactocode#1 · rama release-repo-pacman · 9e7c0c6",
+   "tamano": "1 fichero (.github/workflows/release.yml), +25 −3",
+   "resumen": "Antes: cada release trae el .deb, el AppImage y el .pkg.tar.zst con su SHA256SUMS; en Arch se instala a mano (en shiva, pactocode-actualizar: baja, comprueba el SHA-256 y hace pacman -U). Después: la release trae además pactocode.db y pactocode.files (repo-add), y las notas explican cómo añadir [pactocode] a /etc/pacman.conf con Server = releases/latest/download, para que pacman -Syu lo ponga al día con el resto del sistema. Qué probar: (1) sacar una etiqueta y ver que la release lleva pactocode.db, pactocode.files y el paquete; (2) en una máquina Arch de prueba, con el bloque en pacman.conf, pacman -Sy y pacman -Si pactocode dan la versión nueva; (3) pacman -Syu pasa de la versión anterior a la nueva; (4) con GitHub sin red, ver qué hace pacman -Syu del sistema entero; (5) que pactocode-actualizar en shiva sigue funcionando igual. Sin conflictos con main, aunque la rama va 30 commits por detrás.",
+   "poder": [
+    "Quien pueda subir una etiqueta vX.Y.Z, o cambiar el flujo de release, decide lo que pacman instala como root en cada máquina que añada el repositorio: no hay firma que lo pare.",
+    "pacman de cada máquina con el repositorio: pone al día PactoCode solo, en cada -Syu, sin pasar por pactocode-actualizar."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "alta",
+     "frase": "Paquetes e índice sin firmar (SigLevel = Optional TrustAll): pacman instala como root lo que diga la última release, sin más garantía que HTTPS y la cuenta de GitHub. Un token del flujo o una cuenta comprometidos llegan a root en cada -Syu.",
+     "codigo": [
+      {
+       "ruta": ".github/workflows/release.yml",
+       "linea": 133
+      }
+     ]
+    },
+    {
+     "gravedad": "media",
+     "frase": "Va contra lo decidido el 2026-12-16: paquetes en GitHub Releases, sin repositorios apt/AUR (CLAUDE.md). Y abre un segundo camino de actualización junto a pactocode-actualizar, que sí comprueba el SHA-256.",
+     "codigo": [
+      {
+       "ruta": ".github/workflows/release.yml",
+       "linea": 89
+      }
+     ]
+    },
+    {
+     "gravedad": "media",
+     "frase": "Un repositorio que no contesta hace fallar pacman -Syu entero (failed to synchronize all databases): si GitHub cae, o la última release sale sin el índice, se bloquea la puesta al día de todo el sistema hasta quitar el bloque.",
+     "codigo": [
+      {
+       "ruta": ".github/workflows/release.yml",
+       "linea": 134
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "pactocode.db y pactocode.files no entran en SHA256SUMS: solo se suman .deb, AppImage y .pkg.tar.zst.",
+     "codigo": [
+      {
+       "ruta": ".github/workflows/release.yml",
+       "linea": 121
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "El trabajo publicar no se ha probado (solo corre con una etiqueta): la primera release real es la prueba.",
+     "codigo": [
+      {
+       "ruta": ".github/workflows/release.yml",
+       "linea": 106
+      }
+     ]
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Cada release trae pactocode.db, pactocode.files y el paquete de pacman.",
+     "estado": "sin prueba",
+     "detalle": "Fusionado en main (bee2ed4) el 2026-12-18. Comprobado en el artefacto arch del run 49862947561: pactocode.db es un índice válido que apunta a pactocode-0.1.0-1-x86_64.pkg.tar.zst con su SHA-256 exacto. Falta verlo en una release de verdad (la próxima etiqueta, v0.1.8).",
+     "codigo": [
+      {
+       "ruta": ".github/workflows/release.yml",
+       "linea": 92
+      }
+     ]
+    },
+    {
+     "frase": "Con el bloque [pactocode], pacman -Syu pasa a la versión nueva.",
+     "estado": "sin prueba",
+     "detalle": "Solo se puede probar en una máquina Arch (shiva) cuando haya una release con el índice; pegaso no tiene pacman.",
+     "codigo": [
+      {
+       "ruta": ".github/workflows/release.yml",
+       "linea": 134
+      }
+     ]
+    },
+    {
+     "frase": "pactocode-actualizar en shiva sigue funcionando igual.",
+     "estado": "sin prueba",
+     "detalle": "El PR no lo toca; shiva no contestaba por ssh desde pegaso al aplicarlo, así que queda por probar con la release v0.1.8."
+    }
+   ]
+  },
+  {
+   "id": "pr4-cuenta-de-verdad",
+   "titulo": "Cuentas de Claude: la sesión de verdad y aviso si dos comparten una (PR #4)",
+   "estado": "aplicado",
+   "pr": "FreeMEM/pactocode#4",
+   "ref": "FreeMEM/pactocode#4 · fusionado en main el 2026-12-19 (6b1ac4e), a petición de Francisco por la consola",
+   "tamano": "4 ficheros: agentes.rs +22, terminal.rs +31 −2, plantilla.html +21 −8, probar-agentes.mjs +2 −2",
+   "resumen": "Hecho lo sugerido: la rama del PR #4 ya está al día con main y se puede fusionar sin choques (3a928b8). Las dos partes que chocaban se han rehecho sobre el agente de cada proyecto. La sesión se lee con ag.correo(t) y el correo escrito a mano con clave_correo, así que funciona igual con Claude Code, Codex y Gemini. La orden de /login sale de la carpeta real de cada cuenta. El botón dice «+ {agente} · cuenta». Arreglado el aviso confuso: la cuenta dueña de una sesión compartida dice «⚠ misma sesión que desarrollo», no «entra como» ella misma. Antes: el selector enseñaba el correo escrito a mano aunque la sesión real fuera otra, y en shiva elegir desarrollo abría la consola como segunda sin avisar. Después: el selector, el botón, Agentes, Inicio y Ajustes avisan cuando una cuenta entra como otra o dos comparten sesión. Probado: cargo test (27 + 57), probar-agentes.mjs (ajustado: el botón lleva ahora la cuenta detrás) y probar-consolas.mjs pasan. Además, un servidor de prueba con una carpeta personal falsa (desarrollo y segunda en la misma sesión, y el correo de desarrollo escrito a mano): desarrollo dice «⚠ desarrollo entra como segunda» con el /login, segunda dice «⚠ misma sesión que desarrollo» y otra no dice nada, sin errores de JavaScript. Falta probarlo en shiva con las cuentas de verdad (tras fusionar y actualizar) y ver que el aviso se va tras hacer /login. Fusionar lo decides tú.",
+   "poder": [
+    "Ninguno nuevo: solo lee el .claude.json de cada cuenta, que PactoCode ya leía (agentes::correo_de), y lo enseña en pantalla."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "media",
+     "frase": "Tras hacer /login en una shell, el aviso del selector («⚠ desarrollo entra como segunda») sigue hasta recargar la página. /api/cuenta se pide una vez por proyecto y no se vuelve a pedir: cargarCuenta sin forzar, y solo se vacía al guardar los Ajustes o al cambiar de cuenta o de agente. Quien sigue las instrucciones del aviso cree que no ha funcionado.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 3685
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "Qué cuenta es la dueña de una sesión compartida se adivina por el nombre: la cuenta se llama como la parte del correo antes de la @. Si no coincide en ninguna, las dos dicen «entra como»; avisan de más, no de menos.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 3704
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "Los avisos de cada cuenta se eligen buscando su nombre en el texto (« desarrollo », «desarrollo:»). Una cuenta cuyo nombre sale en el aviso de otra se lleva también ese aviso en el título del selector. Solo afecta al texto que sale al pasar por encima.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 3705
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "El botón es más largo («+ Claude Code · desarrollo») y el selector también («Cuenta para consolas nuevas» con la sesión). En pantallas estrechas o en el móvil, la fila de la consola puede partirse en dos líneas.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 3648
+      }
+     ]
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Elegir una cuenta que entra con otra sesión lo dice al lado del selector, con el /login que lo arregla.",
+     "estado": "sin prueba",
+     "detalle": "Comprobado en un servidor de prueba con una carpeta personal falsa; falta verlo en shiva con las cuentas de verdad."
+    },
+    {
+     "frase": "Agentes no cuenta dos veces la misma cuota.",
+     "estado": "sin prueba",
+     "detalle": "Marca las cuotas compartidas y saca un problema; sigue enseñando las dos barras."
+    },
+    {
+     "frase": "Codex y Gemini siguen igual.",
+     "estado": "sin prueba",
+     "detalle": "probar-agentes.mjs pasa con el Codex de mentira; no probado con un Codex o Gemini de verdad."
+    }
+   ],
+   "revision": "Revisión del 2026-12-19 (petición 69), hecha cuando el PR ya estaba fusionado (6b1ac4e, 16:05): no queda nada que decidir sobre la fusión, solo lo que conviene arreglar después.\n\nAntes: el selector de cuenta de las consolas enseñaba el correo escrito a mano en Ajustes, aunque la cuenta tuviera iniciada otra sesión. En shiva, elegir «desarrollo» abría la consola como segunda sin avisar, y Agentes contaba dos cuotas que son la misma.\nDespués: cada cuenta enseña la sesión iniciada de verdad (oauthAccount de su .claude.json). El selector, el botón «+ Claude Code · cuenta», Agentes, Inicio y Ajustes avisan cuando una cuenta entra como otra o dos comparten sesión, con el /login que lo arregla. Lo escrito a mano sigue contando para las reglas.\n\nPiezas: Agentes (agentes.rs: sesion y comparte en cada cuota, y un problema por sesión compartida), Consolas (terminal.rs: sesion, distinta y avisos_cuentas en /api/cuenta, y como_login) y Página (plantilla.html). La Ventana de escritorio no cambia: solo carga la página. impacto: de Agentes depende el servidor, y de él la página, la ventana y el MCP. Por la Página pasan los recorridos cambio-claude, abrir y ver-codigo, que este PR no toca.\n\nLeído en el diff:\n- Las cuotas y las sesiones se emparejan por posición (sesiones[i] con cuotas[i]). Es correcto, porque hay una cuota por cuenta y en el mismo orden (agentes.rs:589).\n- Todo lo que sale en pantalla pasa por esc().\n- Dos cuentas sin sesión no se agrupan como si compartieran una.\n- El problema de Agentes se rehace en cada lectura, así que se va solo cuando las sesiones se separan.",
+   "probar": [
+    "En shiva, tras actualizar: el selector de un proyecto con «desarrollo» dice «⚠ desarrollo entra como segunda», y segunda dice «⚠ misma sesión que desarrollo».",
+    "Agentes: las dos cuotas llevan «Misma sesión que …» y sale el problema con el /login. Inicio → Claude lo marca también.",
+    "Hacer el /login de desarrollo en una shell y comprobar que el aviso se va. Con el riesgo de arriba, solo se irá al recargar la página.",
+    "Abrir una consola nueva tras cambiar la cuenta: entra con la sesión que dice el selector. Las ya abiertas siguen con la suya.",
+    "Inicio → Ajustes de las cuentas de Claude: cada cuenta enseña «sesión: …» o «sin sesión iniciada».",
+    "Con Codex en un proyecto: el selector no se rompe y el /login que propone dice dónde, no una orden de Claude.",
+    "probar-agentes.mjs y probar-consolas.mjs pasan."
+   ]
+  },
+  {
+   "id": "aviso-copia-se-refresca",
+   "titulo": "El aviso de copia atrasada se vuelve a mirar después de \"Poner al día\", aunque no traiga commits",
+   "tipo": "cambio",
+   "estado": "aplicado",
+   "hallazgos": [
+    "El aviso \"Tu copia local va por detrás\" no desaparece aunque la copia ya esté al día: \"Poner al día\" solo vuelve a leer GitHub si trae commits, y la página no se entera de un git pull o un reset hecho fuera ni de un análisis lanzado por MCP"
+   ],
+   "descripcion": "Aplicado en el PR #14 (rama aviso-copia-se-refresca), sin fusionar aún. \"Poner al día\" vuelve a pedir /api/github con fresco=1 siempre, también sin commits (copiaAlDia, plantilla.html). Con el sistema abierto, avisoFrescura pregunta cada 45 s por un temporizador, no solo al repintar. Si cambia el HEAD de la copia (\"ahora\" en /api/frescura, que el servidor ya daba), también vuelve a pedir GitHub. Prueba: probar-copia.mjs, en Chrome sin ventana con un repositorio de prueba: tras un git pull hecho fuera, el aviso se va en unos 49 s; tras un reset, vuelve en unos 46 s; \"Poner al día\" sin commits lo quita.",
+   "pr": "FreeMEM/pactocode#14"
+  },
+  {
+   "id": "construir-persona",
+   "titulo": "«Tú»: no hay nada que construir, ya existe",
+   "estado": "aplicado",
+   "tamano": "Sin código: solo el modelo (la pieza persona y su conexión con la página)",
+   "resumen": "«Tú» es la persona delante de la pantalla, no un programa: no tiene ficheros, firmas ni llaves propias que escribir. Sale con origen «diseño» porque nadie la ha leído del código, pero todo lo que hace ya existe: mira el mapa, cambia de modo y nivel, decide en Revisar, aprueba PR y despliegues y pide cosas al agente. Propuesta: no tocar el código y pasar la pieza y su conexión a origen «lectura», citando dónde entran sus actos en la página y en el servidor. Antes: persona (diseño) → página «clics, modo, nivel, decisiones» (diseño), sin citas. Después: persona (lectura), con la descripción de lo que de verdad puede hacer y sus citas. La conexión persona → página (lectura) lleva las cuatro entradas: (1) navegar: modos y niveles (plantilla.html:1658) y la búsqueda con «/» (plantilla.html:1818); (2) decidir un cambio en Revisar, voto y nota: /api/decision (plantilla.html:1854, servidor.rs:962); (3) aprobar la fusión de un PR escribiendo su número: /api/peticion tipo aprobar (plantilla.html:1951); (4) pedir al agente: /api/peticion (plantilla.html:1935, servidor.rs:1076). Lo que la persona no puede hacer desde aquí, y debe seguir así: fusionar, desplegar o reiniciar directamente. Todo pasa por el agente, que vuelve a pedir permiso en Claude Code. Qué probar: el mapa sigue saliendo igual, con «Tú» arriba y ya sin la marca de diseño.",
+   "poder": [
+    "La persona: decide en Revisar y aprueba PR y despliegues; lo ejecuta el agente, que vuelve a pedirle permiso. Esta propuesta no le da ni le quita poder: solo lo describe."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "Las citas de la página cambian de línea con cualquier PR que toque plantilla.html: el mapa avisará de que puede estar viejo, como con el resto de piezas."
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Todo lo que decide la persona llega al agente como petición o decisión y nunca se ejecuta sin que el agente pida permiso.",
+     "estado": "sin prueba",
+     "detalle": "Leído en plantilla.html:1951 y :1955 (aprobar solo crea una petición). No probado de punta a punta en esta propuesta.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 1955
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "construir-repos",
+   "titulo": "«Repositorios»: no hay nada que construir, pero su frase no es verdad",
+   "estado": "aplicado",
+   "tamano": "Sin código: solo el modelo (la pieza repos y tres conexiones nuevas)",
+   "resumen": "«Repositorios» es el código de los proyectos, fuera de PactoCode: no tiene ficheros, firmas ni llaves propias que escribir. Ya tiene cuatro conexiones leídas del código (detector, auditor, extractor y visor; todas fs.read). Lo que no es verdad es su frase, «PactoCode solo los lee»: también escribe en ellos y deja que otros escriban. Propuesta: no tocar el código; pasar la pieza a origen «lectura» con una frase verdadera y añadir las tres conexiones que faltan, leídas del código. (1) servidor → repos, git.write, «rama tarea/NOMBRE y su carpeta (git worktree add)» (app/escritorio/src/tareas.rs:71): «+ Tarea…» crea una rama y una carpeta de trabajo en el repositorio del proyecto. (2) servidor → repos, proc.spawn, «consolas de Claude Code, Codex, Gemini o shell con su carpeta como directorio» (app/escritorio/src/terminal.rs:872): lo que hagan dentro lo decide el agente con sus propias llaves y permisos, no PactoCode. (3) servidor → repos, fs.read, «trabajo sin cerrar: git status, ramas y commits sin subir» (app/nucleo/src/pendiente.rs:36): solo lee. Frase nueva: «El código de los proyectos. PactoCode los lee para el mapa; escribe solo al crear una tarea (rama y carpeta), y las consolas que abre trabajan dentro con las llaves de su agente.» Antes: repos (diseño), «solo los lee», con 4 conexiones de lectura. Después: repos (lectura), con la frase verdadera y 7 conexiones. Qué probar: el mapa sale igual con las tres flechas nuevas, y el radio de daño de servidor llega ahora a repos.",
+   "poder": [
+    "PactoCode (servidor): crea ramas y carpetas de trabajo en los repositorios de los proyectos, y lanza en ellos agentes y shells. Ya lo hacía; esta propuesta solo lo dice."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "media",
+     "frase": "La frase de ahora («PactoCode solo los lee») promete algo que no cumple: quien se fíe del mapa no verá que una tarea crea ramas, ni que una consola puede cambiarlo todo dentro del repositorio.",
+     "codigo": [
+      {
+       "ruta": "app/escritorio/src/tareas.rs",
+       "linea": 71
+      },
+      {
+       "ruta": "app/escritorio/src/terminal.rs",
+       "linea": 872
+      }
+     ]
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "El mapa solo lee los repositorios: detectar, auditar, extraer y ver código no escriben nada.",
+     "estado": "sin prueba",
+     "detalle": "Las cuatro conexiones son fs.read, leídas del código; no hay prueba que lo compruebe.",
+     "codigo": [
+      {
+       "ruta": "app/nucleo/src/fragmento.rs",
+       "linea": 108
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fusionar-con-boton",
+   "titulo": "Fusionar un PR con un botón, tras aprobarlo en Revisar",
+   "estado": "aplicado",
+   "resumen": "Hoy, para fusionar un PR hay que pedírselo al agente por la consola: el botón \"Aprobar la fusión\" de la lente GitHub no sale si el repositorio no tiene pruebas automáticas (ninguno de FreeMEM las tiene), y aunque saliera, solo deja un encargo para el agente. Propuesta, en tres partes. (1) Un PR sin pruebas deja aprobar: la tarjeta dice \"Este repositorio no tiene pruebas automáticas\" en vez de \"aún no han terminado\". (2) En Revisar, un cambio que es un PR (lleva pr, como el del PR #4) tiene un botón \"Aprobar y fusionar el PR #4\": un solo paso, en el mismo sitio donde se decide. Pide escribir el número del PR, como ya hace la lente GitHub. (3) Fusiona PactoCode, no el agente: una ruta nueva del servidor en Rust (github.rs) comprueba justo antes con gh que el PR sigue abierto, no es borrador, GitHub lo da por fusionable, sus pruebas no fallan y su último commit es el mismo que viste (gh pr merge --match-head-commit, así que si alguien sube algo entre medias no se fusiona). Usa un commit de fusión, como los PR de hasta ahora, y no borra la rama. Lo apunta en un registro (fusiones.jsonl en la carpeta de datos: hora, PR, commit). Después el cambio pasa solo a Aplicado, el PR sale de Te espera y PactoCode ofrece \"Poner al día\" la copia local, sin hacerlo por su cuenta. Solo desde el ordenador: desde el móvil no se ofrece en esta fase. Cambia la decisión de la vuelta 27 (\"la página nunca fusiona\"): fusiona PactoCode cuando tú lo pulsas; el agente sigue sin fusionar por su cuenta. Se hará en su rama y con su PR.",
+   "hallazgos": [
+    "Un PR sin pruebas automáticas no se puede aprobar en Revisar → GitHub: la tarjeta dice \"Las pruebas aún no han terminado\" y no enseña \"Aprobar la fusión\". Les pasa a todos los PR de FreeMEM, que no tienen CI",
+    "Un cambio que es un PR se decide dos veces y por dos sitios: \"Aprobar\" en Revisar (que encarga al agente) y \"Aprobar la fusión\" en la lente GitHub; y fusionar acaba siempre en una consola, aunque la persona ya lo haya decidido"
+   ],
+   "poder": [
+    "Nuevo: el servidor de PactoCode puede fusionar PR en GitHub con la sesión de gh de esta máquina. Solo cuando la persona pulsa el botón y escribe el número del PR, solo desde el ordenador y solo si el PR no ha cambiado desde que lo vio."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "media",
+     "frase": "Fusionar no tiene vuelta atrás sencilla, y si la rama base despliega sola, también despliega. Por eso: número escrito, comprobación del último commit justo antes y aviso de despliegue en la misma tarjeta.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 2756
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "Un PR que choca con otro abierto (comparten ficheros) puede dejar al segundo sin poder fusionarse; la tarjeta ya lo avisa y el botón del segundo dirá que GitHub no lo da por fusionable."
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Un PR sin pruebas automáticas se puede aprobar y fusionar desde PactoCode.",
+     "estado": "cumple",
+     "detalle": "probar-fusionar.mjs: Revisar ofrece «Aprobar y fusionar el PR #99» sin pruebas, y se llama a gh pr merge."
+    },
+    {
+     "frase": "Si el PR cambió desde que lo viste, no se fusiona y lo dice.",
+     "estado": "cumple",
+     "detalle": "probar-fusionar.mjs (PR #98) y la prueba fusionar_solo_si_nada_cambio; además, gh pr merge --match-head-commit."
+    },
+    {
+     "frase": "Nada se fusiona sin que la persona pulse y escriba el número; el agente no tiene forma nueva de fusionar.",
+     "estado": "cumple",
+     "detalle": "El servidor exige el número (400 sin él) y responde 403 al móvil; no hay herramienta MCP nueva."
+    },
+    {
+     "frase": "Tras fusionar, el cambio queda Aplicado y el PR sale de Te espera sin tocar nada a mano.",
+     "estado": "cumple",
+     "detalle": "probar-fusionar.mjs: cambio Aplicado, problema arreglado y fusiones.jsonl. Lo de Te espera sale de olvidar la caché de GitHub; no probado con GitHub de verdad."
+    }
+   ],
+   "pr": "FreeMEM/pactocode#15",
+   "ref": "71a5bb7 (merge del PR #15 en main)",
+   "tamano": "5 ficheros: github.rs +87, servidor.rs +64, plantilla.html +71 −27, aparatos.rs +2 −1, probar-fusionar.mjs (nuevo)"
+  },
+  {
+   "id": "bandeja-avisos",
+   "titulo": "La columna de la derecha, solo del proyecto; los avisos de los agentes, en una bandeja",
+   "estado": "aplicado",
+   "hallazgos": [
+    "Lo que señala un agente sin decir de qué sistema se pega al proyecto que estás mirando: un mensaje sobre el PR #4 de PactoCode salió en el panel de Tachyon.",
+    "El panel de la derecha mezcla el proyecto con los mensajes de los agentes: «El agente te señala» va encima del modo, se cierra con × y al cerrarlo se borra, sin historial ni leído. No se entiende si es parte del proyecto o un aviso.",
+    "Un agente puede guardar en un sistema los cambios de otro cuya carpeta está dentro de la suya: el modelo de Pacto (prototipo), con fuente ~/Projects/pacto, tiene cambios de PactoCode (pactocode/…) que salen en su Revisar."
+   ],
+   "tamano": "Página (plantilla.html), MCP (senalar y cambiar_modelo) y estado guardado de los avisos; más mover unos cambios del modelo pacto al pactocode",
+   "resumen": "Antes: el panel de la derecha lleva arriba «El agente te señala», una nota del agente que se cierra con × y desaparece. Si el agente no dice de qué sistema es, se pega al proyecto que miras: en Tachyon salió un mensaje de PactoCode. Y en Revisar de Pacto (prototipo) salen cambios de PactoCode, porque su carpeta contiene pactocode/. Después: (1) El panel de la derecha es solo del proyecto y del modo, sin mensajes de agentes. (2) Un botón «Avisos (N)» en la barra de arriba abre una bandeja con los mensajes de los agentes, agrupados por proyecto: qué sesión lo dijo, cuándo y «Verlo en el mapa» (lleva al proyecto, al modo y a las piezas señaladas). Cerrar es marcar como leído, y queda el historial, guardado en estado.json como las peticiones. El aviso flotante sigue saliendo en el momento, y el mapa sigue resaltando las piezas señaladas del proyecto que miras mientras el aviso no esté leído. (3) senalar sin sistema lo deduce de la carpeta de la sesión (el sistema más concreto que la contiene); si no hay ninguno, «Sin proyecto». (4) cambiar_modelo avisa si un cambio cita solo ficheros de otro sistema abierto más concreto, y se mueven al modelo pactocode los cambios de PactoCode que hoy están en pacto. Qué probar: un señalar sin sistema desde una consola de Tachyon cae en Tachyon y no en el proyecto mirado; desde una carpeta sin sistema cae en «Sin proyecto»; marcar leído no borra; tras reiniciar el servidor la bandeja sigue; el panel ya no lleva mensajes; un cambio con citas pactocode/… guardado en pacto da el aviso.",
+   "poder": [
+    "Ninguno nuevo: solo cambia dónde se enseñan los mensajes de los agentes y a qué proyecto se asignan."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "media",
+     "frase": "Deducir el sistema de la carpeta de la sesión puede fallar con carpetas anidadas (pacto contiene pactocode): hay que elegir el sistema más concreto, el de la ruta más larga.",
+     "codigo": [
+      {
+       "ruta": "app/escritorio/src/mcp.rs",
+       "linea": 395
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "Una bandeja que crece sin fin: hace falta un tope (por ejemplo, los 200 últimos) o borrar los leídos de más de un mes.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 4318
+      }
+     ]
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Nada de otro proyecto sale en el panel del proyecto que miras.",
+     "estado": "comprobada",
+     "detalle": "probar-avisos.mjs: un aviso de otro proyecto y uno del propio no salen en el panel; pruebas_senales: sin sistema va a la carpeta de la sesión.",
+     "pruebas": [
+      "probar-avisos.mjs",
+      "app/escritorio/src/servidor.rs"
+     ]
+    },
+    {
+     "frase": "Cerrar un aviso no lo borra: queda leído en la bandeja.",
+     "estado": "comprobada",
+     "detalle": "leido_no_borra_y_sobrevive_a_reiniciar y probar-avisos.mjs (pasos 5 y 6, con reinicio del servidor).",
+     "pruebas": [
+      "probar-avisos.mjs",
+      "app/escritorio/src/servidor.rs"
+     ]
+    }
+   ],
+   "pr": "FreeMEM/pactocode#18",
+   "ref": "FreeMEM/pactocode#18 · fusionado en main el 2026-12-20 (5b37a5e)"
+  },
+  {
+   "id": "ficheros-explorador",
+   "titulo": "Ficheros: el árbol del proyecto, cada fichero entero y los .md formateados (PR #16)",
+   "estado": "aplicado",
+   "pr": "FreeMEM/pactocode#16",
+   "ref": "FreeMEM/pactocode#16 · fusionado en main el 2026-12-20 (9aea7a9), tras unirlo con la bandeja de avisos",
+   "tamano": "Núcleo (ficheros.rs), escritorio (editor.rs, rutas en servidor.rs, aparatos.rs), página y una prueba en Chrome",
+   "resumen": "Antes: el código de un proyecto solo se veía a trozos, en las líneas que cita el mapa, y no había forma de leer un .md o un fichero entero ni de abrirlo en un editor desde PactoCode. Después: un modo «Ficheros» con el árbol del proyecto, un filtro y el fichero entero, de solo lectura y con los secretos tapados. Los .md salen formateados y las imágenes se ven. El panel dice qué piezas lo citan y en qué líneas. «Abrir en el editor» lanza el editor elegido sin shell, y «Abrir entero», desde cada cita, lleva allí con la línea marcada. Qué probar: abrir un proyecto con docs/ y ver un .md; abrir un .env (tapado); pulsar «Abrir en el editor» (ojo: se abre en la máquina del servidor, así que desde shiva por el túnel se abriría en pegaso); «Abrir entero» desde una cita en nivel avanzado. Pruebas: cargo test 32+67, probar-ficheros 26 comprobaciones, y probar-agentes, probar-consolas, probar-copia y probar-fusionar pasan con main ya fusionado. Un revisor aparte no encontró nada crítico, y los cinco puntos importantes están arreglados con su prueba.",
+   "poder": [
+    "Nuevo: la página puede leer cualquier fichero de las carpetas del proyecto (antes solo las líneas citadas), con los secretos tapados y solo desde el ordenador. Y el servidor puede lanzar un editor, sin shell, cuando la persona lo pulsa."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "media",
+     "frase": "Un secreto en un fichero que no parece de credenciales (.netrc, .pgpass, .git-credentials) se vería entero: tapar solo cubre .env* y lo que reconoce fragmento.",
+     "codigo": [
+      {
+       "ruta": "app/nucleo/src/ficheros.rs",
+       "linea": 114
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "El editor se abre en la máquina del servidor: con el túnel shiva→pegaso, en pegaso.",
+     "codigo": [
+      {
+       "ruta": "app/escritorio/src/editor.rs",
+       "linea": 55
+      }
+     ]
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Lo que lleva un .md no se ejecuta: ni <script>, ni <img onerror>, ni enlaces javascript:.",
+     "estado": "probada",
+     "detalle": "probar-ficheros.mjs"
+    },
+    {
+     "frase": "Ficheros nunca sale de las carpetas del proyecto ni sigue enlaces que salen.",
+     "estado": "probada",
+     "detalle": "no_sigue_enlaces_que_salen, absoluta_solo_dentro, leer_rechaza_fuera_y_dice_tipos"
+    }
+   ]
+  },
+  {
+   "id": "pr12-pacto-en-rust",
+   "titulo": "Los .pacto se abren y ejecutan con el binario pacto en Rust (PR #12)",
+   "estado": "aplicado",
+   "pr": "FreeMEM/pactocode#12",
+   "ref": "FreeMEM/pactocode#12 · fusionado en main el 2026-12-19 (302b5dc); su arreglo llegó con el PR #17 (71c8551)",
+   "tamano": "3 ficheros: pacto.rs +175 −45, main.rs +9 −1, preparar.sh +10 −1",
+   "resumen": "Antes: para abrir y ejecutar un .pacto, PactoCode lanzaba siempre python3 -m pacto (el prototipo). Después: si encuentra el binario pacto del compilador en Rust, lo usa en su lugar, y si no, sigue con Python. Lo busca en PACTOCODE_PACTO, después en compilador/target/release/pacto del repositorio de Pacto y después en el PATH. preparar.sh lo compila y lo mete en los paquetes si el repositorio de Pacto trae compilador/. Se fusionó en GitHub (cuenta FreeMEM, 23:49) en su commit 5d565d2, minutos antes de que llegara el arreglo pedido en la revisión. El arreglo (si el binario no puede arrancar, sigue el prototipo) va aparte, en el PR #17.",
+   "poder": [
+    "Ninguno nuevo para la persona. PactoCode ejecuta otro programa (el binario pacto) donde antes ejecutaba python3, con los mismos argumentos y la misma carpeta."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "Dentro del repositorio de Pacto, un compilador/target/release/pacto antiguo tapa al prototipo: lo que se cambie en pacto/ no se ve en PactoCode hasta volver a compilar, y nada lo avisa. Ahora mismo no pasa (no hay binario compilado).",
+     "codigo": [
+      {
+       "ruta": "app/nucleo/src/pacto.rs",
+       "linea": 62
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "Cualquier programa llamado pacto en el PATH se lanzaría con \"modelo FICHERO\"; ahora no hay ninguno."
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Con el binario, los .pacto se abren y ejecutan sin python3.",
+     "estado": "cumple",
+     "detalle": "usa_el_binario_si_existe."
+    },
+    {
+     "frase": "Sin binario, todo sigue igual que antes.",
+     "estado": "cumple",
+     "detalle": "Las pruebas del núcleo pasan, incluida la ejecución con el prototipo."
+    },
+    {
+     "frase": "Si el binario no puede arrancar, se vuelve al prototipo.",
+     "estado": "cumple",
+     "detalle": "Con el PR #17: sin_binario_que_arranque_sigue_el_respaldo."
+    }
+   ]
+  },
+  {
+   "id": "pr13-pr-ya-revisado",
+   "titulo": "Un PR ya revisado no vuelve a ofrecer «Pedir al agente que lo revise» (PR #13)",
+   "estado": "aplicado",
+   "pr": "FreeMEM/pactocode#13",
+   "ref": "FreeMEM/pactocode#13 · fusionado en main el 2026-12-20 (cee4d56)",
+   "tamano": "2 ficheros: plantilla.html +23 −3, github.rs +2 −2",
+   "resumen": "Antes: la tarjeta de un PR en la pestaña GitHub ofrecía siempre «Pedir al agente que lo revise», y así se pidió tres veces la revisión del PR #4. Después: si ya hay un cambio con ese pr, dice «Ya lo ha revisado el agente» y su botón principal es «Ver la revisión». Si el PR tiene commits nuevos desde la revisión (compara su último commit con el que lleva el ref del cambio), el principal pasa a «Revisarlo de nuevo», y la petición pide rehacer el mismo cambio en vez de crear otro. Arreglado lo que pedías (30736d2): la rama está al día con main y usa cabeza, el nombre que ya da main al último commit de cada PR; GitHub dice que se puede fusionar. probar-fusionar.mjs comprueba ahora también esto, y pasa entero (18 comprobaciones), igual que cargo test (28 + 58) y probar-agentes.mjs.",
+   "poder": [
+    "Ninguno nuevo: solo cambia botones y textos de la página y lee un campo más de GitHub."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "Qué commit se revisó se saca del último grupo de 7 a 40 cifras hexadecimales del ref del cambio. Si un ref no lo lleva, no se detectan commits nuevos (dice «Ya lo ha revisado»); si lleva otro número detrás, podría decir «Hay commits nuevos» sin haberlos. Lo peor que pasa es ofrecer revisar de nuevo.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 2756
+      }
+     ]
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Un PR ya revisado lleva a su revisión en vez de pedir otra igual.",
+     "estado": "cumple",
+     "detalle": "probar-fusionar.mjs: #99 revisado da «Ver la revisión» como principal y no ofrece pedir otra."
+    },
+    {
+     "frase": "Con commits nuevos desde la revisión, lo dice y ofrece revisarlo de nuevo.",
+     "estado": "cumple",
+     "detalle": "probar-fusionar.mjs: #98 revisado en ddddddd y ahora en bbbbbbb da «Revisarlo de nuevo» como principal y «ddddddd → bbbbbbb»."
+    }
+   ]
+  },
+  {
+   "id": "pr17-binario-que-no-arranca",
+   "titulo": "Si el binario pacto no puede arrancar, sigue el prototipo (PR #17)",
+   "estado": "aplicado",
+   "pr": "FreeMEM/pactocode#17",
+   "ref": "FreeMEM/pactocode#17 · fusionado en main el 2026-12-20 (71c8551)",
+   "tamano": "1 fichero: pacto.rs +81 −17",
+   "resumen": "El arreglo pedido en la revisión del PR #12, que se fusionó sin él. Antes: si el binario pacto existía pero no se podía ejecutar (sin permiso de ejecución en un paquete, o de otra arquitectura), PactoCode daba error y el .pacto no se abría, aunque estuviera el prototipo. Después: un binario sin permiso de ejecución no cuenta al buscarlo, y si el que hay no arranca, se lanza el prototipo en su lugar. Probado sobre main: cargo test (28 + 59), con la prueba nueva sin_binario_que_arranque_sigue_el_respaldo.",
+   "poder": [
+    "Ninguno nuevo."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "Solo vuelve al prototipo si el binario no llega a arrancar; si arranca y luego falla, se enseña su error, como antes."
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Si el binario no puede arrancar, se vuelve al prototipo.",
+     "estado": "cumple",
+     "detalle": "sin_binario_que_arranque_sigue_el_respaldo."
+    },
+    {
+     "frase": "Sin respaldo, el error sigue diciendo qué no se pudo lanzar.",
+     "estado": "cumple",
+     "detalle": "La misma prueba."
+    }
+   ]
+  },
+  {
+   "id": "quitar-recargar",
+   "titulo": "Quitar la ruta /api/recargar de PactoCode",
+   "ref": "app/escritorio/src/servidor.rs",
+   "tamano": "2 líneas menos",
+   "resumen": "Nadie llama a POST /api/recargar: ni la página, ni el servidor MCP, ni otro programa de los repos, ~/.local/bin, systemd o los ajustes de Claude (solo servidor.py tenía el manejador, sin llamadas). Los modelos ya se recargan solos cuando cambian sus ficheros. Se quitan su caso en recibir y su .route. (Movido del modelo de Pacto (prototipo) al de PactoCode el 2026-12-20: era de PactoCode.)",
+   "cambian": [
+    "servidor"
+   ],
+   "poder": [
+    "Nadie gana poder: se cierra una puerta del servidor local."
+   ],
+   "promesas": [
+    {
+     "estado": "comprobada",
+     "frase": "Los modelos se siguen recargando solos al cambiar",
+     "detalle": "El vigilante de ficheros llama a recargar() sin pasar por esta ruta, y también lo hacen el MCP y Abrir proyecto.",
+     "codigo": [
+      {
+       "ruta": "app/escritorio/src/servidor.rs",
+       "linea": 342
+      },
+      {
+       "ruta": "app/escritorio/src/mcp.rs",
+       "linea": 86
+      }
+     ]
+    }
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "Un programa de fuera que la usara recibiría 404 o 405. No se ha encontrado ninguno.",
+     "codigo": [
+      {
+       "ruta": "app/escritorio/src/servidor.rs",
+       "linea": 781
+      },
+      {
+       "ruta": "app/escritorio/src/servidor.rs",
+       "linea": 899
+      }
+     ]
+    }
+   ],
+   "estado": "aplicado"
+  },
+  {
+   "id": "rutas-falsas-muertas",
+   "titulo": "El detector de rutas muertas cuenta ficheros, WebSocket y el cliente MCP",
+   "ref": "app/nucleo/src/rutas.rs",
+   "tamano": "unas 20 líneas y una prueba",
+   "resumen": "El aviso \"12 rutas del backend no las llama el frontend\" era falso: todas se usan menos /api/recargar, que ya no está. El detector no veía el manifest y los iconos (los pide el navegador), /xterm.js y /xterm.css (cargados con js('/x') y href), /api/terminal/ws (new WebSocket con ${location.host}) ni las llamadas desde Rust de mcp.rs (http(puerto, \"POST\", \"/api/foco\")). Ahora llamadas_con cuenta un texto con extensión de fichero, ${location.host}/x y, en .rs, una ruta justo detrás de \"GET\"/\"POST\"… (sin las ramas de un match del backend). de_fuera añade .webmanifest y las imágenes. Prueba nueva: ficheros_websocket_y_cliente_en_rust_cuentan_como_llamadas; pasan las 51 del núcleo. Sin commit. (Movido del modelo de Pacto (prototipo) al de PactoCode el 2026-12-20: era de PactoCode.)",
+   "cambian": [
+    "rutas"
+   ],
+   "poder": [
+    "Nadie gana poder: solo cambia qué avisos da el análisis."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "Puede callar una ruta muerta de verdad si su nombre aparece suelto como texto con extensión o detrás de \"POST\" en otro programa de Rust.",
+     "codigo": [
+      {
+       "ruta": "app/nucleo/src/rutas.rs",
+       "linea": 305
+      }
+     ]
+    }
+   ],
+   "estado": "aplicado"
+  },
+  {
+   "id": "secretos-sin-pruebas-rust",
+   "titulo": "El detector de secretos no mira los módulos de prueba de Rust",
+   "ref": "app/nucleo/src/auditar.rs",
+   "tamano": "unas 5 líneas y una prueba",
+   "resumen": "El aviso de un secreto en fragmento.rs:149 era falso: es el valor inventado de una prueba del propio tapador de secretos, dentro de #[cfg(test)] (fragmento.rs:143). secretos() salta los ficheros de prueba por su ruta (es_prueba, auditar.rs:25), pero en Rust las pruebas viven en el mismo fichero. Aplicado: en los .rs deja de leer el fichero desde la línea #[cfg(test)] (auditar.rs:202), con la prueba no_mira_las_pruebas_de_rust (auditar.rs:425). cargo test -p pactocode-nucleo: 57 pasan; con una copia de fragmento.rs el binario viejo avisa de API_KEY y el nuevo no. (Movido del modelo de Pacto (prototipo) al de PactoCode el 2026-12-20: era de PactoCode.)",
+   "cambian": [
+    "auditor"
+   ],
+   "poder": [
+    "Nadie gana poder: solo cambia qué avisos da el análisis."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "Un secreto de verdad escrito después de #[cfg(test)] en un .rs dejaría de avisarse. Lo normal es que ese módulo vaya al final del fichero y solo tenga pruebas.",
+     "codigo": [
+      {
+       "ruta": "app/nucleo/src/auditar.rs",
+       "linea": 200
+      }
+     ]
+    }
+   ],
+   "estado": "aplicado"
+  },
+  {
+   "id": "ventanas",
+   "titulo": "Sacar la franja a otra ventana y abrir más PactoCode",
+   "estado": "propuesto",
+   "pr": "FreeMEM/pactocode#21",
+   "ref": "1d77da3",
+   "tamano": "Página (plantilla.html), la aplicación (main.rs) y una prueba nueva (probar-ventanas.mjs)",
+   "cambian": [
+    "pagina",
+    "ventana",
+    "consolas"
+   ],
+   "resumen": "Antes: la franja (agente, consolas, peticiones) solo vivía abajo de la ventana, y la aplicación no abría más ventanas. Después: «⧉ Sacar» la lleva a una ventana aparte, con las consolas a toda altura, para otro monitor; en la principal queda una tira con «Devolver». Devolverla (tira, botón de la suelta o cerrarla) la trae abajo sin cortar las consolas, que viven en pactocode --consolas. Si la suelta se cuelga, la principal la recupera a los 7 s. «Nueva ventana» abre otra PactoCode entera. En la aplicación, window.open al mismo origen abre una ventana nativa que solo navega por ese origen; otro sitio va al navegador. Qué probar: en pegaso, sacar y devolver la franja en la aplicación y comprobar que la ventana suelta se cierra; en shiva hace falta una release.",
+   "poder": [
+    "Ninguno nuevo: las ventanas nuevas solo cargan el mismo origen que la principal, sin más permisos; las consolas siguen siendo solo del ordenador."
+   ],
+   "riesgos": [
+    {
+     "gravedad": "baja",
+     "frase": "En la aplicación no se ha probado aún si window.close() cierra la ventana nativa; si no, la suelta deja de latir y dice que se puede cerrar.",
+     "codigo": [
+      {
+       "ruta": "app/escritorio/src/main.rs",
+       "linea": 57
+      }
+     ]
+    },
+    {
+     "gravedad": "baja",
+     "frase": "En shiva, hasta una release con el main.rs nuevo, Sacar y Nueva ventana solo dicen que hay que actualizar la aplicación.",
+     "codigo": [
+      {
+       "ruta": "plantilla.html",
+       "linea": 4420
+      }
+     ]
+    }
+   ],
+   "promesas": [
+    {
+     "frase": "Sacar y devolver la franja no corta las consolas.",
+     "estado": "comprobada",
+     "detalle": "probar-ventanas.mjs: la shell sigue viva y se reconecta en la ventana que tiene la franja.",
+     "pruebas": [
+      "probar-ventanas.mjs"
+     ]
+    },
+    {
+     "frase": "Una ventana nueva de la aplicación solo carga el mismo origen.",
+     "estado": "comprobada",
+     "detalle": "solo_el_mismo_origen_abre_ventana (main.rs); la navegación de las ventanas nuevas usa la misma regla.",
+     "pruebas": [
+      "app/escritorio/src/main.rs"
+     ]
+    }
+   ]
+  }
+ ],
  "hallazgos": [
   {
    "tipo": "fiabilidad",
@@ -1189,7 +2381,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 195
+     "linea": 243
     }
    ],
    "verificado": true,
@@ -1207,7 +2399,7 @@
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
-     "linea": 363
+     "linea": 477
     }
    ],
    "verificado": true,
@@ -1215,6 +2407,134 @@
    "arreglo": "El vigilante usa los avisos del sistema de ficheros (notify); solo pregunta cada 600 ms si esos avisos no funcionan.",
    "estado": "arreglado",
    "nota": "Desde la vuelta 15 vigila con avisos del sistema (notify: inotify, FSEvents, ReadDirectoryChanges) y agrupa 40 ms; solo pregunta cada 600 ms si el sistema no deja vigilar. Un cambio de Claude llega a la pantalla en 98 ms (p50), antes 343."
+  },
+  {
+   "frase": "El aviso \"Tu copia local va por detrás\" no desaparece aunque la copia ya esté al día: \"Poner al día\" solo vuelve a leer GitHub si trae commits, y la página no se entera de un git pull o un reset hecho fuera ni de un análisis lanzado por MCP",
+   "gravedad": "baja",
+   "tipo": "flujo",
+   "piezas": [
+    "pagina"
+   ],
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 3967
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 3937
+    }
+   ],
+   "verificado": true,
+   "estado": "arreglado",
+   "nota": "Visto el 2026-12-19 con DPMS: la copia se rehizo a mano a partir de GitHub (e655883, con el PR #1) y la pantalla seguía diciendo \"último commit hace 306 días, falta el PR #1\". Lo que tenía guardado en GH[dpms] se leyó cuando la copia estaba en 8444650. Se quitó al recargar la página.",
+   "arreglo": "PR #14: Poner al día vuelve a mirar GitHub siempre, y la página lo vuelve a mirar cuando cambia el HEAD de la copia (prueba probar-copia.mjs)."
+  },
+  {
+   "frase": "Un PR sin pruebas automáticas no se puede aprobar en Revisar → GitHub: la tarjeta dice \"Las pruebas aún no han terminado\" y no enseña \"Aprobar la fusión\". Les pasa a todos los PR de FreeMEM, que no tienen CI",
+   "gravedad": "media",
+   "tipo": "flujo",
+   "piezas": [
+    "pagina",
+    "github"
+   ],
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 2754
+    },
+    {
+     "ruta": "app/escritorio/src/github.rs",
+     "linea": 153
+    }
+   ],
+   "verificado": true,
+   "estado": "arreglado",
+   "nota": "Visto el 2026-12-19 con el PR #4: github.rs da checks = \"sin pruebas\" y aprobarPR lo trata como \"no han terminado\". Por eso las fusiones se piden por la consola."
+  },
+  {
+   "frase": "Un cambio que es un PR se decide dos veces y por dos sitios: \"Aprobar\" en Revisar (que encarga al agente) y \"Aprobar la fusión\" en la lente GitHub; y fusionar acaba siempre en una consola, aunque la persona ya lo haya decidido",
+   "gravedad": "baja",
+   "tipo": "flujo",
+   "piezas": [
+    "pagina"
+   ],
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 1508
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 2756
+    }
+   ],
+   "verificado": true,
+   "estado": "arreglado"
+  },
+  {
+   "tipo": "fiabilidad",
+   "gravedad": "media",
+   "frase": "Lo que señala un agente sin decir de qué sistema se pega al proyecto que estás mirando: un mensaje sobre el PR #4 de PactoCode salió en el panel de Tachyon.",
+   "piezas": [
+    "pagina",
+    "mcp"
+   ],
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 4318
+    },
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 395
+    }
+   ],
+   "verificado": true,
+   "origen": "lectura",
+   "estado": "arreglado",
+   "arreglo": "Si senalar no trae sistema, deducirlo de la carpeta de la sesión que lo manda (su cwd contra sistema.fuente.ruta, el más concreto); si no se puede, ponerlo en «Sin proyecto», nunca en el que se está mirando. Lo vio Francisco el 2026-12-19."
+  },
+  {
+   "tipo": "otro",
+   "gravedad": "media",
+   "frase": "El panel de la derecha mezcla el proyecto con los mensajes de los agentes: «El agente te señala» va encima del modo, se cierra con × y al cerrarlo se borra, sin historial ni leído. No se entiende si es parte del proyecto o un aviso.",
+   "piezas": [
+    "pagina"
+   ],
+   "codigo": [
+    {
+     "ruta": "plantilla.html",
+     "linea": 1558
+    },
+    {
+     "ruta": "plantilla.html",
+     "linea": 1913
+    }
+   ],
+   "verificado": true,
+   "origen": "lectura",
+   "estado": "arreglado",
+   "arreglo": "El panel, solo del proyecto y su modo; los mensajes de los agentes, en una bandeja de avisos aparte. Lo preguntó Francisco el 2026-12-19."
+  },
+  {
+   "tipo": "fiabilidad",
+   "gravedad": "media",
+   "frase": "Un agente puede guardar en un sistema los cambios de otro cuya carpeta está dentro de la suya: el modelo de Pacto (prototipo), con fuente ~/Projects/pacto, tiene cambios de PactoCode (pactocode/…) que salen en su Revisar.",
+   "piezas": [
+    "mcp",
+    "validar"
+   ],
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 302
+    }
+   ],
+   "verificado": true,
+   "origen": "lectura",
+   "estado": "arreglado",
+   "arreglo": "Al guardar un cambio, si todas sus citas están en la carpeta de otro sistema abierto más concreto, avisar y proponer guardarlo allí; y mover a pactocode los cambios de PactoCode que hoy están en el modelo pacto."
   }
  ],
  "mediciones": [
