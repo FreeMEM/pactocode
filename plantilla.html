@@ -1361,7 +1361,7 @@ function tarjetaEjecutar(m) {
   const lee = JSON.stringify(m.piezas).includes('console.read');
   S.negar = S.negar || {};
   return `<div class="tarjeta"><h3>Ejecutarlo</h3>
-    <p class="ayuda" style="margin:0">Corre el programa de verdad y lo enseña como recorrido, con los valores que viajan. El disco no sale de la carpeta del prototipo.</p>
+    <p class="ayuda" style="margin:0">Corre el programa de verdad y lo enseña como recorrido, con los valores que viajan. El disco no sale de la carpeta del programa (o del repositorio de Pacto, si está dentro).</p>
     ${pide.length ? `<div class="fila" style="gap:12px;justify-content:flex-start;flex-wrap:wrap"><span class="calc">Llaves que concedes:</span>${pide.map(k => `<label class="fila" style="gap:4px"><input type="checkbox" data-llave="${k}" ${S.negar[k] ? '' : 'checked'}> ${esc(NLLAVE[k] || k)}</label>`).join('')}</div>` : '<p class="calc" style="margin:0">No pide ninguna llave.</p>'}
     ${lee ? `<label>Lo que escribirás por teclado <span class="calc">(una línea por cada vez que el programa lee; vacío: no escribes nada)</span><textarea id="pacto-entrada" name="pacto-entrada" rows="2">${esc(S.entrada?.[m.sistema.id] ?? tr?.entrada ?? '')}</textarea></label>` : ''}
     <div class="botones"><button class="b prim" data-act="pacto-ejecutar" ${S.ejecutando ? 'disabled' : ''}>${S.ejecutando ? 'Ejecutando…' : 'Ejecutar'}</button></div>
