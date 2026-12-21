@@ -19,7 +19,7 @@ systemctl --user enable --now pactocode
 systemctl --user edit pactocode    # otro puerto: [Service] Environment=PACTOCODE_PUERTO=8950
 ```
 
-Necesita `python3` (para los programas en Pacto; el prototipo del lenguaje va dentro del paquete) y, para las consolas, [Claude Code](https://claude.com/claude-code). Cada PactoCode puede llevar su tema (claro, oscuro verde u oscuro amarillo, en la barra de arriba), para distinguir varios abiertos a la vez.
+Trae dentro el binario `pacto`, para abrir y ejecutar programas en Pacto. Para las consolas necesita [Claude Code](https://claude.com/claude-code). Cada PactoCode puede llevar su tema (claro, oscuro verde u oscuro amarillo, en la barra de arriba), para distinguir varios abiertos a la vez.
 
 Para publicar una versión: sube la versión en `app/Cargo.toml` y `app/escritorio/tauri.conf.json`, haz commit y sube una etiqueta `vX.Y.Z`. GitHub Actions compila los paquetes en Ubuntu 22.04 y Arch y crea la release (`.github/workflows/release.yml`).
 

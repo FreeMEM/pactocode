@@ -31,37 +31,31 @@
     "longDescription": "PactoCode enseña un sistema de software como un mapa de piezas, datos y recorridos, con cada hecho citado en su fichero:línea, y se conecta a Claude Code como servidor MCP.",
     "linux": {
       "deb": {
-        "depends": [
-          "python3"
-        ],
         "recommends": [
           "git",
           "openssh-client"
         ],
         "section": "devel",
         "files": {
-          "/usr/share/pactocode/prototipo": "empaquetar/prototipo",
+          "/usr/share/pactocode/pacto": "empaquetar/pacto",
           "/usr/lib/systemd/user/pactocode.service": "empaquetar/pactocode.service"
         }
       },
       "appimage": {
         "files": {
-          "/usr/share/pactocode/prototipo": "empaquetar/prototipo"
+          "/usr/share/pactocode/pacto": "empaquetar/pacto"
         }
       },
       "pacman": {
         "pkgname": "pactocode",
         "maintainer": "FreeMEM <devel at freemem dot space>",
-        "depends": [
-          "python"
-        ],
         "optdepends": [
           "git: estado de los repositorios",
           "openssh: estado de servidores por ssh",
           "claude-code: consolas de Claude Code"
         ],
         "files": {
-          "/usr/share/pactocode/prototipo": "empaquetar/prototipo",
+          "/usr/share/pactocode/pacto": "empaquetar/pacto",
           "/usr/lib/systemd/user/pactocode.service": "empaquetar/pactocode.service"
         }
       }

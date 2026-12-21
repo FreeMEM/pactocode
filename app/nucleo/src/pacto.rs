@@ -1,18 +1,18 @@
 //! Un programa Pacto como sistema de PactoCode, exacto: todo sale de las firmas (efectos, llaves, modos de paso,
 //! contratos) y del comprobador, no de adivinar. Cada hecho lleva `origen: firma` y su fichero:línea.
 //!
-//! El análisis del lenguaje lo hace el binario `pacto` del compilador en Rust (`pacto modelo` y `check --json`), o,
-//! si no lo hay, el prototipo en Python (`python3 -m pacto`), que responde lo mismo; aquí solo se traduce a piezas,
-//! conexiones, datos, promesas, un recorrido y hallazgos.
+//! El análisis del lenguaje lo hace el binario `pacto` del compilador en Rust (`pacto modelo` y `check --json`); aquí
+//! solo se traduce a piezas, conexiones, datos, promesas, un recorrido y hallazgos.
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-/// La carpeta que contiene el paquete `pacto/` del prototipo, subiendo desde el fichero.
-pub fn raiz_prototipo(fichero: &Path) -> Option<PathBuf> {
+/// La raíz del repositorio de Pacto que contiene el fichero (la que tiene `compilador/pacto/Cargo.toml`), subiendo
+/// desde él.
+pub fn raiz_pacto(fichero: &Path) -> Option<PathBuf> {
     let mut d = fichero.parent()?.to_path_buf();
     loop {
-        if d.join("pacto/__main__.py").is_file() {
+        if d.join("compilador/pacto/Cargo.toml").is_file() {
             return Some(d);
         }
         if !d.pop() {
@@ -21,29 +21,15 @@ pub fn raiz_prototipo(fichero: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Con qué se analiza y ejecuta un programa: el binario `pacto` o, si no lo hay, el prototipo en Python (con su
-/// PYTHONPATH si no es el del repositorio).
-#[derive(Debug, Clone, PartialEq)]
-pub enum Programa {
-    Binario(PathBuf),
-    Python(Option<PathBuf>),
-}
-
-/// Dónde y con qué se lanza Pacto para un fichero. `carpeta` es a la que llegan sus llaves de disco. `respaldo` es el
-/// prototipo, si lo hay, para cuando el binario no arranca.
+/// Dónde y con qué se lanza Pacto para un fichero. `carpeta` es a la que llegan sus llaves de disco.
 #[derive(Debug, Clone)]
 pub struct Lanzador {
     pub carpeta: PathBuf,
-    pub programa: Programa,
-    pub respaldo: Option<Programa>,
+    pub binario: PathBuf,
 }
 
-/// El binario `pacto`, por este orden: `PACTOCODE_PACTO`; el compilado en el repositorio de Pacto
-/// (`compilador/target/release/pacto`); `pacto` en el `PATH`.
-pub fn binario_pacto(raiz: Option<&Path>) -> Option<PathBuf> {
-    binario_con(raiz, std::env::var_os("PACTOCODE_PACTO"), std::env::var_os("PATH"))
-}
-
+/// El binario `pacto`, por este orden: `PACTOCODE_PACTO` (la pone PactoCode instalado, con el que trae el paquete);
+/// el compilado en el repositorio de Pacto (`compilador/target/release/pacto`); `pacto` en el `PATH`.
 fn binario_con(raiz: Option<&Path>, var: Option<std::ffi::OsString>, path: Option<std::ffi::OsString>) -> Option<PathBuf> {
     if let Some(b) = var.map(PathBuf::from).filter(|b| ejecutable(b)) {
         return Some(b);
@@ -55,7 +41,7 @@ fn binario_con(raiz: Option<&Path>, var: Option<std::ffi::OsString>, path: Optio
 }
 
 /// Un fichero que se puede ejecutar. Un binario sin permiso de ejecución (por ejemplo, un paquete que lo instaló mal)
-/// no cuenta: se sigue con el prototipo.
+/// no cuenta: se sigue buscando.
 fn ejecutable(p: &Path) -> bool {
     #[cfg(unix)]
     {
@@ -69,69 +55,31 @@ fn ejecutable(p: &Path) -> bool {
 }
 
 /// Dónde se lanza Pacto para un fichero: en la raíz del repositorio de Pacto que lo contiene o, si no está en
-/// ninguno, en la carpeta del fichero. Con el binario si lo hay; si no, con el prototipo del repositorio o con el que
-/// trae PactoCode instalado (`PACTOCODE_PROTOTIPO`).
+/// ninguno, en la carpeta del fichero.
 fn donde(f: &Path) -> Option<Lanzador> {
     donde_con(f, std::env::var_os("PACTOCODE_PACTO"), std::env::var_os("PATH"))
 }
 
 fn donde_con(f: &Path, var: Option<std::ffi::OsString>, path: Option<std::ffi::OsString>) -> Option<Lanzador> {
-    let raiz = raiz_prototipo(f);
-    let carpeta = raiz.clone().unwrap_or_else(|| f.parent().unwrap_or(Path::new("/")).to_path_buf());
-    let python = if raiz.is_some() {
-        Some(Programa::Python(None))
-    } else {
-        std::env::var_os("PACTOCODE_PROTOTIPO").map(PathBuf::from).filter(|p| p.join("pacto/__main__.py").is_file()).map(|p| Programa::Python(Some(p)))
-    };
-    if let Some(b) = binario_con(raiz.as_deref(), var, path) {
-        return Some(Lanzador { carpeta, programa: Programa::Binario(b), respaldo: python });
-    }
-    python.map(|programa| Lanzador { carpeta, programa, respaldo: None })
+    let raiz = raiz_pacto(f);
+    let binario = binario_con(raiz.as_deref(), var, path)?;
+    let carpeta = raiz.unwrap_or_else(|| f.parent().unwrap_or(Path::new("/")).to_path_buf());
+    Some(Lanzador { carpeta, binario })
 }
 
 /// Lo que se dice cuando no hay con qué abrir un `.pacto`.
-const SIN_PACTO: &str = "No encuentro Pacto: ni el binario (PACTOCODE_PACTO, compilador/target/release/pacto o pacto en el PATH) ni el prototipo (una carpeta pacto/ con __main__.py) por encima del fichero.";
+const SIN_PACTO: &str = "No encuentro el binario pacto: ni PACTOCODE_PACTO, ni compilador/target/release/pacto en el repositorio de Pacto (cargo build --release en compilador/), ni pacto en el PATH.";
 
 /// Lo más que se espera a Pacto: el doble del plazo de la traza (10 s), para que esta corte antes y explique.
 const PLAZO: std::time::Duration = std::time::Duration::from_secs(20);
 
-/// Lanza un programa de Pacto (binario o prototipo) con sus tuberías, sin esperarlo.
-fn arrancar(programa: &Programa, carpeta: &Path, args: &[&str]) -> Result<std::process::Child, String> {
-    use std::process::Stdio;
-    let mut c = match programa {
-        Programa::Binario(b) => crate::orden(b),
-        Programa::Python(ruta_py) => {
-            let mut c = crate::orden("python3");
-            if let Some(p) = ruta_py {
-                c.env("PYTHONPATH", p);
-            }
-            c.arg("-m").arg("pacto");
-            c
-        }
-    };
-    let quien = match programa {
-        Programa::Binario(b) => b.display().to_string(),
-        Programa::Python(_) => "python3 (el prototipo; compila compilador/ de Pacto o pon PACTOCODE_PACTO para usar el binario)".into(),
-    };
-    c.args(args).current_dir(carpeta)
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-        .map_err(|e| format!("No puedo lanzar {quien}: {e}"))
-}
-
 /// Lanza Pacto. `entrada` es lo que el programa leerá por teclado (`read_line`); sin ella, leer da `None`.
-fn prototipo(l: &Lanzador, args: &[&str], entrada: &str) -> Result<Value, String> {
+fn lanzar(l: &Lanzador, args: &[&str], entrada: &str) -> Result<Value, String> {
     use std::io::Write;
-    // Si el binario no arranca (otra arquitectura, un fichero roto), se prueba con el prototipo, si lo hay.
-    let mut h = match arrancar(&l.programa, &l.carpeta, args) {
-        Ok(h) => h,
-        Err(e) => match &l.respaldo {
-            Some(r) => {
-                eprintln!("[pactocode] {e}; sigo con el prototipo");
-                arrancar(r, &l.carpeta, args).map_err(|e2| format!("{e}. Y con el prototipo tampoco: {e2}"))?
-            }
-            None => return Err(e),
-        },
-    };
+    use std::process::Stdio;
+    let mut h = crate::orden(&l.binario).args(args).current_dir(&l.carpeta)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| format!("No puedo lanzar {}: {e}", l.binario.display()))?;
     if let Some(mut i) = h.stdin.take() {
         let _ = i.write_all(entrada.as_bytes());
     }
@@ -189,7 +137,7 @@ fn firma(f: &Value) -> String {
         if ef.is_empty() { String::new() } else { format!(" effects {{ {} }}", ef.join(", ")) })
 }
 
-/// Traduce el modelo del prototipo y sus diagnósticos. `ruta` es la que se cita en cada `codigo`.
+/// Traduce el modelo de `pacto modelo` y sus diagnósticos. `ruta` es la que se cita en cada `codigo`.
 pub fn traducir(id: &str, ruta: &str, pm: &Value, chk: &Value) -> Value {
     let c = |l: &Value| json!([{"ruta": ruta, "linea": l.as_u64().unwrap_or(1)}]);
     let c1 = |l: &Value| json!({"ruta": ruta, "linea": l.as_u64().unwrap_or(1)});
@@ -327,8 +275,8 @@ pub fn modelo(fichero: &Path, id: &str) -> Result<Value, String> {
 
 fn modelo_con(l: &Lanzador, f: &Path, id: &str) -> Result<Value, String> {
     let s = f.to_string_lossy().to_string();
-    let pm = prototipo(l, &["modelo", &s], "")?;
-    let chk = prototipo(l, &["check", &s, "--json"], "").unwrap_or(json!({"ok": true, "diagnosticos": []}));
+    let pm = lanzar(l, &["modelo", &s], "")?;
+    let chk = lanzar(l, &["check", &s, "--json"], "").unwrap_or(json!({"ok": true, "diagnosticos": []}));
     Ok(traducir(id, &s, &pm, &chk))
 }
 
@@ -420,7 +368,7 @@ pub fn ejecutar(fichero: &Path, negadas: &[String], entrada: &str, cuando: &str)
         args.push("--stdin".into());
     }
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    let t = prototipo(&l, &refs, entrada)?;
+    let t = lanzar(&l, &refs, entrada)?;
     let mut r = recorrido_de_traza(&t, negadas, cuando);
     if !entrada.is_empty() {
         r["entrada"] = json!(entrada);
@@ -444,7 +392,7 @@ mod tests {
         assert!(r["pasos"].as_array().unwrap().iter().any(|p| p["lleva"] == "R0010" && p["problema"] == true), "sin el paso del fallo R0010: {r}");
     }
 
-    /// Con un binario `pacto` (aquí, uno de mentira que apunta sus argumentos), PactoCode lo lanza a él y no a python3.
+    /// Con un binario `pacto` (aquí, uno de mentira que apunta sus argumentos), PactoCode lo lanza a él.
     #[test]
     fn usa_el_binario_si_existe() {
         use std::os::unix::fs::PermissionsExt;
@@ -459,7 +407,7 @@ mod tests {
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         let f = prog.canonicalize().unwrap();
         let l = donde_con(&f, Some(bin.clone().into_os_string()), Some("".into())).expect("debe encontrar el binario");
-        assert_eq!(l.programa, Programa::Binario(bin.clone()));
+        assert_eq!(l.binario, bin);
         assert_eq!(l.carpeta, dir.canonicalize().unwrap());
         let m = modelo_con(&l, &f, "gastos").expect("el binario da el modelo");
         assert!(m["piezas"].as_array().unwrap().iter().any(|p| p["id"] == "f-main"), "sin la pieza main: {m}");
@@ -468,35 +416,52 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Un binario sin permiso de ejecución no cuenta, y si el que hay no arranca (aquí, un fichero que no es un
-    /// programa), se lanza el respaldo en su lugar.
+    /// Dentro del repositorio de Pacto (el que tiene `compilador/pacto/Cargo.toml`), Pacto se lanza en su raíz y con
+    /// el binario compilado allí.
     #[test]
-    fn sin_binario_que_arranque_sigue_el_respaldo() {
+    fn dentro_del_repositorio_usa_su_raiz_y_su_binario() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("pactocode-respaldo-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pactocode-repo-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("compilador/pacto")).unwrap();
+        std::fs::create_dir_all(dir.join("compilador/target/release")).unwrap();
+        std::fs::create_dir_all(dir.join("ejemplos")).unwrap();
+        std::fs::write(dir.join("compilador/pacto/Cargo.toml"), "").unwrap();
+        let bin = dir.join("compilador/target/release/pacto");
+        std::fs::write(&bin, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let prog = dir.join("ejemplos/gastos.pacto");
+        std::fs::write(&prog, "module ej.gastos\nfn main() {}\n").unwrap();
+        let f = prog.canonicalize().unwrap();
+        let raiz = dir.canonicalize().unwrap();
+        assert_eq!(raiz_pacto(&f), Some(raiz.clone()));
+        let l = donde_con(&f, None, Some("".into())).expect("debe encontrar el binario del repositorio");
+        assert_eq!((l.carpeta, l.binario), (raiz.clone(), raiz.join("compilador/target/release/pacto")));
+        // Sin binario no hay con qué abrirlo.
+        std::fs::remove_file(&bin).unwrap();
+        assert!(donde_con(&f, None, Some("".into())).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Un binario sin permiso de ejecución no cuenta, y si el que hay no arranca (aquí, un fichero que no es un
+    /// programa), el error dice cuál no se pudo lanzar.
+    #[test]
+    fn un_binario_que_no_arranca_lo_dice() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("pactocode-roto-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let prog = dir.join("gastos.pacto");
         std::fs::write(&prog, "module ej.gastos\nfn main() {}\n").unwrap();
         let f = prog.canonicalize().unwrap();
-        // Sin permiso de ejecución: no se elige.
         let quieto = dir.join("pacto-quieto");
         std::fs::write(&quieto, "#!/bin/sh\necho '{}'\n").unwrap();
         std::fs::set_permissions(&quieto, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert_eq!(binario_con(None, Some(quieto.into_os_string()), Some("".into())), None);
-        // Con permiso pero sin poder arrancar: se usa el respaldo (aquí, otro binario que sí da el modelo).
         let roto = dir.join("pacto-roto");
         std::fs::write(&roto, [0u8, 1, 2, 3]).unwrap();
         std::fs::set_permissions(&roto, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let bueno = dir.join("pacto-bueno");
-        let pm = r#"{"modulo": "ej.gastos", "nivel": 1, "llaves_pedidas": [], "tipos": [], "funciones": []}"#;
-        std::fs::write(&bueno, format!("#!/bin/sh\nif [ \"$1\" = modelo ]; then echo '{pm}'; else echo '{{\"ok\": true, \"diagnosticos\": []}}'; fi\n")).unwrap();
-        std::fs::set_permissions(&bueno, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let l = Lanzador { carpeta: dir.clone(), programa: Programa::Binario(roto), respaldo: Some(Programa::Binario(bueno)) };
-        let m = modelo_con(&l, &f, "gastos").expect("el respaldo da el modelo");
-        assert_eq!(m["sistema"]["id"], "gastos");
-        // Sin respaldo, el error dice qué no se pudo lanzar.
-        let solo = Lanzador { respaldo: None, ..l };
-        assert!(modelo_con(&solo, &f, "gastos").unwrap_err().contains("No puedo lanzar"));
+        let l = Lanzador { carpeta: dir.clone(), binario: roto.clone() };
+        let e = modelo_con(&l, &f, "gastos").unwrap_err();
+        assert!(e.contains("No puedo lanzar") && e.contains("pacto-roto"), "{e}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

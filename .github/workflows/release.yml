@@ -43,7 +43,7 @@ jobs:
         working-directory: app
         run: cargo test
 
-      - name: Prototipo de Pacto dentro del paquete
+      - name: El binario de Pacto dentro del paquete
         run: app/escritorio/empaquetar/preparar.sh "$GITHUB_WORKSPACE/pacto-lenguaje"
 
       - name: Paquetes

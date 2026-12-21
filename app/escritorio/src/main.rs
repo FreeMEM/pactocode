@@ -8,7 +8,7 @@
 //!
 //! Corre de dos maneras: desde su código (la carpeta `pactocode/` del repositorio, la que encuentra al compilarse) o
 //! instalado como paquete, con sus ficheros en `<prefijo>/share/pactocode` (`/usr/share/pactocode`; en la AppImage,
-//! dentro de ella) y el prototipo de Pacto en `prototipo/`.
+//! dentro de ella) y el binario de Pacto en `pacto/bin/pacto`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -120,20 +120,11 @@ fn main() {
     if std::env::args().skip(1).any(|a| a.starts_with("--")) {
         nucleo::limpiar_entorno();
     }
-    // El prototipo de Pacto que viene con el paquete, para los .pacto que no están dentro del repositorio de Pacto.
-    // Aquí, antes de que haya hilos.
-    // (Una heredada que ya no existe, como la de una AppImage cerrada, no vale.)
-    let vale = std::env::var_os("PACTOCODE_PROTOTIPO").is_some_and(|p| std::path::Path::new(&p).join("pacto/__main__.py").is_file());
-    if !vale {
-        let p = base().join("prototipo");
-        if p.join("pacto/__main__.py").is_file() {
-            std::env::set_var("PACTOCODE_PROTOTIPO", p);
-        }
-    }
-    // Y el binario pacto del compilador en Rust que trae el paquete, que se usa antes que el prototipo.
+    // El binario pacto del compilador en Rust que trae el paquete, para abrir y ejecutar ficheros .pacto. Aquí, antes
+    // de que haya hilos. (Uno heredado que ya no existe, como el de una AppImage cerrada, no vale.)
     let vale = std::env::var_os("PACTOCODE_PACTO").is_some_and(|p| std::path::Path::new(&p).is_file());
     if !vale {
-        let b = base().join("prototipo/bin/pacto");
+        let b = base().join("pacto/bin/pacto");
         if b.is_file() {
             std::env::set_var("PACTOCODE_PACTO", b);
         }
@@ -141,7 +132,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let tiene = |f: &str| args.iter().any(|a| a == f);
     if tiene("--ayuda") || tiene("-h") || tiene("--help") {
-        println!("pactocode [--servidor | --mcp | --detectar RUTA [--json] | --medir [RUTA]]\n\nSin opciones abre la ventana. --detectar enseña el esqueleto y los problemas de una carpeta (con --json, el modelo entero); --medir cronometra un PactoCode en marcha y guarda las cifras en su modelo. Variables: PACTOCODE_PUERTO, PACTOCODE_DIR, PACTOCODE_DATOS, PACTOCODE_RAIZ, PACTOCODE_PROTOTIPO, PACTOCODE_PACTO.");
+        println!("pactocode [--servidor | --mcp | --detectar RUTA [--json] | --medir [RUTA]]\n\nSin opciones abre la ventana. --detectar enseña el esqueleto y los problemas de una carpeta (con --json, el modelo entero); --medir cronometra un PactoCode en marcha y guarda las cifras en su modelo. Variables: PACTOCODE_PUERTO, PACTOCODE_DIR, PACTOCODE_DATOS, PACTOCODE_RAIZ, PACTOCODE_PACTO.");
         return;
     }
     let puerto = std::env::var("PACTOCODE_PUERTO").ok().and_then(|p| p.parse().ok()).unwrap_or(8940);
