@@ -845,6 +845,19 @@ async fn terminal_ver_imagen(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum
     }
 }
 
+/// Las imágenes que la persona pegó en una consola: el número que enseña Claude Code y su fichero.
+async fn terminal_pegadas(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extract::Query<HashMap<String, String>>) -> Response {
+    let de_fuera = h.get("sec-fetch-site").and_then(|v| v.to_str().ok()).is_some_and(|v| v != "same-origin" && v != "none");
+    if !propia(&e, &h) || de_fuera || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let id = q.get("id").and_then(|x| x.parse().ok()).unwrap_or(0);
+    match tokio::task::spawn_blocking(move || crate::terminal::pegadas(&e, id)).await {
+        Ok(v) => sin_cache(Json(v)),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
 fn sin_cache(r: impl IntoResponse) -> Response {
     ([(header::CACHE_CONTROL, "no-store")], r).into_response()
 }
@@ -1633,6 +1646,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminal/abrir", post(recibir))
         .route("/api/terminal/cerrar", post(recibir))
         .route("/api/terminal/imagen", get(terminal_ver_imagen).post(terminal_imagen).layer(axum::extract::DefaultBodyLimit::max(30 << 20)))
+        .route("/api/terminal/pegadas", get(terminal_pegadas))
         .route("/xterm.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/xterm.js")) }))
         .route("/xterm-fit.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/addon-fit.js")) }))
         .route("/xterm.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../vendor/xterm.css")) }))
