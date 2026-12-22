@@ -199,6 +199,7 @@ comprobar(await decirHasta(`Aquí van las tres:\n\n${tres.join('\n\n')}\n\nY sig
 comprobar(await ev(TAPA) === '', 'y no tapan texto', await ev(TAPA));
 if (process.env.CAPTURA) fs.writeFileSync(process.env.CAPTURA, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
 comprobar(await ev(`[...document.querySelectorAll('[data-term]:not([hidden]) .cons-tira')].find(t => t.children.length === 3).children[0].offsetHeight`) >= 60, 'y salen grandes');
+comprobar(await ev(`[...document.querySelectorAll('[data-term]:not([hidden]) .cons-mini')].every(m => m.offsetWidth <= 260 && getComputedStyle(m.querySelector('img')).objectFit === 'contain')`), 'pero no demasiado, y enteras, sin recortar');
 // Las que pega la persona: el servidor dice qué fichero es cada número (aquí, uno de mentira: el codex no tiene registro).
 const pegada = [21, 22, 23, 24, 25].map(i => path.join(tmp, `pegada-${i}.png`)); for (const f of pegada) fs.writeFileSync(f, PNG);
 await ev(`(() => { const f = window.fetch; window.fetch = (u, o) => String(u).startsWith('/api/terminal/pegadas') ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(Object.fromEntries(pegada.map((f, i) => [21 + i, f]))))})) : f(u, o); })()`);
