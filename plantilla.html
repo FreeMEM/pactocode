@@ -242,7 +242,7 @@ body.franja-ida #franja{display:none!important}
 .cons-tira{position:absolute;display:grid;gap:6px}
 .cons-mini{position:relative;padding:0;border:1px solid var(--claude);border-radius:5px;overflow:hidden;background:#161b22;cursor:zoom-in;pointer-events:auto}
 .cons-mini:hover,.cons-mini:focus-visible{outline:2px solid var(--claude)}
-.cons-mini img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.cons-mini img{display:block;width:100%;height:100%;object-fit:contain}
 .cons-mini .mas{position:absolute;inset:0;display:grid;place-items:center;background:#000a;color:#fff;font-size:13px;font-weight:600}
 .cons-previa{position:absolute;z-index:7;width:min(420px,60%);margin:0;background:var(--card);color:var(--ink);border:1px solid var(--claude);border-radius:10px;overflow:hidden;box-shadow:0 6px 20px #0008;pointer-events:none}
 .cons-previa[hidden]{display:none}
@@ -3961,7 +3961,7 @@ function pegadasEn(term, desde, hasta) {
 function rejilla(n, ancho, alto) {
   let m = {nc: 1, w: 0, h: 0, alto: 0};
   for (let nc = 1; nc <= n; nc++) {
-    const nf = Math.ceil(n / nc), w = Math.min(480, (ancho - 6 * (nc - 1)) / nc, (alto - 6 * (nf - 1)) / nf * 1.6);
+    const nf = Math.ceil(n / nc), w = Math.min(260, (ancho - 6 * (nc - 1)) / nc, (alto - 6 * (nf - 1)) / nf * 1.6);
     if (w > m.w) m = {nc, w, h: w / 1.6, alto: nf * w / 1.6 + 6 * (nf - 1)};
   }
   return m;
@@ -4002,7 +4002,7 @@ function imagenesConsola(term, el, id) {
   /* Las imágenes van encima de xterm, a la derecha del texto: la consola no puede abrir sitio entre sus líneas. Para que
      salgan grandes ocupan también el hueco de las líneas vecinas, hasta ALTO en total, si queda libre a su derecha. Se
      prefiere subir a bajar: lo de arriba ya no cambia. Sin hueco no hay miniatura; queda la ruta. */
-  const ALTO = 15;
+  const ALTO = 10;
   const tiras = (cw, ch) => {
     const b = term.buffer.active, y0 = b.viewportY, grupos = [], ultimas = new Map(), largos = new Map();
     const largo = y => { if (!largos.has(y)) { const l = y >= 0 && y < b.length && b.getLine(y); largos.set(y, l ? l.translateToString(true).trimEnd().length : Infinity); } return largos.get(y); };
@@ -4054,7 +4054,7 @@ function imagenesConsola(term, el, id) {
     for (const [k, d] of puestas) if (!quedan.has(k)) { if (d.matches(':hover')) previa.hidden = true; d.remove(); puestas.delete(k); }
   }, 40); };
   const asomar = e => {
-    const m = e.target.closest('.cons-mini'); if (!m || m.offsetWidth >= 300) return; // ya se ve bien
+    const m = e.target.closest('.cons-mini'); if (!m || m.offsetWidth >= 400) return; // ya se ve bien
     previa.innerHTML = `<img alt="" src="${esc(urlImg(id, m.dataset.ruta, m.dataset.v))}"><figcaption>${esc(m.dataset.ruta.split('/').pop())}</figcaption>`;
     previa.hidden = false;
     const c = el.getBoundingClientRect(), b = m.getBoundingClientRect(), arriba = b.top - c.top > c.bottom - b.bottom;
