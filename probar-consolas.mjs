@@ -33,7 +33,8 @@ apunta() { stty size < /dev/tty >> "$f"; }
 trap apunta WINCH
 apunta
 echo "codex de prueba"
-while :; do sleep 0.1; done
+echo "antes: ${tmp}/vieja.png"
+while :; do if [ -f "${tmp}/decir" ]; then cat "${tmp}/decir"; rm "${tmp}/decir"; fi; sleep 0.1; done
 `, {mode: 0o755});
 const libre = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const PUERTO = await libre(), U = `http://127.0.0.1:${PUERTO}`;
@@ -134,6 +135,40 @@ t = tamanos();
 comprobar(otra?.visible[1] < vista?.visible[1], 'la que se ve se estrecha con la ventana', JSON.stringify(otra?.visible));
 comprobar(JSON.stringify(ultimo(t[0])) === JSON.stringify(otra?.visible), 'y su PTY también', JSON.stringify(t.map(ultimo)));
 comprobar(JSON.stringify(otra?.oculta) === JSON.stringify(ultimo(t[1])), 'la oculta sigue con el tamaño de su PTY', `oculta ${JSON.stringify(otra?.oculta)}, PTY ${JSON.stringify(ultimo(t[1]))}`);
+
+// 5. Imágenes: la ruta de una captura que escribe el agente sale en miniatura; lo que ya estaba al conectar, no.
+// CAPTURA=fichero.png guarda cómo se ve, con esa misma imagen de muestra (MUESTRA=imagen.png).
+const PNG = process.env.MUESTRA ? fs.readFileSync(process.env.MUESTRA) : Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const larga = path.join(tmp, 'captura-' + 'x'.repeat(150) + '.png'), corta = path.join(tmp, 'nueva.png'), falsa = path.join(tmp, 'falsa.png');
+for (const f of ['vieja.png', 'nueva.png']) fs.writeFileSync(path.join(tmp, f), PNG);
+fs.writeFileSync(larga, PNG); fs.writeFileSync(falsa, 'esto no es una imagen');
+const decir = t => { fs.writeFileSync(path.join(tmp, 'decir_'), t); fs.renameSync(path.join(tmp, 'decir_'), path.join(tmp, 'decir')); };
+// Los dos codex miran el mismo fichero: se repite hasta que lo dice el de la consola que se ve.
+const minis = `[...document.querySelectorAll('[data-term]:not([hidden]) .cons-img')].map(f => f.dataset.ruta)`;
+const decirHasta = async (t, expr) => { for (let i = 0; i < 12; i++) { decir(t); if (await hasta(expr, 1500)) return true; } return false; };
+await cdp('Page.reload');
+await hasta(`document.getElementById('btn-cons') && !document.getElementById('btn-cons').hidden`, 15000);
+await ev(`document.getElementById('btn-cons').click()`);
+await hasta(`document.querySelectorAll('[data-term]').length === 2`, 10000);
+await espera(3500);
+comprobar(await decirHasta(`Captura: ${corta}\nY ${falsa}\n`, `${minis}.includes(${JSON.stringify(corta)})`), 'la captura que nombra el agente sale en miniatura');
+comprobar(await hasta(`[...document.querySelectorAll('.cons-img img')].every(i => i.complete && i.naturalWidth > 0)`, 3000), 'y se carga');
+if (process.env.CAPTURA) fs.writeFileSync(process.env.CAPTURA, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+const m1 = await ev(minis);
+comprobar(!m1.some(r => /vieja|falsa/.test(r)), 'lo de antes de conectar y lo que no es una imagen no salen', JSON.stringify(m1));
+// Partida como lo hace Claude Code: salto de línea y sangría.
+const cols = await ev(`TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term].term.cols`);
+const frase = '  ' + larga, corte = cols - 2;
+comprobar(await decirHasta(`${frase.slice(0, corte)}\n  ${frase.slice(corte)}\n`, `${minis}.includes(${JSON.stringify(larga)})`), 'una ruta partida en dos líneas también', `${cols} columnas`);
+await ev(`document.querySelector('[data-term]:not([hidden]) .cons-img .ver').click()`);
+comprobar(await hasta(`document.getElementById('dlg-imagen').open && document.getElementById('img-grande').naturalWidth > 0 && document.getElementById('img-ruta').textContent === ${JSON.stringify(larga)}`, 3000), 'al pulsarla se ve en grande, con su ruta');
+await ev(`document.getElementById('img-cerrar').click()`);
+const enlace = await ev(`(() => { const t = TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term].term, b = t.buffer.active; return rutasImagen(t, 0, b.baseY + t.rows - 1).some(r => r.ruta === ${JSON.stringify(corta)} && b.getLine(r.range.start.y - 1).translateToString().slice(r.range.start.x - 1, r.range.end.x) === r.ruta); })()`);
+comprobar(enlace, 'la ruta escrita se puede pulsar en su sitio');
+await ev(`document.querySelector('[data-term]:not([hidden]) .cons-img .t-x').click()`);
+comprobar(!(await ev(minis)).includes(larga), '× quita la miniatura');
+const pide = (h = {}) => fetch(`${U}/api/terminal/imagen?id=1&ruta=${encodeURIComponent(corta)}`, {headers: h}).then(r => r.status);
+comprobar(await pide() === 200 && await pide({Origin: 'http://otra.example'}) === 403 && await pide({'Sec-Fetch-Site': 'cross-site'}) === 403, 'otra web no puede pedir la imagen');
 
 comprobar(!errores.length, 'sin errores de JavaScript', errores.join(' | ').slice(0, 300));
 console.log(fallos ? `\n${fallos} comprobaciones fallan` : '\nEl tamaño de las consolas pasa');

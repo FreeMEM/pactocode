@@ -23,6 +23,21 @@ const MEMORIA: usize = 400_000;
 
 #[cfg(test)]
 mod pruebas {
+
+    #[test]
+    fn solo_se_ensenan_imagenes_de_verdad() {
+        let d = std::env::temp_dir().join(format!("pactocode-imagen-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (png, falsa) = (d.join("a.png"), d.join("b.png"));
+        std::fs::write(&png, b"\x89PNG\r\n\x1a\n1234resto").unwrap();
+        std::fs::write(&falsa, "un secreto con nombre de imagen").unwrap();
+        let (b, tipo, _) = super::imagen_de(png.to_str().unwrap()).unwrap();
+        assert_eq!((tipo, &b[..]), ("image/png", &b"\x89PNG\r\n\x1a\n1234resto"[..]));
+        assert!(super::imagen_de(falsa.to_str().unwrap()).is_none());
+        assert!(super::imagen_de(d.to_str().unwrap()).is_none() && super::imagen_de("a.png").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn reconoce_utf8() {
         for l in ["es_ES.UTF-8", "C.utf8", "en_US.UTF-8@euro"] {
@@ -704,6 +719,33 @@ pub fn pegar_imagen(e: &Estado, id: u64, ext: &str, datos: &[u8]) -> Result<Stri
         Some(err) => Err(err.to_string()),
         None => Ok(ruta),
     }
+}
+
+/// Una imagen del disco por su ruta entera (o desde `~/`): sus bytes, su tipo y cuándo cambió. Solo si por dentro es un
+/// PNG, JPEG, GIF o WebP de verdad, diga lo que diga su nombre: así no sirve para leer otra cosa.
+pub fn imagen_de(ruta: &str) -> Option<(Vec<u8>, &'static str, u128)> {
+    use std::io::Read;
+    let ruta = match ruta.strip_prefix("~/") {
+        Some(r) => std::path::PathBuf::from(std::env::var_os("HOME")?).join(r),
+        None => std::path::PathBuf::from(ruta),
+    };
+    let m = std::fs::metadata(&ruta).ok()?;
+    if !ruta.is_absolute() || !m.is_file() || m.len() > 30 << 20 {
+        return None;
+    }
+    let mut f = std::fs::File::open(&ruta).ok()?;
+    let mut b = Vec::new();
+    (&mut f).take(12).read_to_end(&mut b).ok()?;
+    let tipo = match &b[..] {
+        [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, ..] => "image/png",
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P'] => "image/webp",
+        _ => return None,
+    };
+    f.take(30 << 20).read_to_end(&mut b).ok()?;
+    let fecha = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+    Some((b, tipo, fecha))
 }
 
 pub fn cerrar(e: &Estado, id: u64) -> Result<Value, String> {

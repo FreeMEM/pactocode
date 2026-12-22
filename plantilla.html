@@ -236,6 +236,16 @@ body.franja-ida #franja{display:none!important}
 #cons-area{height:var(--alto-cons,46vh);border-radius:0 0 10px 10px;overflow:hidden;background:#0d1117;position:relative}
 #cons-area > div{position:absolute;inset:6px}
 #cons-area > div[hidden]{display:none}
+/* Las imágenes que nombra una consola: miniaturas arriba a la derecha, por encima del texto. */
+.cons-imgs{position:absolute;top:6px;right:20px;z-index:6;display:flex;flex-direction:column;gap:8px;width:min(300px,45%)}
+.cons-img{position:relative;margin:0;background:var(--card);color:var(--ink);border:1px solid var(--claude);border-radius:10px;overflow:hidden;box-shadow:0 6px 20px #0008}
+.cons-img .ver{display:block;width:100%;padding:0;border:0;background:#0006;cursor:zoom-in}
+.cons-img img{display:block;width:100%;max-height:170px;object-fit:contain}
+.cons-img figcaption{padding:4px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cons-img .t-x{position:absolute;top:4px;right:4px;width:28px;height:28px;border:0;border-radius:99px;background:#000a;color:#fff;font-size:18px;line-height:1;cursor:pointer}
+#dlg-imagen{width:auto;max-width:96vw;max-height:94vh}
+#dlg-imagen img{display:block;max-width:calc(96vw - 44px);max-height:calc(94vh - 130px);object-fit:contain;margin:auto}
+#dlg-imagen code{overflow-wrap:anywhere}
 #cons-vacio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa4b2;font-size:14px;text-align:center;padding:20px}
 body.en-aparato #btn-cons{display:none}
 #txt-pet{flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--zona);padding:0 12px;color:var(--ink);font:inherit}
@@ -720,6 +730,10 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
   <label><span class="calc">Encargo: qué tiene que hacer y cuándo ha terminado</span><textarea name="encargo" rows="4" required style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px"></textarea></label>
   <div class="fila"><button class="b prim" value="crear" id="ok-tarea">Crear y abrir el agente</button><span class="calc" id="msg-tarea"></span></div>
 </form></dialog>
+<dialog id="dlg-imagen" aria-label="Imagen de la consola"><div class="dlg">
+  <div class="fila"><code id="img-ruta"></code><button class="b" id="img-copiar">Copiar ruta</button><button class="cerrar" id="img-cerrar" aria-label="Cerrar">×</button></div>
+  <img id="img-grande" alt="">
+</div></dialog>
 <dialog id="dlg-mapa" aria-labelledby="dlg-mt"><div class="dlg">
   <div class="fila"><h2 id="dlg-mt">Mapa para la IA</h2><button class="cerrar" id="cerrar-mapa" aria-label="Cerrar">×</button></div>
   <p style="margin:0">Esto es lo que lee el agente para entender este sistema sin abrir el código. No hace falta que hagas nada: se escribe de nuevo cada vez que lo abres, a partir de lo que el agente ha estudiado.</p>
@@ -3864,6 +3878,80 @@ function pegarAparte(term, el, id, enviar) {
     enviar('\x16');
   }, true);
 }
+/* Imágenes en la consola: cuando un agente escribe la ruta de una captura, se enseña en miniatura encima de la consola, y
+   la ruta escrita se puede pulsar. Solo rutas enteras (/… o ~/…) sin espacios; el servidor comprueba que es una imagen. */
+const RUTA_IMG = /(?:~|(?<![\w.~:/-]))\/[^\s"'`()<>|*?[\]{}]+?\.(?:png|jpe?g|gif|webp)(?![\w/-])/gi;
+const urlImg = (id, ruta, v = '') => `/api/terminal/imagen?id=${id}&ruta=${encodeURIComponent(ruta)}${v ? '&v=' + encodeURIComponent(v) : ''}`;
+function verImagen(id, ruta) {
+  $('#img-ruta').textContent = ruta; $('#img-grande').alt = ruta;
+  $('#img-grande').src = urlImg(id, ruta, Date.now());
+  if (!$('#dlg-imagen').open) $('#dlg-imagen').showModal();
+}
+// Las rutas de imagen entre dos líneas de la consola, con las celdas que ocupan. Una ruta que no cabe sigue en la línea
+// siguiente: la parte xterm (isWrapped) o el propio Claude Code, que además la sangra.
+function rutasImagen(term, desde, hasta) {
+  const buf = term.buffer.active, res = [];
+  const linea = y => {
+    const l = buf.getLine(y); if (!l) return null;
+    let s = ''; const col = [];
+    for (let c = 0; c < l.length; c++) { const x = l.getCell(c); if (!x.getWidth()) continue; const t = x.getChars() || ' '; for (let k = 0; k < t.length; k++) col.push(c); s += t; }
+    const fin = s.trimEnd().length; return {s: s.slice(0, fin), col, sigue: l.isWrapped};
+  };
+  for (let y = Math.max(0, desde); y <= hasta; y++) {
+    if (!buf.getLine(y)?.translateToString(true).includes('/')) continue;
+    let s = ''; const pos = []; let z = y;
+    for (;;) {
+      const l = linea(z); if (!l) break;
+      const quita = z === y || l.sigue ? 0 : l.s.length - l.s.trimStart().length;
+      for (let i = quita; i < l.s.length; i++) pos.push([l.col[i], z]);
+      s += l.s.slice(quita);
+      const llena = l.s.length && l.col[l.s.length - 1] >= term.cols - 8;
+      if (z - y >= 4 || !llena || !/\/\S*$/.test(s) || /\.(?:png|jpe?g|gif|webp)$/i.test(s)) break;
+      z++;
+    }
+    for (const m of s.matchAll(RUTA_IMG)) {
+      const a = pos[m.index], b = pos[m.index + m[0].length - 1];
+      if (a[1] === y) res.push({ruta: m[0], range: {start: {x: a[0] + 1, y: a[1] + 1}, end: {x: b[0] + 1, y: b[1] + 1}}});
+    }
+  }
+  return res;
+}
+function imagenesConsola(term, el, id) {
+  const caja = document.createElement('div'); caja.className = 'cons-imgs'; el.appendChild(caja);
+  const vistas = new Map(); // ruta -> {v: cuándo cambió, t: cuándo se miró}
+  let desde = Date.now(), reloj = 0;
+  const mirar = async () => {
+    reloj = 0;
+    // Lo que ya estaba en pantalla al conectar no salta: solo lo que llega después.
+    const nueva = Date.now() - desde > 2500, b = term.buffer.active;
+    const rutas = new Set(rutasImagen(term, b.baseY - 60, b.baseY + term.rows - 1).map(r => r.ruta).filter(r => !r.includes('/pegadas/pegada-')));
+    for (const ruta of rutas) {
+      const antes = vistas.get(ruta); if (antes && Date.now() - antes.t < 5000) continue;
+      vistas.set(ruta, {v: antes?.v, t: Date.now()});
+      let v = ''; try { const r = await fetch(urlImg(id, ruta), {method: 'HEAD'}); if (r.ok) v = r.headers.get('etag') || ''; } catch {}
+      vistas.set(ruta, {v, t: Date.now()});
+      if (v && nueva && v !== antes?.v) poner(ruta, v);
+    }
+  };
+  const poner = (ruta, v) => {
+    [...caja.children].find(f => f.dataset.ruta === ruta)?.remove();
+    const f = document.createElement('figure'); f.className = 'cons-img'; f.dataset.ruta = ruta; f.title = ruta;
+    f.innerHTML = `<button type="button" class="ver" aria-label="Ver en grande"><img alt="${esc(ruta)}" src="${esc(urlImg(id, ruta, v))}"></button><figcaption>${esc(ruta.split('/').pop())}</figcaption><button type="button" class="t-x" aria-label="Quitar la miniatura" title="Quitar">×</button>`;
+    caja.prepend(f); while (caja.children.length > 3) caja.lastChild.remove();
+  };
+  caja.addEventListener('mousedown', e => e.stopPropagation());
+  caja.addEventListener('click', e => { const f = e.target.closest('.cons-img'); if (!f) return; if (e.target.closest('.t-x')) f.remove(); else verImagen(id, f.dataset.ruta); });
+  // Con lo que escribe un agente al trabajar no para de llegar texto: se mira como mucho dos veces por segundo.
+  term.onWriteParsed(() => { reloj ||= setTimeout(mirar, 500); });
+  term.registerLinkProvider({provideLinks(y, cb) {
+    const l = rutasImagen(term, y - 5, y - 1).filter(r => r.range.start.y <= y && r.range.end.y >= y);
+    cb(l.length ? l.map(r => ({range: r.range, text: r.ruta, activate: () => verImagen(id, r.ruta)})) : undefined);
+  }});
+  return () => { desde = Date.now(); };
+}
+$('#img-cerrar').addEventListener('click', () => $('#dlg-imagen').close());
+$('#dlg-imagen').addEventListener('click', e => { if (e.target === $('#dlg-imagen')) $('#dlg-imagen').close(); });
+$('#img-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#img-ruta').textContent); toast('Copiada.'); } catch { toast('No se pudo copiar.'); } });
 // Las consolas son siempre oscuras; en los temas oscuros, con su negro y su acento.
 const TEMA_CONSOLA = {verde: {background: '#0a0a0a', cursor: '#4ade80', selectionBackground: '#4ade8055'}, amarillo: {background: '#0a0a0a', cursor: '#facc15', selectionBackground: '#facc1555'}};
 const temaConsola = () => ({background: '#0d1117', foreground: '#e6edf3', cursor: '#f0b429', ...(TEMA_CONSOLA[document.documentElement.dataset.tema] || {})});
@@ -3920,12 +4008,13 @@ function enchufar(t) {
      reinicia (systemctl --user restart pactocode, a menudo desde la propia consola), el WebSocket se cae pero la consola
      sigue: se vuelve a conectar sola. Al conectar, el proceso de las consolas manda antes lo que ya había en pantalla,
      así que la pantalla se limpia primero para no verlo dos veces. */
+  const imgsDesde = imagenesConsola(term, el, t.id);
   let intento = 0, avisada = false;
   const conectar = () => {
     if (TERMS[t.id] !== x) return;
     const ws = x.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
     let abierta = false;
-    ws.onopen = () => { abierta = true; if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
+    ws.onopen = () => { abierta = true; imgsDesde(); if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
     ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
     ws.onclose = () => {
       if (TERMS[t.id] !== x || x.ws !== ws) return;
