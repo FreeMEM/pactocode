@@ -91,6 +91,22 @@ await P.ev(`document.querySelector('[data-cons-nueva="shell"]').click()`);
 comprobar(await P.hasta(`Object.keys(TERMS).length === 1`), 'la shell se abre en la principal');
 const idCons = await P.ev(`Number(Object.keys(TERMS)[0])`);
 
+// A cualquier ancho, el texto de los botones cabe en su botón, y el botón en la ventana y sin pisar a otro.
+const MAL = `(() => { const bs = [...document.querySelectorAll('.top .b, .franja-fila .b, .cons-acc .b')].filter(b => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden');
+  const mal = []; const cajas = bs.map(b => b.getBoundingClientRect());
+  bs.forEach((b, i) => { const c = cajas[i], g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(), n = b.textContent.trim();
+    if (t.left < c.left - 1 || t.right > c.right + 1 || t.top < c.top - 1 || t.bottom > c.bottom + 1) mal.push(n + ': texto fuera');
+    if (c.left < -1 || c.right > innerWidth + 1) mal.push(n + ': fuera de la ventana');
+    cajas.forEach((d, j) => { if (j > i && c.left < d.right - 1 && d.left < c.right - 1 && c.top < d.bottom - 1 && d.top < c.bottom - 1) mal.push(n + ' pisa ' + bs[j].textContent.trim()); }); });
+  return bs.length ? mal.join('; ') : 'sin botones'; })()`;
+for (const ancho of [360, 480, 601, 700, 780, 900, 1024, 1200, 1600]) {
+  await P.cdp('Emulation.setDeviceMetricsOverride', {width: ancho, height: 900, deviceScaleFactor: 1, mobile: false}); await espera(250);
+  const mal = await P.ev(MAL);
+  comprobar(mal === '', `a ${ancho} px los botones caben`, mal);
+  if (process.env.CAPTURAS) fs.writeFileSync(`${process.env.CAPTURAS}/ancho-${ancho}.png`, Buffer.from((await P.cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+}
+await P.cdp('Emulation.clearDeviceMetricsOverride');
+
 // 1. Sacar.
 await P.ev(`document.getElementById('btn-sacar').click()`);
 let s = await buscarSuelta();
