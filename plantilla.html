@@ -175,21 +175,22 @@ html{scroll-padding-top:var(--alto-top,72px)}
   body:not(.en-inicio) .panel{min-height:0;max-height:none;position:static}
   body:not(.en-inicio) .tirador.v{height:auto;position:static}
 }
-.franja-fila{display:flex;align-items:center;gap:12px;padding:6px 12px;min-height:48px}
+.franja-fila{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:6px 12px;min-height:48px}
+.franja-fila>.b{flex:none;white-space:nowrap}
 .franja-fila .quien{font:600 13px "Space Grotesk",Inter,sans-serif;color:var(--claude);text-transform:uppercase;letter-spacing:.06em}
-#claude-act{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;padding:3px 10px;border-radius:99px;background:var(--zona);color:var(--mute)}
+#claude-act{flex:none;max-width:100%;overflow:hidden;display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;padding:3px 10px;border-radius:99px;background:var(--zona);color:var(--mute)}
 #claude-act .punto{width:9px;height:9px;border-radius:50%;background:var(--mute)}
 #claude-act.trabaja{color:var(--ink);background:color-mix(in srgb,var(--claude) 18%,var(--zona))}
 #claude-act.trabaja .punto{background:var(--claude);animation:latir 1.1s ease-in-out infinite}
 #claude-act.espera .punto{background:#3fb950}
 #claude-act.nadie{color:var(--sens)}
 #claude-act.nadie .punto{background:var(--sens)}
-#claude-act button{min-height:28px;padding:0 10px;font-size:13px}
+#claude-act button{flex:none;min-height:28px;padding:0 10px;font-size:13px}
 @keyframes latir{0%,100%{transform:scale(.7);opacity:.55}50%{transform:scale(1.15);opacity:1}}
 @media (prefers-reduced-motion:reduce){#claude-act.trabaja .punto{animation:none}}
-/* En un móvil la fila no cabe: los botones de Consolas y Peticiones quedan enteros; el estado y el mensaje ceden y se cortan. */
-@media(max-width:600px){.franja-fila{gap:8px;padding:6px 8px}.franja-fila .quien{display:none}.franja-fila>.b{flex:none}
-  #claude-act{min-width:0;flex:0 1 auto;overflow:hidden}#franja-msg{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+/* En un móvil la fila no cabe: los botones quedan enteros y pasan a otra fila; el mensaje cede y se corta. */
+@media(max-width:600px){.franja-fila{gap:6px 8px;padding:6px 8px}.franja-fila .quien{display:none}
+  #franja-msg{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
 #franja-msg{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 #btn-pets{min-height:36px}
 #btn-pets .n{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--claude);color:#000;font-size:12px;line-height:20px}
@@ -219,7 +220,7 @@ body.franja-ida #franja{display:none!important}
 .cons-tab:hover{color:var(--ink)}
 .cons-tab[aria-selected=true]{background:#0d1117;border-color:#0d1117;color:#e6edf3;box-shadow:inset 0 2px 0 var(--claude)}
 .cons-tab[aria-selected=true] .x{color:#9aa4b2}
-.cons-acc{margin-left:auto;display:flex;gap:6px;align-self:center;padding-bottom:6px}
+.cons-acc{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-self:center;padding-bottom:6px}
 .cons-acc .b{min-height:32px;font-size:13px;padding:0 12px;white-space:nowrap;flex:none}
 .cons-acc label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
 .cons-acc select{min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--zona);color:var(--ink);font:inherit;font-size:13px;padding:0 6px;max-width:420px;min-width:0}
@@ -388,14 +389,16 @@ button.chip:hover{border-color:var(--on)}
 #haz-pop .b{text-align:left;display:flex;flex-direction:column;align-items:flex-start;white-space:normal}
 #haz-pop .b .calc{font-size:12px}
 #mapa .ar.cerca{opacity:1;stroke:var(--on);stroke-width:2}
-.proy{display:flex;align-items:center;gap:8px}
+/* Si no caben, los botones pasan a otra fila: encoger, no (con el min-width:0 de *, el texto se saldría). */
+.proy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 600px}
+@media(min-width:840px){.proy{justify-content:flex-end}}
 .proy select{min-width:220px;font-weight:600}
 .ini-mas summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--on);font-weight:600}
-.proy .b{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
+.proy .b{flex:none;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
 .proy select{min-height:44px}
 #btn-inicio{font-weight:600;padding:0 16px}
 /* Pantalla estrecha: el proyecto ocupa su fila, los dos botones la siguiente y los niveles a todo lo ancho. */
-@media(max-width:600px){.top{gap:8px}.proy{flex-wrap:wrap;width:100%}.proy select{flex:1 1 100%;min-width:0}.proy .b{flex:1}#niveles{width:100%}#niveles button{flex:1}.lentes button{padding:0 10px}}
+@media(max-width:600px){.top{gap:8px}.proy{flex:1 1 100%}.proy select{flex:1 1 100%;min-width:0}.proy .b{flex:1 0 auto}#niveles{width:100%}#niveles button{flex:1}.lentes button{padding:0 10px}}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:0;width:min(720px,94vw);max-height:86vh}
 dialog::backdrop{background:#0008}
 /* Correo: cuentas y carpetas | mensajes | el mensaje o los ajustes de la cuenta. */
