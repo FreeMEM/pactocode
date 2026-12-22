@@ -3898,7 +3898,13 @@ function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
   const el = document.createElement('div'); el.dataset.term = t.id; $('#cons-area').appendChild(el);
   const term = new Terminal({fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", "Symbols Nerd Font Mono", "JetBrains Mono", ui-monospace, monospace', fontSize: 13, cursorBlink: true, scrollback: 5000,
-    theme: temaConsola()});
+    theme: temaConsola(),
+    // Los enlaces de la consola (OSC 8, como los que escribe Claude Code). El de xterm pregunta con confirm() y abre
+    // window.open() vacío, que la ventana nativa niega (about:); así van directos: la ventana los pasa al navegador
+    // del sistema y, en un navegador, abren pestaña.
+    linkHandler: {allowNonHttpProtocols: false, activate: (e, uri) => {
+      if (/^https?:\/\//i.test(uri)) window.open(uri, '_blank', 'noopener');
+    }}});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const c0 = t.tam || tamArea; if (c0) term.resize(c0[0], c0[1]);
   const x = {term, fit, ws: null, el, tam: null};
