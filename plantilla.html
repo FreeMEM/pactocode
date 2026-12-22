@@ -2374,7 +2374,6 @@ const apartadosVisibles = () => !S.vivo || S.puerta === 'aparato' ? APARTADOS.fi
 const apartadoAjustes = id => (apartadosVisibles().find(([x]) => x === id) || apartadosVisibles()[0])[0];
 function pintarAjustes() {
   const ap = apartadoAjustes(S.ajustes);
-  if (ap !== S.ajustes) { S.ajustes = ap; history.replaceState(null, '', `#ajustes/${ap}`); }
   // Mientras se escribe en un campo del apartado, no se repinta (se perdería lo escrito).
   if (S._ajPintado === ap && document.activeElement?.closest?.('#aj-cuerpo') && document.activeElement.matches('input, textarea')) return;
   S._ajPintado = ap;
@@ -4335,7 +4334,7 @@ function tarjetaNecesita() {
   const l = S.avisos || []; if (!l.length) return '';
   return `<div class="tarjeta necesita" style="margin-top:12px"><h3>Te necesita <span class="calc">${pl(l.length, 'consola', 'consolas')}</span></h3><ul class="lista">${l.map(a => `<li>
       <span class="sis-chip" style="--c:${colorSis(a.sis)}">${esc(nomSisC(a.sis))}</span>
-      <span><b>${esc(a.titulo || 'Consola ' + a.id)}</b> ${esc(a.que)} <span class="calc">· ${esc(a.hora || '')}</span></span>
+      <span><b>${esc(a.titulo || 'Consola ' + a.id)}</b> ${esc(a.que)} <span class="calc">· ${esc(cuandoT(a.t, a.hora))}</span></span>
       <button class="b prim" data-ir-consola="${a.id}">Ir a su consola</button></li>`).join('')}</ul></div>`;
 }
 /* ---------- Tareas: cada encargo en su carpeta y su rama (git worktree) ---------- */
@@ -5088,7 +5087,8 @@ function recuperarEleccion() {
 function leerHash() {
   const [sis, lente, nivel] = location.hash.slice(1).split('/');
   // Ajustes es una vista de Inicio: #ajustes/<apartado>.
-  S.ajustes = sis === 'ajustes' ? apartadoAjustes(lente) : null;
+  // Se guarda el pedido aunque aún no se vea: al abrir la página todavía no se sabe si hay servidor.
+  S.ajustes = sis === 'ajustes' ? (APARTADOS.some(([x]) => x === lente) ? lente : APARTADOS[0][0]) : null;
   if (S.ajustes) { S.inicio = true; return; }
   S.inicio = sis === 'inicio' || !location.hash;
   if (MOD[sis] && sis !== S.sis && MOD[S.sis]) cambiarSistema(sis);   // limpia lo elegido en el sistema anterior
