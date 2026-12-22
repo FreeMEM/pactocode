@@ -160,10 +160,10 @@ const TAPA = `(() => { const e = document.querySelector('[data-term]:not([hidden
   for (const m of e.querySelectorAll('.cons-mini')) { const r = m.getBoundingClientRect(); if (r.right > q.right + 1) mal.push('se sale: ' + m.dataset.ruta); if (r.height < 8) mal.push('sin alto');
     for (let y = Math.max(0, Math.floor((r.top - q.top + 1) / ch)); y <= Math.min(t.rows - 1, Math.floor((r.bottom - q.top - 1) / ch)); y++) if (q.left + b.getLine(b.viewportY + y).translateToString(true).trimEnd().length * cw > r.left + 1) mal.push('tapa: ' + b.getLine(b.viewportY + y).translateToString(true)); }
   return mal.join('; '); })()`;
-const junto = await ev(`(() => { const e = document.querySelector('[data-term]:not([hidden])'), t = TERMS[e.dataset.term].term, q = e.querySelector('.xterm-screen').getBoundingClientRect(), ch = q.height / t.rows, m = [...e.querySelectorAll('.cons-mini')].find(m => m.dataset.ruta === ${JSON.stringify(corta)}).getBoundingClientRect(), y = rutasImagen(t, 0, 9999).filter(r => r.ruta === ${JSON.stringify(corta)}).at(-1).range.start.y - 1 - t.buffer.active.viewportY, c = q.top + (y + .5) * ch; return m.top <= c && m.bottom >= c; })()`);
+const junto = await ev(`(() => { const e = document.querySelector('[data-term]:not([hidden])'), t = TERMS[e.dataset.term].term, q = e.querySelector('.xterm-screen').getBoundingClientRect(), ch = q.height / t.rows, m = [...e.querySelectorAll('.cons-mini')].find(m => m.dataset.ruta === ${JSON.stringify(corta)}).closest('.cons-tira').getBoundingClientRect(), y = rutasImagen(t, 0, 9999).filter(r => r.ruta === ${JSON.stringify(corta)}).at(-1).range.start.y - 1 - t.buffer.active.viewportY, c = q.top + (y + .5) * ch; return m.top <= c && m.bottom >= c; })()`);
 comprobar(junto, 'la miniatura está a la altura de su ruta');
 comprobar(await ev(TAPA) === '', 'las miniaturas no tapan texto', await ev(TAPA));
-await ev(`document.querySelector('[data-term]:not([hidden]) .cons-mini').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}))`);
+await ev(`(() => { const m = document.querySelector('[data-term]:not([hidden]) .cons-mini'); m.style.width = '60px'; m.dispatchEvent(new MouseEvent('mouseover', {bubbles: true})); m.style.width = ''; })()`);
 comprobar(await ev(`(() => { const p = document.querySelector('[data-term]:not([hidden]) .cons-previa'); return !p.hidden && p.offsetHeight > 0; })()`), 'al pasar el ratón se ve más grande');
 await ev(`document.querySelector('[data-term]:not([hidden]) .cons-mini').dispatchEvent(new MouseEvent('mouseout', {bubbles: true}))`);
 // Partida como lo hace Claude Code: salto de línea y sangría.
@@ -198,6 +198,18 @@ const TRES = `[...document.querySelectorAll('[data-term]:not([hidden]) .cons-tir
 comprobar(await decirHasta(`Aquí van las tres:\n\n${tres.join('\n\n')}\n\nY sigue el texto.\n`, TRES), 'tres rutas seguidas salen juntas en una tira');
 comprobar(await ev(TAPA) === '', 'y no tapan texto', await ev(TAPA));
 if (process.env.CAPTURA) fs.writeFileSync(process.env.CAPTURA, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+comprobar(await ev(`[...document.querySelectorAll('[data-term]:not([hidden]) .cons-tira')].find(t => t.children.length === 3).children[0].offsetHeight`) >= 60, 'y salen grandes');
+// Las que pega la persona: el servidor dice qué fichero es cada número (aquí, uno de mentira: el codex no tiene registro).
+const pegada = [21, 22, 23, 24, 25].map(i => path.join(tmp, `pegada-${i}.png`)); for (const f of pegada) fs.writeFileSync(f, PNG);
+await ev(`(() => { const f = window.fetch; window.fetch = (u, o) => String(u).startsWith('/api/terminal/pegadas') ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(Object.fromEntries(pegada.map((f, i) => [21 + i, f]))))})) : f(u, o); })()`);
+const PEGADAS = n => `[...document.querySelectorAll('[data-term]:not([hidden]) .cons-tira')].some(t => t.children.length === ${n} && [...t.children].every(m => m.dataset.ruta.includes('/pegada-') && m.querySelector('img').naturalWidth > 0))`;
+await decirHasta(`● Cito [Image #21] de antes, que no es un mensaje.\n\n`, `false`.replace('false', `[...Array(TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term].term.buffer.active.length).keys()].some(y => TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term].term.buffer.active.getLine(y).translateToString().includes('Cito'))`));
+await espera(1500);
+comprobar(!await ev(`[...document.querySelectorAll('.cons-mini')].some(m => m.dataset.ruta.includes('/pegada-'))`), 'un número citado en otro texto no saca la imagen');
+comprobar(await decirHasta(`${'\n'.repeat(8)}❯ [Image #21] [Image #22] mira cómo salen estas [Image #23]\n  y también [Image #24] [Image\n  #25]\n\n● Vale.\n`, PEGADAS(5)), 'las cinco pegadas en un mensaje salen juntas');
+comprobar(await ev(TAPA) === '', 'y no tapan texto', await ev(TAPA));
+if (process.env.CAPTURA3) fs.writeFileSync(process.env.CAPTURA3, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+comprobar(await fetch(U + '/api/terminal/pegadas?id=1').then(async r => r.status === 200 && JSON.stringify(await r.json()) === '{}') && await fetch(U + '/api/terminal/pegadas?id=1', {headers: {'Sec-Fetch-Site': 'cross-site'}}).then(r => r.status) === 403, 'el servidor contesta, y a otra web no');
 // Se mueven con el texto: al llegar mucho más se van, y al subir vuelven.
 const relleno = 'relleno\n'.repeat(90);
 comprobar(await decirHasta(relleno, `!document.querySelector('[data-term]:not([hidden]) .cons-tira')`), 'al subir el texto, las miniaturas se van con él');

@@ -781,6 +781,12 @@ pub fn imagen_de(ruta: &str) -> Option<(Vec<u8>, &'static str, u128)> {
     Some((b, tipo, fecha))
 }
 
+/// Qué fichero es cada "[Image #N]" de la consola `id`, si es de Claude Code.
+pub fn pegadas(e: &Estado, id: u64) -> Value {
+    leer_abiertas(e).iter().find(|t| t["id"].as_u64() == Some(id) && t["orden"] == "claude").and_then(|t| t["sesion"].as_str())
+        .map_or_else(|| json!({}), crate::agentes::pegadas_de)
+}
+
 pub fn cerrar(e: &Estado, id: u64) -> Result<Value, String> {
     let r = hablar(&e.datos, &json!({"op": "cerrar", "id": id})).map_err(|_| "Esa consola no existe.".to_string())?;
     refrescar(e);

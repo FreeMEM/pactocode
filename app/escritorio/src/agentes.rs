@@ -256,6 +256,68 @@ fn cuenta_de(pid: u64) -> String {
         .unwrap_or_else(|| "desarrollo".into())
 }
 
+/// Qué fichero es cada "[Image #N]" que la persona pegó en una sesión de Claude Code, según su transcripción. El
+/// número viene en `imagePasteIds`; la ruta, en la misma línea (`inlinedImagePaths`) o en la que acompaña al mensaje,
+/// con el mismo `promptId`: "[Image: source: RUTA]", en el mismo orden.
+#[derive(Default)]
+struct Pegadas {
+    hasta: u64,
+    rutas: std::collections::BTreeMap<u64, String>,
+    pendientes: std::collections::HashMap<String, Vec<u64>>,
+}
+
+impl Pegadas {
+    fn leer(&mut self, texto: &str) {
+        for l in texto.lines().filter(|l| l.contains("\"imagePasteIds\"") || l.contains("[Image: source: ")) {
+            let Ok(x) = serde_json::from_str::<Value>(l) else { continue };
+            let a = if x["attachment"].is_object() { &x["attachment"] } else { &x };
+            let turno = x["promptId"].as_str().unwrap_or("").to_string();
+            let ids: Vec<u64> = a["imagePasteIds"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+            if !ids.is_empty() {
+                let r: Vec<&str> = a["inlinedImagePaths"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                if r.len() == ids.len() {
+                    self.rutas.extend(ids.into_iter().zip(r.into_iter().map(String::from)));
+                } else if !turno.is_empty() {
+                    self.pendientes.insert(turno, ids);
+                }
+            } else if x["isMeta"] == true {
+                let r: Vec<&str> = x["message"]["content"].as_array().into_iter().flatten()
+                    .filter_map(|b| b["text"].as_str()?.strip_prefix("[Image: source: ")?.strip_suffix(']')).collect();
+                if self.pendientes.get(&turno).is_some_and(|i| i.len() == r.len()) {
+                    let ids = self.pendientes.remove(&turno).unwrap_or_default();
+                    self.rutas.extend(ids.into_iter().zip(r.into_iter().map(String::from)));
+                }
+            }
+        }
+    }
+}
+
+/// Las imágenes pegadas en una sesión: número -> ruta. La transcripción solo crece (y puede pasar de 20 MB): cada vez
+/// se lee lo que se ha añadido desde la anterior.
+pub(crate) fn pegadas_de(sesion: &str) -> Value {
+    static LEIDAS: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, Pegadas>>> = std::sync::Mutex::new(None);
+    if !crate::agente::sesion_valida(sesion) {
+        return json!({});
+    }
+    let Some(f) = de_cuentas("projects").iter().filter_map(|d| fs::read_dir(d).ok()).flat_map(|d| d.flatten())
+        .map(|p| p.path().join(format!("{sesion}.jsonl"))).find(|f| f.is_file()) else { return json!({}) };
+    let mut g = LEIDAS.lock().unwrap_or_else(|x| x.into_inner());
+    let p = g.get_or_insert_with(Default::default).entry(f.clone()).or_default();
+    if let Ok(mut fh) = fs::File::open(&f) {
+        if fh.metadata().is_ok_and(|m| m.len() < p.hasta) {
+            *p = Pegadas::default();
+        }
+        let mut b = Vec::new();
+        if fh.seek(SeekFrom::Start(p.hasta)).is_ok() && fh.read_to_end(&mut b).is_ok() {
+            // La última línea puede estar a medio escribir.
+            let n = b.iter().rposition(|c| *c == b'\n').map_or(0, |i| i + 1);
+            p.leer(&String::from_utf8_lossy(&b[..n]));
+            p.hasta += n as u64;
+        }
+    }
+    json!(p.rutas.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<String, Value>>())
+}
+
 /// La transcripción de una sesión: cuándo escribió por última vez, lo último que pidió la persona y qué otras
 /// sesiones le han escrito (los mensajes entre sesiones llegan como `<cross-session-message from-name="…">`).
 fn transcripcion(id: &str) -> (Option<f64>, Option<String>, Vec<String>) {
@@ -729,6 +791,22 @@ mod tests {
 
     /// Cronometra modelo() con las sesiones reales de esta máquina (lo que el servidor rehace cada 5 s).
     /// cargo test -p pactocode --release -- --ignored cronometra_modelo --nocapture
+    #[test]
+    fn las_imagenes_pegadas_se_casan_con_su_numero() {
+        let mut p = Pegadas::default();
+        // Un mensaje normal: los números en una línea y las rutas en la que lo acompaña.
+        p.leer(r##"{"type":"user","promptId":"a","imagePasteIds":[8,9],"message":{"content":"[Image #8] [Image #9] mira"}}"##);
+        assert!(p.rutas.is_empty());
+        // La de otro mensaje no vale, ni la que cita el texto sin ser la que acompaña.
+        p.leer(r#"{"type":"user","promptId":"b","isMeta":true,"message":{"content":[{"type":"text","text":"[Image: source: /z.png]"}]}}"#);
+        p.leer(r#"{"type":"user","promptId":"a","message":{"content":[{"type":"text","text":"[Image: source: /z.png]"},{"type":"text","text":"[Image: source: /z.png]"}]}}"#);
+        assert!(p.rutas.is_empty());
+        p.leer(r#"{"type":"user","promptId":"a","isMeta":true,"message":{"content":[{"type":"text","text":"[Image: source: /uno.png]"},{"type":"text","text":"[Image: source: /dos.png]"}]}}"#);
+        // Uno enviado mientras trabaja: todo en la misma línea.
+        p.leer(r#"{"type":"attachment","attachment":{"imagePasteIds":[13],"inlinedImagePaths":["/tres.png"]}}"#);
+        assert_eq!(p.rutas.into_iter().collect::<Vec<_>>(), [(8, "/uno.png".into()), (9, "/dos.png".into()), (13, "/tres.png".to_string())]);
+    }
+
     #[test]
     #[ignore]
     fn cronometra_modelo() {

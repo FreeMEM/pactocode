@@ -239,8 +239,8 @@ body.franja-ida #franja{display:none!important}
 #cons-area > div[hidden]{display:none}
 /* Las imágenes que nombra una consola: miniaturas arriba a la derecha, por encima del texto. */
 .cons-imgs{position:absolute;inset:0;z-index:6;overflow:hidden;pointer-events:none}
-.cons-tira{position:absolute;display:flex;gap:6px}
-.cons-mini{position:relative;flex:none;height:100%;padding:0;border:1px solid var(--claude);border-radius:5px;overflow:hidden;background:#161b22;cursor:zoom-in;pointer-events:auto}
+.cons-tira{position:absolute;display:grid;gap:6px}
+.cons-mini{position:relative;padding:0;border:1px solid var(--claude);border-radius:5px;overflow:hidden;background:#161b22;cursor:zoom-in;pointer-events:auto}
 .cons-mini:hover,.cons-mini:focus-visible{outline:2px solid var(--claude)}
 .cons-mini img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
 .cons-mini .mas{position:absolute;inset:0;display:grid;place-items:center;background:#000a;color:#fff;font-size:13px;font-weight:600}
@@ -3892,8 +3892,8 @@ function pegarAparte(term, el, id, enviar) {
     enviar('\x16');
   }, true);
 }
-/* Imágenes en la consola: cuando un agente escribe la ruta de una captura, sale en miniatura a la derecha de
-   esa línea, y la ruta escrita se puede pulsar. Las rutas seguidas comparten una tira. Solo rutas enteras (/… o ~/…) sin espacios; el servidor comprueba que es una imagen. */
+/* Imágenes en la consola: cuando un agente escribe la ruta de una captura, sale a la derecha de
+   esa línea, y la ruta escrita se puede pulsar. Las seguidas comparten una rejilla. También salen las que pega la persona. Solo rutas enteras (/… o ~/…) sin espacios; el servidor comprueba que es una imagen. */
 const RUTA_IMG = /(?:~|(?<![\w.~:/-]))\/[^\s"'`()<>|*?[\]{}]+?\.(?:png|jpe?g|gif|webp)(?![\w/-])/gi;
 const urlImg = (id, ruta, v = '') => `/api/terminal/imagen?id=${id}&ruta=${encodeURIComponent(ruta)}${v ? '&v=' + encodeURIComponent(v) : ''}`;
 // Las imágenes de cada consola, de la más vieja a la más nueva: por ellas se pasa al verlas en grande.
@@ -3945,6 +3945,27 @@ function rutasImagen(term, desde, hasta) {
   }
   return res;
 }
+// Las imágenes que pegó la persona: Claude Code escribe "[Image #N]" en su mensaje (❯ …) o debajo (⎿ …). Si el número
+// lo cita otro texto, no cuenta. Entre "[Image" y "#N]" puede haber un salto de línea.
+function pegadasEn(term, desde, hasta) {
+  const b = term.buffer.active, res = [], t = y => y >= 0 && y < b.length ? b.getLine(y).translateToString(true).trimEnd() : '';
+  const suyo = y => { for (let k = y; k >= 0 && k > y - 12; k--) { const l = t(k); if (/^\s*[❯›]\s/.test(l)) return true; if (!l.trim() || /^\s*[●⏺✻]/.test(l)) return false; } return false; };
+  for (let y = Math.max(0, desde); y <= Math.min(hasta, b.length - 1); y++) {
+    const l = t(y); if (!l.includes('[Image')) continue;
+    const m = [...(l + ' ' + t(y + 1).trimStart()).matchAll(/\[Image #(\d+)\]/g)].filter(m => m.index < l.length);
+    if (m.length && (/^\s*⎿\s+\[Image #\d+\]$/.test(l) || suyo(y))) for (const x of m) res.push({n: x[1], a: y, z: x.index + x[0].length > l.length ? y + 1 : y});
+  }
+  return res;
+}
+// La rejilla que hace más grandes n imágenes en un hueco: columnas y ancho de cada una (8:5).
+function rejilla(n, ancho, alto) {
+  let m = {nc: 1, w: 0, h: 0, alto: 0};
+  for (let nc = 1; nc <= n; nc++) {
+    const nf = Math.ceil(n / nc), w = Math.min(480, (ancho - 6 * (nc - 1)) / nc, (alto - 6 * (nf - 1)) / nf * 1.6);
+    if (w > m.w) m = {nc, w, h: w / 1.6, alto: nf * w / 1.6 + 6 * (nf - 1)};
+  }
+  return m;
+}
 function imagenesConsola(term, el, id) {
   const caja = document.createElement('div'); caja.className = 'cons-imgs'; el.appendChild(caja);
   const previa = document.createElement('figure'); previa.className = 'cons-previa'; previa.hidden = true; el.appendChild(previa);
@@ -3964,54 +3985,76 @@ function imagenesConsola(term, el, id) {
     if (lista.length > 50) vieja ? lista.pop() : lista.shift();
     if (IMG?.id === id) contarImagen();
   };
-  const mirar = async () => {
-    reloj = 0; const b = term.buffer.active;
-    for (const ruta of new Set(buenas(rutasImagen(term, b.baseY - FONDO, b.baseY + term.rows - 1)).map(r => r.ruta))) await mirarUna(ruta);
+  // Qué fichero es cada número pegado: lo sabe el servidor, cuando el mensaje ya se ha enviado.
+  let pegadas = {}, pedidas = 0;
+  const pedirPegadas = async refs => {
+    const falta = refs.some(r => !pegadas[r.n]); if (!refs.length || Date.now() - pedidas < (falta ? 2000 : 15000)) return;
+    pedidas = Date.now(); try { const r = await fetch('/api/terminal/pegadas?id=' + id); if (r.ok) pegadas = await r.json(); } catch {}
   };
-  /* Las tiras van encima de xterm, en el hueco que dejan a la derecha las líneas de sus rutas (y una más arriba y abajo,
-     si está libre): la consola no puede abrir sitio entre sus líneas. Sin hueco no hay miniatura; queda la ruta. */
-  const tiras = () => {
-    const b = term.buffer.active, y0 = b.viewportY, grupos = [], ultimas = new Map();
-    const largo = y => { const l = y < b.length && b.getLine(y); return l ? l.translateToString(true).trimEnd().length : Infinity; };
-    for (const r of buenas(rutasImagen(term, y0 - 12, y0 + term.rows + 8))) {
+  // Todo lo que tiene imagen entre dos líneas: rutas escritas e imágenes pegadas, en orden.
+  const todas = (desde, hasta) => [...buenas(rutasImagen(term, desde, hasta)).map(r => ({ruta: r.ruta, a: r.range.start.y - 1, z: r.range.end.y - 1})),
+    ...pegadasEn(term, desde, hasta).filter(r => pegadas[r.n]).map(r => ({ruta: pegadas[r.n], a: r.a, z: r.z}))].sort((p, q) => p.a - q.a);
+  const mirar = async () => {
+    reloj = 0; const b = term.buffer.active, y = b.baseY - FONDO, z = b.baseY + term.rows - 1;
+    await pedirPegadas(pegadasEn(term, y, z));
+    for (const ruta of new Set(todas(y, z).map(r => r.ruta))) await mirarUna(ruta);
+  };
+  /* Las imágenes van encima de xterm, a la derecha del texto: la consola no puede abrir sitio entre sus líneas. Para que
+     salgan grandes ocupan también el hueco de las líneas vecinas, hasta ALTO en total, si queda libre a su derecha. Se
+     prefiere subir a bajar: lo de arriba ya no cambia. Sin hueco no hay miniatura; queda la ruta. */
+  const ALTO = 15;
+  const tiras = (cw, ch) => {
+    const b = term.buffer.active, y0 = b.viewportY, grupos = [], ultimas = new Map(), largos = new Map();
+    const largo = y => { if (!largos.has(y)) { const l = y >= 0 && y < b.length && b.getLine(y); largos.set(y, l ? l.translateToString(true).trimEnd().length : Infinity); } return largos.get(y); };
+    for (const r of todas(y0 - ALTO, y0 + term.rows + ALTO)) {
       const v = vistas.get(r.ruta);
-      if (v?.v) ultimas.set(r.ruta, {ruta: r.ruta, v: v.v, a: r.range.start.y - 1, z: r.range.end.y - 1});
-      else if (!v && r.range.start.y - 1 < b.baseY - FONDO) mirarUna(r.ruta, true);
+      if (v?.v) { ultimas.delete(r.ruta); ultimas.set(r.ruta, {...r, v: v.v}); } else if (!v && r.a < b.baseY - FONDO) mirarUna(r.ruta, true);
     }
     for (const r of [...ultimas.values()].sort((p, q) => p.a - q.a)) {
       const g = grupos.at(-1);
       if (g && (r.a <= g.z + 1 || (r.a === g.z + 2 && !largo(g.z + 1)))) { g.l.push(r); g.z = Math.max(g.z, r.z); } else grupos.push({l: [r], a: r.a, z: r.z});
     }
+    const cogidas = new Set(); for (const g of grupos) for (let y = g.a; y <= g.z; y++) cogidas.add(y);
     return grupos.map(g => {
-      const hueco = a => { let x = 0; for (let y = a; y <= g.z; y++) x = Math.max(x, largo(y)); return x + 2; };
-      let a = g.a, x = hueco(a); if (term.cols - x < 8) x = hueco(a = g.z);
-      if (term.cols - x < 4) return null;
-      const libre = y => y >= 0 && largo(y) <= x - 2;
-      let z = g.z; if (libre(a - 1)) a--; if (libre(z + 1)) z++;
-      return {l: g.l, y: a - y0, filas: Math.min(z - a + 1, 7), x};
+      const n = Math.min(g.l.length, 24); let mejor = null;
+      const probar = (a0, z0) => {
+        let xb = 0; for (let y = a0; y <= z0; y++) xb = Math.max(xb, largo(y));
+        for (let z = z0; z === z0 || (z - a0 < ALTO && !cogidas.has(z)); z++) {
+          if (z > z0) xb = Math.max(xb, largo(z));
+          let x = xb; if (x === Infinity) break;
+          for (let a = a0; a === a0 || (z - a < ALTO && !cogidas.has(a)); a--) {
+            if (a < a0) x = Math.max(x, largo(a)); if (x === Infinity) break;
+            const m = rejilla(n, (term.cols - x - 2) * cw, (z - a + 1) * ch - 4);
+            if (m.w >= 10 && (!mejor || m.w > mejor.w * (z > mejor.z ? 1.15 : 1.001))) mejor = {...m, a, z, x: x + 2, c: (a0 + z0 + 1) / 2 * ch};
+          }
+        }
+      };
+      probar(g.a, g.z); if (!mejor) probar(g.z, g.z); if (!mejor) return null;
+      // Si no llena el alto, centradas en sus líneas.
+      const y = Math.max(mejor.a * ch + 2, Math.min(mejor.c - mejor.alto / 2, (mejor.z + 1) * ch - 2 - mejor.alto));
+      for (let k = Math.floor(y / ch); k * ch < y + mejor.alto; k++) cogidas.add(k);
+      return {...mejor, l: g.l, n, y: y - y0 * ch};
     }).filter(Boolean);
   };
   const puestas = new Map();
   const pintar = () => { pinta ||= setTimeout(() => {
     pinta = 0; const sc = term.element?.querySelector('.xterm-screen'); if (!sc || el.hidden || !sc.offsetWidth) return;
     const c = caja.getBoundingClientRect(), q = sc.getBoundingClientRect(), cw = q.width / term.cols, ch = q.height / term.rows, quedan = new Set();
-    for (const t of tiras()) {
-      const sitio = (term.cols - t.x) * cw; let h = t.filas * ch - 4, w = h * 1.5; if (w > sitio) { w = sitio; h = w / 1.5; }
-      const n = Math.min(t.l.length, Math.max(1, Math.floor((sitio + 6) / (w + 6)))), sobran = t.l.length - n;
-      const clave = JSON.stringify([n, t.l.map(r => [r.ruta, r.v])]); quedan.add(clave);
+    for (const t of tiras(cw, ch)) {
+      const sobran = t.l.length - t.n, clave = JSON.stringify(t.l.map(r => [r.ruta, r.v])); quedan.add(clave);
       let d = puestas.get(clave);
       if (!d) {
         d = document.createElement('div'); d.className = 'cons-tira';
-        d.innerHTML = t.l.slice(0, n).map((r, i) => `<button type="button" class="cons-mini" data-ruta="${esc(r.ruta)}" data-v="${esc(r.v)}" aria-label="Ver en grande ${esc(r.ruta.split('/').pop())}"><img alt="" src="${esc(urlImg(id, r.ruta, r.v))}">${sobran && i === n - 1 ? `<span class="mas">+${sobran}</span>` : ''}</button>`).join('');
+        d.innerHTML = t.l.slice(0, t.n).map((r, i) => `<button type="button" class="cons-mini" data-ruta="${esc(r.ruta)}" data-v="${esc(r.v)}" aria-label="Ver en grande ${esc(r.ruta.split('/').pop())}"><img alt="" src="${esc(urlImg(id, r.ruta, r.v))}">${sobran && i === t.n - 1 ? `<span class="mas">+${sobran}</span>` : ''}</button>`).join('');
         puestas.set(clave, d); caja.appendChild(d);
       }
-      Object.assign(d.style, {left: q.left - c.left + t.x * cw + 'px', top: q.top - c.top + t.y * ch + 2 + 'px', height: h + 'px'});
-      for (const m of d.children) m.style.width = w + 'px';
+      Object.assign(d.style, {left: q.left - c.left + t.x * cw + 'px', top: q.top - c.top + t.y + 'px', gridTemplateColumns: `repeat(${t.nc}, ${t.w}px)`, gridAutoRows: t.h + 'px'});
+      d.dataset.ancho = Math.round(t.w);
     }
     for (const [k, d] of puestas) if (!quedan.has(k)) { if (d.matches(':hover')) previa.hidden = true; d.remove(); puestas.delete(k); }
   }, 40); };
   const asomar = e => {
-    const m = e.target.closest('.cons-mini'); if (!m) return;
+    const m = e.target.closest('.cons-mini'); if (!m || m.offsetWidth >= 300) return; // ya se ve bien
     previa.innerHTML = `<img alt="" src="${esc(urlImg(id, m.dataset.ruta, m.dataset.v))}"><figcaption>${esc(m.dataset.ruta.split('/').pop())}</figcaption>`;
     previa.hidden = false;
     const c = el.getBoundingClientRect(), b = m.getBoundingClientRect(), arriba = b.top - c.top > c.bottom - b.bottom;
