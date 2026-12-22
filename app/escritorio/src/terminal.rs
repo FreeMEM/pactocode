@@ -623,9 +623,10 @@ fn abrir_con(e: &Arc<Estado>, sis: &str, que: &str, carpeta: Option<PathBuf>, ti
         (std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into()), vec!["-l".into()])
     } else {
         let n = match (vuelta.and_then(|v| v["nombre"].as_str()), &titulo_dado) {
-            (Some(n), _) => n.to_string(),
-            (None, Some(t)) if vuelta.is_none() => format!("{t} de {nombre} (desde PactoCode)"),
-            _ => format!("{nombre} (desde PactoCode)"),
+            // Hasta la 0.2.1 los nombres acababan así; al reabrir una de entonces, se quita.
+            (Some(n), _) => n.trim_end_matches(" (desde PactoCode)").to_string(),
+            (None, Some(t)) if vuelta.is_none() => format!("{t} de {nombre}"),
+            _ => nombre.clone(),
         };
         let programa = ag.programa().ok_or(format!("No encuentro {} en esta máquina. Instálalo o ponlo en el PATH.", ag.nombre()))?;
         let exe = ejecutable().map_err(|x| x.to_string())?;
