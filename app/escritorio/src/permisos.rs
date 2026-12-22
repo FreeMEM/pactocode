@@ -387,6 +387,8 @@ fn nunca(p: &[String], s: &Sitio) -> Option<&'static str> {
                 ["pr", "merge", ..] => Some("Fusionar un PR"),
                 ["pr", "close", ..] | ["issue", "delete", ..] => Some("Cerrar o borrar en GitHub"),
                 ["repo", "delete" | "archive" | "rename" | "edit", ..] => Some("Cambiar o borrar un repositorio"),
+                // Mirar o bajar una versión no publica nada.
+                ["release", "list" | "ls" | "view" | "download" | "verify" | "verify-asset", ..] => None,
                 ["release", ..] => Some("Publicar versiones"),
                 ["workflow", "run" | "enable" | "disable", ..] | ["run", "rerun" | "cancel" | "delete", ..] => Some("Lanzar o parar despliegues"),
                 ["secret" | "variable", ..] => Some("Cambiar secretos o variables"),
@@ -673,6 +675,17 @@ mod pruebas {
 
     fn negado(d: Decision) -> bool {
         matches!(d, Decision::Negar(_))
+    }
+
+    #[test]
+    fn mirar_o_bajar_una_version_no_es_publicarla() {
+        let (_t, s) = sitio("tarea/x");
+        for o in ["gh release list --repo a/b", "gh release view v1 --json assets", "gh release download v1 -p '*.zst'"] {
+            assert!(!negado(bash(o, &s)), "{o}");
+        }
+        for o in ["gh release create v1", "gh release upload v1 a.zst", "gh release edit v1 --draft=false", "gh release delete v1", "gh release delete-asset v1 a"] {
+            assert!(negado(bash(o, &s)), "{o}");
+        }
     }
 
     #[test]

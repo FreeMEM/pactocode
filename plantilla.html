@@ -3808,7 +3808,7 @@ function verConsola(id) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-ver-cons]'); if (b) { e.preventDefault(); verConsola(Number(b.dataset.verCons)); } });
 const consDe = sis => (S.cons || []).filter(t => (t.sis || '') === sis);
 const consDeSesion = id => (S.cons || []).find(t => t.viva && 's' + t.pid === id);
-// Varias sesiones se llaman igual ("PactoCode (desde PactoCode)"): la de una consola lleva además el nombre de su pestaña.
+// Varias sesiones se llaman igual (el nombre de su proyecto): la de una consola lleva además el nombre de su pestaña.
 const nombreSesion = p => { const t = consDeSesion(p.id); return t?.titulo ? `${p.nombre} · ${t.titulo}` : p.nombre; };
 let xtermListo = null;
 function cargarXterm() {

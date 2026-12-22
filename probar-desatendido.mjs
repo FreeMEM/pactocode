@@ -38,6 +38,8 @@ while IFS= read -r l; do printf '%s\\n' "$l" >> "${oido}"; done
 `, {mode: 0o755});
 // Sin GitHub: un gh que no sabe nada.
 fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/bash\necho "gh de prueba" >&2; exit 1\n', {mode: 0o755});
+// Una sesión gráfica sin bloquear: si no, el resultado dependería de si la pantalla de verdad está bloqueada.
+fs.writeFileSync(path.join(bin, 'loginctl'), '#!/bin/bash\nif [ "$1" = list-sessions ]; then echo "1 1000 $USER seat0"; else printf "Type=wayland\\nRemote=no\\nLockedHint=no\\n"; fi\n', {mode: 0o755});
 const libre = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const PUERTO = await libre(), U = `http://127.0.0.1:${PUERTO}`;
 const entorno = {...process.env, PATH: `${bin}:${process.env.PATH}`, PACTOCODE_DATOS: datos, PACTOCODE_PUERTO: String(PUERTO), PACTOCODE_DIR: DIR};
