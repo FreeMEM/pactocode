@@ -162,11 +162,28 @@ const frase = '  ' + larga, corte = cols - 2;
 comprobar(await decirHasta(`${frase.slice(0, corte)}\n  ${frase.slice(corte)}\n`, `${minis}.includes(${JSON.stringify(larga)})`), 'una ruta partida en dos líneas también', `${cols} columnas`);
 await ev(`document.querySelector('[data-term]:not([hidden]) .cons-img .ver').click()`);
 comprobar(await hasta(`document.getElementById('dlg-imagen').open && document.getElementById('img-grande').naturalWidth > 0 && document.getElementById('img-ruta').textContent === ${JSON.stringify(larga)}`, 3000), 'al pulsarla se ve en grande, con su ruta');
+// Varias: una sola miniatura, la última, con cuántas hay; en grande se pasa de una a otra.
+const enGrande = ruta => hasta(`document.getElementById('img-ruta').textContent === ${JSON.stringify(ruta)} && document.getElementById('img-grande').complete && document.getElementById('img-grande').naturalWidth > 0`, 3000);
+const cuenta = () => ev(`document.getElementById('img-nav').hidden ? '' : document.getElementById('img-cuenta').textContent`);
+const tecla = async key => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type, key, code: key, windowsVirtualKeyCode: key === 'ArrowLeft' ? 37 : 39}); };
+const total = await ev(`CAPTURAS[document.querySelector('[data-term]:not([hidden])').dataset.term].length`);
+comprobar(total >= 2 && await ev(`(() => { const f = document.querySelectorAll('[data-term]:not([hidden]) .cons-img'), c = f[0]?.querySelector('.cuantas'); return f.length === 1 && !c.hidden && c.textContent === '${total} capturas'; })()`), 'con varias hay una sola miniatura, que dice cuántas', String(total));
+comprobar(await cuenta() === `${total} de ${total}`, 'en grande, la última dice su puesto', await cuenta());
+if (process.env.CAPTURA2) fs.writeFileSync(process.env.CAPTURA2, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+await tecla('ArrowLeft');
+comprobar(await enGrande(corta) && await cuenta() === `${total - 1} de ${total}`, 'la flecha izquierda enseña la anterior', await cuenta());
+await ev(`document.getElementById('img-sig').click()`);
+comprobar(await enGrande(larga), 'el botón › vuelve a la siguiente');
+await tecla('ArrowRight');
+comprobar(await cuenta() === `1 de ${total}`, 'tras la última vuelve la primera', await cuenta());
 await ev(`document.getElementById('img-cerrar').click()`);
+// Rehecha con el mismo nombre: no se repite, pasa a ser la última.
+await espera(5000); fs.utimesSync(corta, new Date(), new Date(Date.now() + 5000));
+comprobar(await decirHasta(`Otra vez: ${corta}\n`, `${minis}.includes(${JSON.stringify(corta)})`) && await ev(`(() => { const l = CAPTURAS[document.querySelector('[data-term]:not([hidden])').dataset.term]; return l.length === ${total} && l.at(-1) === ${JSON.stringify(corta)}; })()`), 'una captura rehecha pasa a ser la última, sin repetirse');
 const enlace = await ev(`(() => { const t = TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term].term, b = t.buffer.active; return rutasImagen(t, 0, b.baseY + t.rows - 1).some(r => r.ruta === ${JSON.stringify(corta)} && b.getLine(r.range.start.y - 1).translateToString().slice(r.range.start.x - 1, r.range.end.x) === r.ruta); })()`);
 comprobar(enlace, 'la ruta escrita se puede pulsar en su sitio');
 await ev(`document.querySelector('[data-term]:not([hidden]) .cons-img .t-x').click()`);
-comprobar(!(await ev(minis)).includes(larga), '× quita la miniatura');
+comprobar(!(await ev(minis)).length, '× quita la miniatura');
 const pide = (h = {}) => fetch(`${U}/api/terminal/imagen?id=1&ruta=${encodeURIComponent(corta)}`, {headers: h}).then(r => r.status);
 comprobar(await pide() === 200 && await pide({Origin: 'http://otra.example'}) === 403 && await pide({'Sec-Fetch-Site': 'cross-site'}) === 403, 'otra web no puede pedir la imagen');
 
