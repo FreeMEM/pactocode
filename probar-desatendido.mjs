@@ -133,6 +133,8 @@ await api('/api/desatendido', {activo: false});
 // (el servidor mira la hora cada 20 s).
 await ev(`document.querySelector('[data-des-ajustes]')?.click() ?? abrirAjustesDes()`);
 comprobar(!!await hasta(`location.hash === '#ajustes/desatendido' && !!document.querySelector('#form-desat')`, 3000), 'los ajustes del modo están en Ajustes → Desatendido');
+await cdp('Page.reload'); await espera(500);
+comprobar(await hasta(`location.hash === '#ajustes/desatendido' && !!document.querySelector('#form-desat')`, 8000), 'y se abren también por su dirección, al cargar la página');
 await ev(`(() => { const f = document.querySelector('#form-desat'); f.horario.value = 'L-D 00:00-24:00'; f.tope.value = '70'; f.querySelector('[value=guardar]').click(); })()`);
 d = await (async () => { for (let i = 0; i < 30; i++) { const x = await estado(); if (x.ajustes.tope === 70) return x; await espera(100); } return estado(); })();
 comprobar(d.ajustes.tope === 70 && d.ajustes.horario.length === 1 && d.ajustes.horario[0].dias.length === 7, 'los ajustes se guardan (tope 70 y un horario de todos los días)', JSON.stringify(d.ajustes));
@@ -177,6 +179,9 @@ comprobar(await hasta(`document.querySelectorAll('.espera-si li').length === 1`,
 await ev(`document.querySelector('[data-espera-si]').click()`);
 comprobar(await hasta(`/Aprobado/.test(document.querySelector('.espera-si')?.textContent || '')`, 5000) && !fs.existsSync(oido), 'aprobada con el agente ocupado: espera, y no se le escribe');
 await api('/api/aviso', {barra, evento: 'termina', mensaje: '', sesion: ''});
+const necesita = `[...document.querySelectorAll('#inicio .tarjeta')].find(t => /Te necesita/.test(t.querySelector('h3')?.textContent || ''))?.textContent || ''`;
+const hayAviso = await hasta(`/ha terminado/.test(${necesita})`, 5000), txtAviso = await ev(necesita);
+comprobar(hayAviso && !/UTC/.test(txtAviso) && txtAviso.includes(await ev(`cuandoT(Date.now() / 1000).slice(0, 3)`)), 'Te necesita da la hora de aquí, no la UTC', txtAviso.slice(0, 160));
 comprobar(await hasta(`!document.querySelector('.espera-si')`, 25000, 500), 'cuando el agente espera, se le dice y sale de la lista');
 const dicho = fs.existsSync(oido) ? fs.readFileSync(oido, 'utf8') : '';
 comprobar(/Apruebo esto/.test(dicho) && dicho.includes('gh pr merge 7 --merge') && !dicho.includes('rm -rf target'), 'al agente le llega solo lo aprobado', JSON.stringify(dicho.slice(0, 80)));
