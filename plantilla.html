@@ -207,6 +207,7 @@ body.franja-fuera{--alto-franja:44px}
 body.vista-franja>header.top,body.vista-franja>#lentes,body.vista-franja>#inicio,body.vista-franja>main.cuerpo,body.vista-franja #tirador-cons{display:none!important}
 body.vista-franja{padding:0!important}
 body.vista-franja #franja{position:static;right:0!important;max-height:none;height:100vh;box-sizing:border-box;border-top:0;box-shadow:none}
+body.vista-franja #pets{max-height:calc(100vh - 80px)}
 body.vista-franja #cons-area{height:calc(100vh - 150px)}
 body.vista-franja #cons-proys{max-height:calc(100vh - 110px)}
 body.franja-ida #franja{display:none!important}
@@ -269,6 +270,9 @@ body.con-franja{padding-bottom:var(--alto-franja,56px)}
 .ini-tablero>*{margin:0!important;min-width:0}
 .ini-cab h2{margin:0}
 .ini-i{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+/* Las rutas largas no llevan espacios: se parten donde haga falta. */
+.ini-i>span,.ini-prs>span{min-width:0;overflow-wrap:anywhere}
+.ini-tablero .tarjeta{overflow-wrap:break-word}
 .ini-e{justify-self:start;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--zona);color:var(--ink);border:1px solid var(--line)}
 .ini-e.e-grave,.ini-e.e-alerta,.ini-e.e-caída{background:var(--sens);color:#fff;border-color:transparent}
 .ini-e.e-decidir,.ini-e.e-media,.ini-e.e-olvidado{background:var(--cambia);color:#111;border-color:transparent}
@@ -4373,7 +4377,7 @@ async function abrirCons(que) {
     S.cons = await (await fetch('/api/terminales')).json(); pintarCons();
   } catch (e) { toast('No se pudo abrir la consola: ' + e.message); }
 }
-$('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden; $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); leerBarras(); });
+$('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden || enSuelta(); $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); leerBarras(); });
 $('#cons-tabs').addEventListener('click', async e => {
   const n = e.target.closest('[data-cons-nueva]'); if (n) return n.dataset.consNueva === 'tarea' ? pedirTarea(consSis()) : abrirCons(n.dataset.consNueva);
   if (e.target.closest('[data-cons-conectar]')) return conectarAgente(consSis());
@@ -4436,7 +4440,13 @@ tirador($('#tirador-cons'), {clave: 'pactocode.altoCons', prop: '--alto-cons', e
   // Lo más alto: lo que deja libre la barra de arriba y el resto de la franja (su fila, el aviso, las peticiones abiertas).
   max: () => Math.max(120, innerHeight - $('.top').offsetHeight - ($('#franja').scrollHeight - $('#cons-area').getBoundingClientRect().height) - 8),
   medir: () => $('#cons-area').getBoundingClientRect().height, despues: ajustarCons});
-$('#btn-pets').addEventListener('click', () => { const v = $('#pets').hidden; $('#pets').hidden = !v; $('#btn-pets').setAttribute('aria-expanded', v); if (v) $('#txt-pet').focus(); });
+// En la ventana suelta (?vista=franja) consolas y peticiones se turnan a todo el alto: siempre se ve una de las dos.
+const enSuelta = () => document.body.classList.contains('vista-franja');
+function verPets(v) {
+  $('#pets').hidden = !v; $('#btn-pets').setAttribute('aria-expanded', v);
+  if (enSuelta()) { $('#cons').hidden = v; $('#btn-cons').setAttribute('aria-expanded', !v); if (!v) { pintarCons(); leerBarras(); } }
+}
+$('#btn-pets').addEventListener('click', () => { const v = $('#pets').hidden; verPets(v); if (v) $('#txt-pet').focus(); });
 $('#form-pet').addEventListener('submit', async e => {
   e.preventDefault(); const t = $('#txt-pet').value.trim(); if (!t) return;
   await pedir('libre', t + (S.sel ? ` (mirando la pieza ${S.sel})` : '')); $('#txt-pet').value = '';
@@ -4520,7 +4530,7 @@ async function pedir(tipo, texto, refDada) {
   if (igual) {
     const c = igual.recogida ? null : colaDe(igual);
     toast(igual.recogida ? `Ya la tiene ${igual.recogida.por}: no hace falta pedirla otra vez.` : `Ya está en la cola (puesto ${c.pos}): la recogerá la primera consola libre.`);
-    $('#pets').hidden = false; $('#btn-pets').setAttribute('aria-expanded', true);
+    verPets(true);
     return;
   }
   try {
