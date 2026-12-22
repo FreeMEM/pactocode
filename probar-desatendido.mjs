@@ -29,6 +29,13 @@ fs.writeFileSync(path.join(datos, 'modelos', 'prueba.json'), JSON.stringify({
   capas: [{id: 'c', nombre: 'Capa'}], piezas: [{id: 'p', nombre: 'Pieza', capa: 'c', tipo: 'servicio', que: 'Hace algo'}],
   conexiones: [], datos: [], recorridos: [], promesas: [], roles: [], hallazgos: [], cambios: [],
 }, null, 1));
+// Un codex de mentira que enseña lo que le escriben (sin eco del terminal) y lo apunta.
+const oido = path.join(tmp, 'oido');
+fs.writeFileSync(path.join(bin, 'codex'), `#!/bin/bash
+stty -echo
+echo "codex de prueba"
+while IFS= read -r l; do printf '%s\\n' "$l" >> "${oido}"; done
+`, {mode: 0o755});
 // Sin GitHub: un gh que no sabe nada.
 fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/bash\necho "gh de prueba" >&2; exit 1\n', {mode: 0o755});
 const libre = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -40,6 +47,9 @@ const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--
 const cerrar = code => {
   try { chrome.kill(); } catch {}
   try { srv.kill(); } catch {}
+  for (const p of fs.readdirSync('/proc').filter(p => /^\d+$/.test(p))) {
+    try { if (+p !== process.pid && fs.readFileSync(`/proc/${p}/environ`, 'latin1').split('\0').includes('PACTOCODE_DATOS=' + datos)) process.kill(+p, 'SIGKILL'); } catch {}
+  }
   setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
 };
 process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
@@ -134,6 +144,40 @@ await api('/api/desatendido', {activo: false});
 await espera(22000);
 d = await estado();
 comprobar(!d.activo, 'apagado a mano dentro de la franja, sigue apagado', d.motivo);
+
+// 7. "Esto espera tu sí": lo que se niega dice por qué, se ve encima de las consolas y se puede aprobar al volver.
+await ev(`document.getElementById('btn-cons').click()`);
+await hasta(`document.querySelector('[data-cons-agente]')`, 10000);
+await ev(`(() => { const s = document.querySelector('[data-cons-agente]'); s.value = 'codex'; s.dispatchEvent(new Event('change', {bubbles: true})); })()`);
+await hasta(`document.querySelector('[data-cons-nueva]')?.textContent === '+ Codex CLI'`, 5000);
+await ev(`document.querySelector('[data-cons-nueva]').click()`);
+const cons = await hasta(`fetch('/api/terminales').then(r => r.json()).then(l => l[0])`, 10000);
+comprobar(!!cons, 'se abre una consola de prueba');
+const barra = fs.readlinkSync(path.join(datos, 'barras', `c${cons.id}.json`));
+const permiso = orden => api('/api/permiso', {barra, evento: 'antes', agente: 'codex', entrada: {session_id: 'x', tool_name: 'Bash', tool_input: {command: orden}}});
+comprobar((await permiso('rm -rf target')).salida === null, 'con el modo apagado no se niega nada');
+comprobar(await ev(`document.getElementById('des-banda').hidden`), 'y no hay banda');
+await api('/api/desatendido', {activo: true});
+comprobar(!!await hasta(`!document.getElementById('des-banda').hidden && /desde las .*lo encendiste tú/.test(document.getElementById('des-banda').textContent)`, 5000), 'encendido, la banda de encima de las consolas dice desde cuándo y por qué');
+const no1 = JSON.stringify(await permiso('gh pr merge 7 --merge')), no2 = JSON.stringify(await permiso('rm -rf target'));
+comprobar(/Fusionar un PR/.test(no1) && /encendido desde las/.test(no1) && /Ya estoy aquí/.test(no1), 'al negar, al agente se le dice por qué y cómo se apaga');
+comprobar(/Borrar ficheros/.test(no2), 'borrar en el proyecto se niega');
+await permiso('rm -rf target');
+await ev(`location.hash = '#inicio'`);
+comprobar(await hasta(`document.querySelectorAll('.espera-si li').length === 2`, 5000), 'Inicio enseña las dos cosas que esperan, sin repetir');
+if (process.env.CAPTURA) fs.writeFileSync(process.env.CAPTURA, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+r = await fetch(U + '/api/desatendido', {method: 'POST', headers: MOVIL, body: JSON.stringify({espera: 1, si: true})});
+comprobar(r.status === 403, 'desde el móvil no se aprueba', String(r.status));
+await ev(`document.querySelector('#des-banda [data-des-apagar]').click()`);
+comprobar(await hasta(`document.getElementById('des-banda').hidden && !S.des.activo`, 5000), '"Ya estoy aquí" en la banda lo apaga');
+await ev(`[...document.querySelectorAll('.espera-si li')].find(l => l.textContent.includes('rm -rf target')).querySelector('[data-espera-no]').click()`);
+comprobar(await hasta(`document.querySelectorAll('.espera-si li').length === 1`, 5000), '"No" la quita');
+await ev(`document.querySelector('[data-espera-si]').click()`);
+comprobar(await hasta(`/Aprobado/.test(document.querySelector('.espera-si')?.textContent || '')`, 5000) && !fs.existsSync(oido), 'aprobada con el agente ocupado: espera, y no se le escribe');
+await api('/api/aviso', {barra, evento: 'termina', mensaje: '', sesion: ''});
+comprobar(await hasta(`!document.querySelector('.espera-si')`, 25000, 500), 'cuando el agente espera, se le dice y sale de la lista');
+const dicho = fs.existsSync(oido) ? fs.readFileSync(oido, 'utf8') : '';
+comprobar(/Apruebo esto/.test(dicho) && dicho.includes('gh pr merge 7 --merge') && !dicho.includes('rm -rf target'), 'al agente le llega solo lo aprobado', JSON.stringify(dicho.slice(0, 80)));
 
 comprobar(!errores.length, 'sin errores en la página', errores.join(' | ').slice(0, 300));
 console.log(fallos ? `\n${fallos} fallos` : '\nEl modo desatendido pasa');

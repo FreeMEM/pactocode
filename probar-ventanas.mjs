@@ -132,7 +132,9 @@ comprobar(await P.hasta(TIRA), 'tras recargar, la principal sigue con la tira');
 // 4. Devolver desde la principal.
 await P.ev(`document.querySelector('#franja-tira [data-devolver]').click()`);
 comprobar(await P.hasta(FRANJA_AQUI), '«Devolver» trae la franja abajo');
-comprobar(!await buscarSuelta(3000), '«Devolver» cierra la suelta');
+let cerrada = false;
+for (let i = 0; i < 30 && !cerrada; i++) { cerrada = !(await paginas()).some(p => p.url.includes('vista=franja')); if (!cerrada) await espera(100); }
+comprobar(cerrada, '«Devolver» cierra la suelta');
 await P.ev(`location.hash = '#inicio'`);
 await P.ev(`if (document.getElementById('cons').hidden) document.getElementById('btn-cons').click()`);
 comprobar(await P.hasta(`!!TERMS[${idCons}]`), 'la shell se vuelve a conectar en la principal');

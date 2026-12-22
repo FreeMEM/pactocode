@@ -2,9 +2,11 @@
 //! al volver hay un resumen de lo que pasó. Diseño en UX.md ("Modo desatendido").
 //!
 //! Se enciende:
-//! - a mano, con el botón de la barra o desde el móvil vinculado (y se apaga igual: no se quita solo);
-//! - solo, al bloquear la sesión gráfica de esta máquina (logind) o tras `minutos` sin tocar PactoCode en el
-//!   ordenador (el móvil no cuenta: tocarlo es estar fuera); se quita al volver;
+//! - a mano, con el botón de la barra o desde el móvil vinculado; se apaga igual, o solo, al volver tras haberse ido;
+//! - solo, al bloquear la sesión gráfica de esta máquina (logind) o tras `minutos` sin tocar el ordenador (`swayidle`,
+//!   en Wayland). Estar en otro programa es estar delante. Si hay escritorio pero no se puede saber si se usa, la
+//!   inactividad no lo enciende; en una máquina sin escritorio cuenta lo que se toca PactoCode (el móvil no: tocarlo es
+//!   estar fuera). Se quita al volver;
 //! - solo, dentro de una franja de `horario` (hora de esta máquina); se quita al acabar la franja.
 //! Apagarlo a mano mientras dura una causa automática lo deja apagado hasta que esa causa termine.
 //!
@@ -14,11 +16,15 @@
 //! Los permisos que piden las consolas de PactoCode los decide la lista blanca (`permisos.rs`): lo permitido, lo negado
 //! y lo que se quedó parado esperando a la persona se apunta aquí, para el resumen.
 //!
+//! Lo que se niega no se pierde: queda en `esperan` ("Esto espera tu sí", en Inicio) hasta que la persona diga que sí o
+//! que no. Con el sí, y el modo apagado, se le escribe al agente en su consola en cuanto esté esperando.
+//!
 //! Se guarda en `desatendido.json`, en la carpeta de datos: los ajustes, lo forzado a mano y la última sesión.
 
 use crate::servidor::{ts, Estado};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 pub const MINUTOS: u64 = 15;
@@ -29,8 +35,25 @@ pub struct Desatendido {
     i: Mutex<Interno>,
 }
 
+/// Si la persona está usando este ordenador, sea en el programa que sea.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+enum Uso {
+    /// Sin sesión gráfica (se trabaja por ssh): solo se sabe cuándo se toca PactoCode.
+    #[default]
+    SinEscritorio,
+    /// Hay escritorio, pero no dice si se usa.
+    NoSeSabe,
+    /// Desde cuándo no se toca; None, se está usando.
+    Quieto(Option<u64>),
+}
+
 #[derive(Default)]
 struct Interno {
+    uso: Uso,
+    /// Encendido a mano y, después, la persona se fue: al volver se apaga solo.
+    se_fue: bool,
+    /// Lo negado que espera el sí de la persona: {id, consola, sesion, titulo, sis, que, orden, porque, t, aprobado}.
+    esperan: Vec<Value>,
     cargado: bool,
     ajustes: Value,
     /// Lo forzado por la persona: (encendido, desde dónde).
@@ -75,6 +98,7 @@ impl Interno {
             self.activo = Some((m.to_string(), v["activo"]["desde"].as_u64().unwrap_or_else(ts)));
         }
         self.ultima = v["ultima"].clone();
+        self.esperan = v["esperan"].as_array().cloned().unwrap_or_default();
         // Hasta que el hilo mire, lo visto es lo que tenía encendido: así otra llamada no lo apaga antes de tiempo.
         let m = self.activo.as_ref().map(|x| x.0.as_str());
         self.visto = (m == Some("bloqueo"), m == Some("horario"));
@@ -87,9 +111,15 @@ impl Interno {
         let v = json!({"ajustes": self.ajustes,
             "manual": self.manual.as_ref().map(|(b, por)| json!({"encendido": b, "por": por})),
             "activo": self.activo.as_ref().map(|(m, d)| json!({"motivo": m, "desde": d})),
-            "ultima": self.ultima});
+            "ultima": self.ultima, "esperan": self.esperan});
         let tmp = fichero(e).with_extension("json.tmp");
-        if std::fs::write(&tmp, serde_json::to_vec_pretty(&v).unwrap()).is_ok() {
+        // Solo para la persona: lleva órdenes enteras de los agentes.
+        let escrito = {
+            use std::{io::Write, os::unix::fs::OpenOptionsExt};
+            let _ = std::fs::remove_file(&tmp);
+            std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).and_then(|mut f| f.write_all(&serde_json::to_vec_pretty(&v).unwrap()))
+        };
+        if escrito.is_ok() {
             let _ = std::fs::rename(&tmp, fichero(e));
         }
         self.marcar(e);
@@ -114,9 +144,15 @@ impl Interno {
         }
         let (bloq, horario) = self.visto;
         let minutos = self.ajustes["minutos"].as_u64().unwrap_or(MINUTOS);
+        let sin_tocar = |desde: u64| ahora.saturating_sub(desde) >= minutos * 60;
+        let inactivo = match self.uso {
+            Uso::SinEscritorio => sin_tocar(self.actividad),
+            Uso::NoSeSabe | Uso::Quieto(None) => false,
+            Uso::Quieto(Some(t)) => sin_tocar(t.max(self.actividad)),
+        };
         let auto = if bloq {
             Some("bloqueo")
-        } else if ahora.saturating_sub(self.actividad) >= minutos * 60 {
+        } else if inactivo {
             Some("inactividad")
         } else if horario {
             Some("horario")
@@ -126,6 +162,15 @@ impl Interno {
         // Lo apagado a mano dura hasta que se acabe la causa automática; lo encendido a mano, hasta apagarlo.
         if self.manual.as_ref().is_some_and(|(b, _)| !b) && auto.is_none() {
             self.manual = None;
+        }
+        // Lo encendido a mano se apaga solo al volver, si después de encenderlo la persona se fue.
+        if !self.manual.as_ref().is_some_and(|(b, _)| *b) {
+            self.se_fue = false;
+        } else if bloq || inactivo {
+            self.se_fue = true;
+        } else if self.se_fue && self.uso != Uso::NoSeSabe {
+            self.manual = None;
+            self.se_fue = false;
         }
         let motivo: Option<String> = match &self.manual {
             Some((true, por)) => Some(if por == "ordenador" { "manual".into() } else { format!("móvil: {por}") }),
@@ -157,7 +202,7 @@ impl Interno {
             "desde": self.activo.as_ref().map(|x| x.1),
             "manual": self.manual.as_ref().map(|(b, por)| json!({"encendido": b, "por": por})),
             "retenidas": self.retenidas.iter().collect::<Vec<_>>(), "permisos": self.permisos,
-            "ajustes": self.ajustes, "ultima": self.ultima, "actividad": self.actividad})
+            "ajustes": self.ajustes, "ultima": self.ultima, "esperan": self.esperan, "actividad": self.actividad})
     }
 }
 
@@ -186,19 +231,60 @@ fn ahora_local() -> Option<(u32, u32)> {
     Some((d, h * 60 + m))
 }
 
-/// ¿Está bloqueada la sesión gráfica de esta máquina? Solo las sesiones locales (no ssh) de la persona. En una máquina
-/// sin escritorio (se trabaja por ssh) no hay ninguna y nunca lo está.
+/// ¿Está bloqueada la sesión gráfica de esta máquina? En una máquina sin escritorio no hay ninguna y nunca lo está.
 fn bloqueada() -> bool {
-    let Ok(o) = nucleo::orden("loginctl").args(["list-sessions", "--no-legend"]).output() else { return false };
+    graficas().iter().any(|t| t.contains("LockedHint=yes"))
+}
+
+/// Las sesiones gráficas locales (no ssh) de la persona, con lo que dice de ellas logind.
+fn graficas() -> Vec<String> {
+    let Ok(o) = nucleo::orden("loginctl").args(["list-sessions", "--no-legend"]).output() else { return vec![] };
     let yo = std::env::var("USER").unwrap_or_default();
     String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| {
         let c: Vec<&str> = l.split_whitespace().collect();
         (c.len() > 2 && c[2] == yo).then(|| c[0].to_string())
-    }).any(|s| {
-        let Ok(o) = nucleo::orden("loginctl").args(["show-session", &s, "-p", "Type", "-p", "Remote", "-p", "LockedHint"]).output() else { return false };
-        let t = String::from_utf8_lossy(&o.stdout);
-        (t.contains("Type=x11") || t.contains("Type=wayland")) && t.contains("Remote=no") && t.contains("LockedHint=yes")
-    })
+    }).filter_map(|s| {
+        let o = nucleo::orden("loginctl").args(["show-session", &s, "-p", "Type", "-p", "Remote", "-p", "LockedHint"]).output().ok()?;
+        let t = String::from_utf8_lossy(&o.stdout).into_owned();
+        ((t.contains("Type=x11") || t.contains("Type=wayland")) && t.contains("Remote=no")).then_some(t)
+    }).collect()
+}
+
+/// Segundos sin tocar nada para que `swayidle` avise. Los minutos de los ajustes se cuentan desde ahí.
+const QUIETO: u64 = 60;
+/// Desde cuándo no se toca el ordenador según `swayidle` (0: se está usando).
+static QUIETO_DESDE: AtomicU64 = AtomicU64::new(0);
+static VIGIA_VIVO: AtomicBool = AtomicBool::new(false);
+
+/// Si se está usando este ordenador. Lo dice `swayidle`, que escucha al compositor de Wayland (y no cuenta como quieto
+/// un vídeo a pantalla completa). Se lanza una vez, con su configuración vacía para no repetir la de la persona, y
+/// `setpriv` lo cierra si PactoCode muere. Sin él, no se sabe.
+fn uso_del_ordenador() -> Uso {
+    if graficas().is_empty() {
+        return Uso::SinEscritorio;
+    }
+    if !VIGIA_VIVO.load(Ordering::SeqCst) {
+        use std::io::BufRead;
+        QUIETO_DESDE.store(0, Ordering::SeqCst);
+        let Ok(mut h) = nucleo::orden("setpriv").args(["--pdeathsig", "TERM", "swayidle", "-C", "/dev/null", "-w", "timeout", &QUIETO.to_string(), "echo quieto", "resume", "echo activo"])
+            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else { return Uso::NoSeSabe };
+        let Some(sal) = h.stdout.take() else { return Uso::NoSeSabe };
+        VIGIA_VIVO.store(true, Ordering::SeqCst);
+        std::thread::spawn(move || {
+            for l in std::io::BufReader::new(sal).lines().map_while(Result::ok) {
+                QUIETO_DESDE.store(if l == "quieto" { ts().saturating_sub(QUIETO) } else { 0 }, Ordering::SeqCst);
+            }
+            let _ = h.wait();
+            VIGIA_VIVO.store(false, Ordering::SeqCst);
+        });
+        // Si no puede hablar con el compositor, sale enseguida.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if !VIGIA_VIVO.load(Ordering::SeqCst) {
+            return Uso::NoSeSabe;
+        }
+    }
+    let t = QUIETO_DESDE.load(Ordering::SeqCst);
+    Uso::Quieto((t > 0).then_some(t))
 }
 
 impl Desatendido {
@@ -293,14 +379,67 @@ impl Desatendido {
         }
     }
 
+    /// Desde cuándo y por qué está encendido, para decírselo al agente. None si está apagado.
+    pub fn motivo(&self, e: &Estado) -> Option<(String, u64)> {
+        let mut i = self.i.lock().unwrap();
+        i.cargar(e);
+        i.activo.clone()
+    }
+
+    /// Apunta algo negado para que la persona lo apruebe al volver. Lo mismo de la misma consola, una sola vez.
+    pub fn esperar(&self, e: &Estado, mut x: Value) {
+        let v = {
+            let mut i = self.i.lock().unwrap();
+            i.cargar(e);
+            i.esperan.retain(|y| y["orden"] != x["orden"] || y["consola"] != x["consola"]);
+            x["id"] = json!(i.esperan.iter().filter_map(|y| y["id"].as_u64()).max().unwrap_or(0).max(ts() * 1000) + 1);
+            i.esperan.push(x);
+            if i.esperan.len() > 50 {
+                i.esperan.remove(0);
+            }
+            i.guardar(e);
+            i.publico()
+        };
+        e.emitir("desatendido", &v);
+    }
+
+    /// La persona dice que sí (queda aprobado hasta que se le pueda decir al agente) o que no (se quita).
+    pub fn decidir_espera(&self, e: &Estado, id: u64, si: bool) -> bool {
+        let v = {
+            let mut i = self.i.lock().unwrap();
+            i.cargar(e);
+            let Some(n) = i.esperan.iter().position(|x| x["id"].as_u64() == Some(id)) else { return false };
+            if si {
+                i.esperan[n]["aprobado"] = json!(true);
+            } else {
+                i.esperan.remove(n);
+            }
+            i.guardar(e);
+            i.publico()
+        };
+        e.emitir("desatendido", &v);
+        true
+    }
+
+    /// Lo aprobado que aún no se le ha dicho a su agente. Nada mientras el modo está encendido: lo volvería a negar.
+    pub fn aprobadas(&self, e: &Estado) -> Vec<Value> {
+        let mut i = self.i.lock().unwrap();
+        i.cargar(e);
+        if i.activo.is_some() { vec![] } else { i.esperan.iter().filter(|x| x["aprobado"] == true).cloned().collect() }
+    }
+
     /// Recalcula si está encendido y por qué. `sistema`: mirar también el bloqueo y la hora (lo hace el hilo, cada 20 s).
     pub fn mirar(&self, e: &Estado, sistema: bool) {
         // El bloqueo y la hora cuestan órdenes del sistema: solo los mira el hilo. Las demás llamadas usan lo último que
         // vio (Interno::visto), para no apagar ni encender por no haber mirado.
         let visto = sistema.then(|| (bloqueada(), ahora_local()));
+        let uso = sistema.then(uso_del_ordenador);
         let cambio = {
             let mut i = self.i.lock().unwrap();
             i.cargar(e);
+            if let Some(u) = uso {
+                i.uso = u;
+            }
             let visto = visto.map(|(bloq, hora)| (bloq, hora.is_some_and(|(d, m)| en_horario(&i.ajustes["horario"], d, m))));
             let cambio = i.recalcular(visto, ts());
             if cambio {
@@ -322,6 +461,7 @@ fn vacios() -> Value {
 pub fn vigilar(e: std::sync::Arc<Estado>) {
     std::thread::spawn(move || loop {
         e.desatendido.mirar(&e, true);
+        crate::terminal::decir_aprobadas(&e);
         std::thread::sleep(std::time::Duration::from_secs(20));
     });
 }
@@ -360,6 +500,42 @@ mod pruebas {
 
     fn interno() -> Interno {
         Interno { cargado: true, ajustes: con_defecto(&json!({})), actividad: 1_000, ..Default::default() }
+    }
+
+    #[test]
+    fn usar_otro_programa_es_estar_delante() {
+        let mut i = interno();
+        let horas = 1_000 + 5 * 3600;
+        for u in [Uso::Quieto(None), Uso::NoSeSabe] {
+            i.uso = u;
+            i.recalcular(Some((false, false)), horas);
+            assert!(i.activo.is_none(), "{u:?}");
+        }
+        i.uso = Uso::Quieto(Some(horas - 14 * 60));
+        i.recalcular(Some((false, false)), horas);
+        assert!(i.activo.is_none(), "aún no van 15 minutos");
+        i.recalcular(Some((false, false)), horas + 60);
+        assert_eq!(i.activo.as_ref().map(|x| x.0.as_str()), Some("inactividad"));
+        i.uso = Uso::Quieto(None);
+        i.recalcular(Some((false, false)), horas + 80);
+        assert!(i.activo.is_none(), "al volver al ordenador se apaga");
+        // Sin escritorio cuenta PactoCode, como antes.
+        i.uso = Uso::SinEscritorio;
+        i.recalcular(Some((false, false)), horas);
+        assert!(i.activo.is_some());
+    }
+
+    #[test]
+    fn encendido_a_mano_se_apaga_al_volver() {
+        let mut i = interno();
+        i.uso = Uso::Quieto(None);
+        i.manual = Some((true, "ordenador".into()));
+        i.recalcular(Some((false, false)), 1_010);
+        assert!(i.activo.is_some(), "mientras no se vaya, sigue encendido");
+        i.recalcular(Some((true, false)), 1_020);
+        assert_eq!(i.activo.as_ref().map(|x| x.0.as_str()), Some("manual"));
+        i.recalcular(Some((false, false)), 1_040);
+        assert!(i.activo.is_none() && i.manual.is_none());
     }
 
     #[test]

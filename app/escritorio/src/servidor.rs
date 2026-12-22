@@ -1294,6 +1294,19 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 }
                 return sin_cache(Json(e.desatendido.ajustar(&e, &v["ajustes"])));
             }
+            // "Esto espera tu sí": aprobar o descartar algo negado. Solo desde el ordenador.
+            if let Some(id) = v["espera"].as_u64() {
+                let Some(si) = v["si"].as_bool() else { return StatusCode::BAD_REQUEST.into_response() };
+                if por_aparato {
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+                if !e.desatendido.decidir_espera(&e, id, si) {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                let e2 = e.clone();
+                let _ = tokio::task::spawn_blocking(move || crate::terminal::decir_aprobadas(&e2)).await;
+                return sin_cache(Json(e.desatendido.estado(&e)));
+            }
             let Some(enc) = v["activo"].as_bool() else { return StatusCode::BAD_REQUEST.into_response() };
             let por = if por_aparato {
                 h.get("x-pactocode-aparato").and_then(|x| x.to_str().ok()).and_then(|id| crate::aparatos::nombre(&e, id)).unwrap_or_else(|| "móvil".into())

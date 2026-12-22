@@ -624,6 +624,12 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 #btn-desat.on{border-color:var(--claude);color:var(--claude);font-weight:700}
 #btn-desat.on::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--claude);margin-right:6px;vertical-align:1px}
 .tarjeta.desat{border-left:4px solid var(--claude)}
+#des-banda{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 8px 8px;padding:6px 12px;border-radius:10px;background:var(--claude);color:#111;font-weight:600}
+#des-banda[hidden]{display:none}
+#des-banda span{flex:1 1 300px}
+body.vista-franja.con-banda #cons-area{height:calc(100vh - 205px)}
+.espera-si li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+.espera-si pre{margin:4px 0 0;max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.45 "JetBrains Mono",monospace;background:var(--zona);border-radius:8px;padding:6px 10px}
 #toast .t-cab{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--line)}
 #toast .t-cab b{flex:1;font-size:15px;font-weight:700}
 #toast .t-cab .t-hora{font-size:12px;font-weight:500;color:var(--mute)}
@@ -751,6 +757,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
     <button class="b" id="btn-pets" aria-expanded="false">Peticiones <span class="n" id="n-pets"></span></button>
     <button class="b" id="btn-sacar" hidden title="Lleva el agente, las consolas y las peticiones a una ventana aparte, para ponerla en otro monitor">⧉ Sacar</button>
   </div>
+  <div id="des-banda" role="status" hidden><span id="des-banda-txt"></span><button class="b" data-des-apagar>Ya estoy aquí</button></div>
   <div id="franja-tira" hidden><span class="calc">Agente y consolas en otra ventana</span><button class="b" data-devolver>Devolver</button></div>
   <div id="cons" hidden>
     <div class="tirador h" id="tirador-cons" role="separator" aria-orientation="horizontal" aria-controls="cons-area" aria-label="Alto de las consolas (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el alto; doble clic: como estaba" tabindex="0"></div>
@@ -2631,7 +2638,7 @@ function pintarInicio() {
   let h = `<div class="ini-cab"><h2>Inicio</h2><p class="ayuda">Lo que te espera en todos los sistemas. Toca un sistema para abrir su mapa.</p></div>`;
   h += '<div class="ini-tablero">';
   h += tarjetaNecesita();
-  h += tarjetaDesatendido();
+  h += tarjetaDesatendido() + tarjetaEsperan();
   h += tarjetaNovedades(sis);
   h += `<div class="tarjeta"><h3>Te espera <span class="calc">${items.length}</span></h3>${S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : ''}${items.length ? (() => { const fila = ([, b, t, e]) => `<li class="ini-i"><span class="ini-e e-${e}">${esc(e)}</span><span>${t}</span>${b}</li>`; const o = items.sort((a, b) => a[0] - b[0]);
       // Las 12 primeras a la vista; el resto, sin esconderlo: desplegable con su número.
@@ -4098,7 +4105,7 @@ function pintarAvisos() {
    El botón de la barra lo enciende o lo apaga; la tarjeta de Inicio dice por qué está encendido y, al volver, qué pasó
    mientras no estabas. La actividad (tocar PactoCode en el ordenador, no en el móvil) se le cuenta al servidor. */
 const DIAS_DES = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-const MOTIVO_DES = {manual: 'lo encendiste tú', inactividad: 'llevabas un rato sin tocar PactoCode', bloqueo: 'bloqueaste la pantalla', horario: 'es la hora de tu horario'};
+const MOTIVO_DES = {manual: 'lo encendiste tú', inactividad: 'llevabas un rato sin tocar el ordenador', bloqueo: 'bloqueaste la pantalla', horario: 'es la hora de tu horario'};
 const motivoDes = m => MOTIVO_DES[m] || (m?.startsWith('móvil: ') ? `lo encendiste desde ${m.slice(7)}` : m || '');
 const horaDes = t => new Date(t * 1000).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
 function diasTexto(d) {
@@ -4133,6 +4140,9 @@ function pintarBtnDes() {
   b.textContent = d.activo ? 'Desatendido' : 'Desatendido: no';
   b.title = d.activo ? `Encendido desde las ${horaDes(d.desde)}: ${motivoDes(d.motivo)}. Pulsa para apagarlo (estás delante).` : 'Pulsa para encenderlo al irte: los agentes siguen, sin pasarse del tope de uso, y al volver te cuenta qué pasó. También se enciende solo (Ajustes → Desatendido).';
   b.setAttribute('aria-pressed', d.activo ? 'true' : 'false');
+  // Encima de las consolas, también en la ventana sacada: que se note.
+  $('#des-banda').hidden = !d.activo; document.body.classList.toggle('con-banda', !!d.activo);
+  if (d.activo) $('#des-banda-txt').textContent = `Modo desatendido desde las ${horaDes(d.desde)}: ${motivoDes(d.motivo)}. Los agentes siguen, pero lo peligroso espera tu sí.`;
 }
 async function cambiarDes(activo) {
   try { const r = await fetch('/api/desatendido', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({activo})}); if (r.ok) { S.des = await r.json(); pintarBtnDes(); if (S.inicio) pintarInicio(); } }
@@ -4146,9 +4156,9 @@ function ajustesDes() {
   const a = d.ajustes || {};
   return `<div class="tarjeta"><div class="fila"><h3>Modo desatendido</h3><span class="calc">${d.activo ? `encendido desde las ${esc(horaDes(d.desde))}: ${esc(motivoDes(d.motivo))}` : 'apagado'}</span><button class="b" data-des-cambiar>${d.activo ? 'Apagarlo' : 'Encenderlo'}</button></div>
     <form class="dlg" id="form-desat" style="padding:0">
-    <p class="ayuda" style="margin:0 0 8px">Mientras no estás, los agentes siguen con lo suyo, pero no se da trabajo nuevo a una cuenta que pase del tope de su ventana de 5 horas (ni a una sin datos de uso): espera en la cola. Al volver, Inicio te cuenta qué pasó. Se enciende con el botón de la barra o desde el móvil (y se apaga igual), al bloquear la pantalla de esta máquina, tras un rato sin tocar PactoCode en el ordenador, o en las franjas del horario.</p>
-    <p class="ayuda" style="margin:0 0 8px">Los permisos de las consolas los decide una lista blanca: editar el repositorio, pasar las pruebas y hacer commit en su rama, sí; subir a la rama principal, fusionar, borrar, desplegar o tocar otra máquina, nunca; lo demás te espera. Protege de errores, no de un agente que quiera saltársela: las pruebas que se permiten ejecutan código del repositorio, y ese código lo puede cambiar el agente. Cambiar la configuración de los agentes (<code>.claude/</code>, <code>.codex/</code>, <code>.gemini/</code>, <code>.mcp.json</code>) siempre te espera.</p>
-    <label><span class="calc">Minutos sin tocar PactoCode para encenderlo</span><input name="minutos" type="number" min="1" max="240" required value="${esc(String(a.minutos ?? 15))}"></label>
+    <p class="ayuda" style="margin:0 0 8px">Mientras no estás, los agentes siguen con lo suyo, pero no se da trabajo nuevo a una cuenta que pase del tope de su ventana de 5 horas (ni a una sin datos de uso): espera en la cola. Al volver, Inicio te cuenta qué pasó. Se enciende con el botón de la barra o desde el móvil (y se apaga igual), al bloquear la pantalla de esta máquina, tras un rato sin tocar el ordenador (usar otro programa es estar delante), o en las franjas del horario.</p>
+    <p class="ayuda" style="margin:0 0 8px">Los permisos de las consolas los decide una lista blanca: editar el repositorio, pasar las pruebas y hacer commit en su rama, sí; subir a la rama principal, fusionar, borrar (salvo en la carpeta temporal de Claude Code), desplegar o tocar otra máquina, no: queda en Inicio, en "Esto espera tu sí"; lo demás te lo pregunta en su consola. Protege de errores, no de un agente que quiera saltársela: las pruebas que se permiten ejecutan código del repositorio, y ese código lo puede cambiar el agente. Cambiar la configuración de los agentes (<code>.claude/</code>, <code>.codex/</code>, <code>.gemini/</code>, <code>.mcp.json</code>) siempre te espera.</p>
+    <label><span class="calc">Minutos sin tocar el ordenador para encenderlo</span><input name="minutos" type="number" min="1" max="240" required value="${esc(String(a.minutos ?? 15))}"></label>
     <label><span class="calc">Tope de uso de la ventana de 5 horas, en %</span><input name="tope" type="number" min="1" max="100" required value="${esc(String(a.tope ?? 80))}"></label>
     <label><span class="calc">Horario: una franja por línea, días y horas. Por ejemplo <code>L-V 22:00-07:00</code>, <code>S,D 00:00-24:00</code> o <code>todos 14:00-16:00</code>. Vacío, sin horario.</span><textarea name="horario" rows="3" style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px">${esc(horarioTexto(a.horario))}</textarea></label>
     <div class="fila"><button class="b prim" value="guardar">Guardar</button><span class="calc" id="msg-desat"></span></div></form></div>`;
@@ -4197,6 +4207,24 @@ function permisosDes(p) {
     ${p.negados?.length ? `<p style="margin:0">Negó ${pl(p.negados.length, 'cosa', 'cosas')} que nunca se hacen sin ti:</p><ul class="lista">${ult(p.negados)}</ul>` : ''}
     ${p.parados?.length ? `<p style="margin:0">${pl(p.parados.length, 'cosa quedó', 'cosas quedaron')} esperando tu permiso:</p><ul class="lista">${ult(p.parados)}</ul>` : ''}`;
 }
+/* "Esto espera tu sí": lo que el modo desatendido negó. Con el sí se le escribe al agente en su consola. */
+function tarjetaEsperan() {
+  const l = S.des?.esperan || []; if (!S.vivo || !l.length || S.puerta === 'aparato') return '';
+  return `<div class="tarjeta desat espera-si" style="margin-top:12px"><h3>Esto espera tu sí <span class="calc">${l.length}</span></h3>
+    <p class="calc" style="margin:0">Lo quisieron hacer los agentes mientras no estabas. Con "Sí, hazlo" se lo digo al suyo, en su consola.</p>
+    <ul class="lista">${[...l].reverse().map(x => `<li><div><span class="calc">${esc(cuandoT(x.t))} · ${esc(x.titulo || 'Consola ' + x.consola)}${x.sis ? ' · ' + esc(nomSisC(x.sis)) : ''}</span><br><b>${esc(x.porque || '')}</b><pre>${esc(x.orden || x.que)}</pre></div>
+      <div class="fila">${x.aprobado ? '<span class="calc">Aprobado: se lo digo en cuanto su consola esté abierta y esperando.</span>' : `<button class="b prim" data-espera-si="${x.id}">Sí, hazlo</button>`}<button class="b" data-espera-no="${x.id}">${x.aprobado ? 'Déjalo' : 'No'}</button></div></li>`).join('')}</ul></div>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest?.('[data-espera-si], [data-espera-no]'); if (!b) return;
+  const si = b.dataset.esperaSi !== undefined; b.disabled = true;
+  try {
+    // Decir que sí es estar delante: con el modo encendido, se lo volvería a negar.
+    if (si && S.des?.activo) await cambiarDes(false);
+    const r = await fetch('/api/desatendido', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({espera: +(si ? b.dataset.esperaSi : b.dataset.esperaNo), si})});
+    if (r.ok) { S.des = await r.json(); pintarBtnDes(); if (S.inicio) pintarInicio(); } else { b.disabled = false; toast('No se pudo.'); }
+  } catch { b.disabled = false; toast('No se pudo: no hay servidor de PactoCode.'); }
+});
 /* Consolas abiertas cuyo agente no tiene los ganchos de la lista blanca: en desatendido te preguntarán todo. */
 function sinListaDes() {
   const l = S.desSin || []; if (!l.length || S.puerta === 'aparato') return '';
