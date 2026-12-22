@@ -207,6 +207,7 @@ body.franja-fuera{--alto-franja:44px}
 body.vista-franja>header.top,body.vista-franja>#lentes,body.vista-franja>#inicio,body.vista-franja>main.cuerpo,body.vista-franja #tirador-cons{display:none!important}
 body.vista-franja{padding:0!important}
 body.vista-franja #franja{position:static;right:0!important;max-height:none;height:100vh;box-sizing:border-box;border-top:0;box-shadow:none}
+body.vista-franja #pets{max-height:calc(100vh - 80px)}
 body.vista-franja #cons-area{height:calc(100vh - 150px)}
 body.vista-franja #cons-proys{max-height:calc(100vh - 110px)}
 body.franja-ida #franja{display:none!important}
@@ -235,6 +236,16 @@ body.franja-ida #franja{display:none!important}
 #cons-area{height:var(--alto-cons,46vh);border-radius:0 0 10px 10px;overflow:hidden;background:#0d1117;position:relative}
 #cons-area > div{position:absolute;inset:6px}
 #cons-area > div[hidden]{display:none}
+/* Las imágenes que nombra una consola: miniaturas arriba a la derecha, por encima del texto. */
+.cons-imgs{position:absolute;top:6px;right:20px;z-index:6;display:flex;flex-direction:column;gap:8px;width:min(300px,45%)}
+.cons-img{position:relative;margin:0;background:var(--card);color:var(--ink);border:1px solid var(--claude);border-radius:10px;overflow:hidden;box-shadow:0 6px 20px #0008}
+.cons-img .ver{display:block;width:100%;padding:0;border:0;background:#0006;cursor:zoom-in}
+.cons-img img{display:block;width:100%;max-height:170px;object-fit:contain}
+.cons-img figcaption{padding:4px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cons-img .t-x{position:absolute;top:4px;right:4px;width:28px;height:28px;border:0;border-radius:99px;background:#000a;color:#fff;font-size:18px;line-height:1;cursor:pointer}
+#dlg-imagen{width:auto;max-width:96vw;max-height:94vh}
+#dlg-imagen img{display:block;max-width:calc(96vw - 44px);max-height:calc(94vh - 130px);object-fit:contain;margin:auto}
+#dlg-imagen code{overflow-wrap:anywhere}
 #cons-vacio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa4b2;font-size:14px;text-align:center;padding:20px}
 body.en-aparato #btn-cons{display:none}
 #txt-pet{flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--zona);padding:0 12px;color:var(--ink);font:inherit}
@@ -269,6 +280,9 @@ body.con-franja{padding-bottom:var(--alto-franja,56px)}
 .ini-tablero>*{margin:0!important;min-width:0}
 .ini-cab h2{margin:0}
 .ini-i{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+/* Las rutas largas no llevan espacios: se parten donde haga falta. */
+.ini-i>span,.ini-prs>span{min-width:0;overflow-wrap:anywhere}
+.ini-tablero .tarjeta{overflow-wrap:break-word}
 .ini-e{justify-self:start;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--zona);color:var(--ink);border:1px solid var(--line)}
 .ini-e.e-grave,.ini-e.e-alerta,.ini-e.e-caída{background:var(--sens);color:#fff;border-color:transparent}
 .ini-e.e-decidir,.ini-e.e-media,.ini-e.e-olvidado{background:var(--cambia);color:#111;border-color:transparent}
@@ -610,6 +624,12 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 #btn-desat.on{border-color:var(--claude);color:var(--claude);font-weight:700}
 #btn-desat.on::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--claude);margin-right:6px;vertical-align:1px}
 .tarjeta.desat{border-left:4px solid var(--claude)}
+#des-banda{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 8px 8px;padding:6px 12px;border-radius:10px;background:var(--claude);color:#111;font-weight:600}
+#des-banda[hidden]{display:none}
+#des-banda span{flex:1 1 300px}
+body.vista-franja.con-banda #cons-area{height:calc(100vh - 205px)}
+.espera-si li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+.espera-si pre{margin:4px 0 0;max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.45 "JetBrains Mono",monospace;background:var(--zona);border-radius:8px;padding:6px 10px}
 #toast .t-cab{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--line)}
 #toast .t-cab b{flex:1;font-size:15px;font-weight:700}
 #toast .t-cab .t-hora{font-size:12px;font-weight:500;color:var(--mute)}
@@ -716,6 +736,10 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
   <label><span class="calc">Encargo: qué tiene que hacer y cuándo ha terminado</span><textarea name="encargo" rows="4" required style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px"></textarea></label>
   <div class="fila"><button class="b prim" value="crear" id="ok-tarea">Crear y abrir el agente</button><span class="calc" id="msg-tarea"></span></div>
 </form></dialog>
+<dialog id="dlg-imagen" aria-label="Imagen de la consola"><div class="dlg">
+  <div class="fila"><code id="img-ruta"></code><button class="b" id="img-copiar">Copiar ruta</button><button class="cerrar" id="img-cerrar" aria-label="Cerrar">×</button></div>
+  <img id="img-grande" alt="">
+</div></dialog>
 <dialog id="dlg-mapa" aria-labelledby="dlg-mt"><div class="dlg">
   <div class="fila"><h2 id="dlg-mt">Mapa para la IA</h2><button class="cerrar" id="cerrar-mapa" aria-label="Cerrar">×</button></div>
   <p style="margin:0">Esto es lo que lee el agente para entender este sistema sin abrir el código. No hace falta que hagas nada: se escribe de nuevo cada vez que lo abres, a partir de lo que el agente ha estudiado.</p>
@@ -733,6 +757,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
     <button class="b" id="btn-pets" aria-expanded="false">Peticiones <span class="n" id="n-pets"></span></button>
     <button class="b" id="btn-sacar" hidden title="Lleva el agente, las consolas y las peticiones a una ventana aparte, para ponerla en otro monitor">⧉ Sacar</button>
   </div>
+  <div id="des-banda" role="status" hidden><span id="des-banda-txt"></span><button class="b" data-des-apagar>Ya estoy aquí</button></div>
   <div id="franja-tira" hidden><span class="calc">Agente y consolas en otra ventana</span><button class="b" data-devolver>Devolver</button></div>
   <div id="cons" hidden>
     <div class="tirador h" id="tirador-cons" role="separator" aria-orientation="horizontal" aria-controls="cons-area" aria-label="Alto de las consolas (arrastra, flechas; doble clic: como estaba)" title="Arrastra para cambiar el alto; doble clic: como estaba" tabindex="0"></div>
@@ -2613,7 +2638,7 @@ function pintarInicio() {
   let h = `<div class="ini-cab"><h2>Inicio</h2><p class="ayuda">Lo que te espera en todos los sistemas. Toca un sistema para abrir su mapa.</p></div>`;
   h += '<div class="ini-tablero">';
   h += tarjetaNecesita();
-  h += tarjetaDesatendido();
+  h += tarjetaDesatendido() + tarjetaEsperan();
   h += tarjetaNovedades(sis);
   h += `<div class="tarjeta"><h3>Te espera <span class="calc">${items.length}</span></h3>${S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : ''}${items.length ? (() => { const fila = ([, b, t, e]) => `<li class="ini-i"><span class="ini-e e-${e}">${esc(e)}</span><span>${t}</span>${b}</li>`; const o = items.sort((a, b) => a[0] - b[0]);
       // Las 12 primeras a la vista; el resto, sin esconderlo: desplegable con su número.
@@ -3860,6 +3885,80 @@ function pegarAparte(term, el, id, enviar) {
     enviar('\x16');
   }, true);
 }
+/* Imágenes en la consola: cuando un agente escribe la ruta de una captura, se enseña en miniatura encima de la consola, y
+   la ruta escrita se puede pulsar. Solo rutas enteras (/… o ~/…) sin espacios; el servidor comprueba que es una imagen. */
+const RUTA_IMG = /(?:~|(?<![\w.~:/-]))\/[^\s"'`()<>|*?[\]{}]+?\.(?:png|jpe?g|gif|webp)(?![\w/-])/gi;
+const urlImg = (id, ruta, v = '') => `/api/terminal/imagen?id=${id}&ruta=${encodeURIComponent(ruta)}${v ? '&v=' + encodeURIComponent(v) : ''}`;
+function verImagen(id, ruta) {
+  $('#img-ruta').textContent = ruta; $('#img-grande').alt = ruta;
+  $('#img-grande').src = urlImg(id, ruta, Date.now());
+  if (!$('#dlg-imagen').open) $('#dlg-imagen').showModal();
+}
+// Las rutas de imagen entre dos líneas de la consola, con las celdas que ocupan. Una ruta que no cabe sigue en la línea
+// siguiente: la parte xterm (isWrapped) o el propio Claude Code, que además la sangra.
+function rutasImagen(term, desde, hasta) {
+  const buf = term.buffer.active, res = [];
+  const linea = y => {
+    const l = buf.getLine(y); if (!l) return null;
+    let s = ''; const col = [];
+    for (let c = 0; c < l.length; c++) { const x = l.getCell(c); if (!x.getWidth()) continue; const t = x.getChars() || ' '; for (let k = 0; k < t.length; k++) col.push(c); s += t; }
+    const fin = s.trimEnd().length; return {s: s.slice(0, fin), col, sigue: l.isWrapped};
+  };
+  for (let y = Math.max(0, desde); y <= hasta; y++) {
+    if (!buf.getLine(y)?.translateToString(true).includes('/')) continue;
+    let s = ''; const pos = []; let z = y;
+    for (;;) {
+      const l = linea(z); if (!l) break;
+      const quita = z === y || l.sigue ? 0 : l.s.length - l.s.trimStart().length;
+      for (let i = quita; i < l.s.length; i++) pos.push([l.col[i], z]);
+      s += l.s.slice(quita);
+      const llena = l.s.length && l.col[l.s.length - 1] >= term.cols - 8;
+      if (z - y >= 4 || !llena || !/\/\S*$/.test(s) || /\.(?:png|jpe?g|gif|webp)$/i.test(s)) break;
+      z++;
+    }
+    for (const m of s.matchAll(RUTA_IMG)) {
+      const a = pos[m.index], b = pos[m.index + m[0].length - 1];
+      if (a[1] === y) res.push({ruta: m[0], range: {start: {x: a[0] + 1, y: a[1] + 1}, end: {x: b[0] + 1, y: b[1] + 1}}});
+    }
+  }
+  return res;
+}
+function imagenesConsola(term, el, id) {
+  const caja = document.createElement('div'); caja.className = 'cons-imgs'; el.appendChild(caja);
+  const vistas = new Map(); // ruta -> {v: cuándo cambió, t: cuándo se miró}
+  let desde = Date.now(), reloj = 0;
+  const mirar = async () => {
+    reloj = 0;
+    // Lo que ya estaba en pantalla al conectar no salta: solo lo que llega después.
+    const nueva = Date.now() - desde > 2500, b = term.buffer.active;
+    const rutas = new Set(rutasImagen(term, b.baseY - 60, b.baseY + term.rows - 1).map(r => r.ruta).filter(r => !r.includes('/pegadas/pegada-')));
+    for (const ruta of rutas) {
+      const antes = vistas.get(ruta); if (antes && Date.now() - antes.t < 5000) continue;
+      vistas.set(ruta, {v: antes?.v, t: Date.now()});
+      let v = ''; try { const r = await fetch(urlImg(id, ruta), {method: 'HEAD'}); if (r.ok) v = r.headers.get('etag') || ''; } catch {}
+      vistas.set(ruta, {v, t: Date.now()});
+      if (v && nueva && v !== antes?.v) poner(ruta, v);
+    }
+  };
+  const poner = (ruta, v) => {
+    [...caja.children].find(f => f.dataset.ruta === ruta)?.remove();
+    const f = document.createElement('figure'); f.className = 'cons-img'; f.dataset.ruta = ruta; f.title = ruta;
+    f.innerHTML = `<button type="button" class="ver" aria-label="Ver en grande"><img alt="${esc(ruta)}" src="${esc(urlImg(id, ruta, v))}"></button><figcaption>${esc(ruta.split('/').pop())}</figcaption><button type="button" class="t-x" aria-label="Quitar la miniatura" title="Quitar">×</button>`;
+    caja.prepend(f); while (caja.children.length > 3) caja.lastChild.remove();
+  };
+  caja.addEventListener('mousedown', e => e.stopPropagation());
+  caja.addEventListener('click', e => { const f = e.target.closest('.cons-img'); if (!f) return; if (e.target.closest('.t-x')) f.remove(); else verImagen(id, f.dataset.ruta); });
+  // Con lo que escribe un agente al trabajar no para de llegar texto: se mira como mucho dos veces por segundo.
+  term.onWriteParsed(() => { reloj ||= setTimeout(mirar, 500); });
+  term.registerLinkProvider({provideLinks(y, cb) {
+    const l = rutasImagen(term, y - 5, y - 1).filter(r => r.range.start.y <= y && r.range.end.y >= y);
+    cb(l.length ? l.map(r => ({range: r.range, text: r.ruta, activate: () => verImagen(id, r.ruta)})) : undefined);
+  }});
+  return () => { desde = Date.now(); };
+}
+$('#img-cerrar').addEventListener('click', () => $('#dlg-imagen').close());
+$('#dlg-imagen').addEventListener('click', e => { if (e.target === $('#dlg-imagen')) $('#dlg-imagen').close(); });
+$('#img-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#img-ruta').textContent); toast('Copiada.'); } catch { toast('No se pudo copiar.'); } });
 // Las consolas son siempre oscuras; en los temas oscuros, con su negro y su acento.
 const TEMA_CONSOLA = {verde: {background: '#0a0a0a', cursor: '#4ade80', selectionBackground: '#4ade8055'}, amarillo: {background: '#0a0a0a', cursor: '#facc15', selectionBackground: '#facc1555'}};
 const temaConsola = () => ({background: '#0d1117', foreground: '#e6edf3', cursor: '#f0b429', ...(TEMA_CONSOLA[document.documentElement.dataset.tema] || {})});
@@ -3894,7 +3993,13 @@ function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
   const el = document.createElement('div'); el.dataset.term = t.id; $('#cons-area').appendChild(el);
   const term = new Terminal({fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", "Symbols Nerd Font Mono", "JetBrains Mono", ui-monospace, monospace', fontSize: 13, cursorBlink: true, scrollback: 5000,
-    theme: temaConsola()});
+    theme: temaConsola(),
+    // Los enlaces de la consola (OSC 8, como los que escribe Claude Code). El de xterm pregunta con confirm() y abre
+    // window.open() vacío, que la ventana nativa niega (about:); así van directos: la ventana los pasa al navegador
+    // del sistema y, en un navegador, abren pestaña.
+    linkHandler: {allowNonHttpProtocols: false, activate: (e, uri) => {
+      if (/^https?:\/\//i.test(uri)) window.open(uri, '_blank', 'noopener');
+    }}});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const c0 = t.tam || tamArea; if (c0) term.resize(c0[0], c0[1]);
   const x = {term, fit, ws: null, el, tam: null};
@@ -3910,12 +4015,13 @@ function enchufar(t) {
      reinicia (systemctl --user restart pactocode, a menudo desde la propia consola), el WebSocket se cae pero la consola
      sigue: se vuelve a conectar sola. Al conectar, el proceso de las consolas manda antes lo que ya había en pantalla,
      así que la pantalla se limpia primero para no verlo dos veces. */
+  const imgsDesde = imagenesConsola(term, el, t.id);
   let intento = 0, avisada = false;
   const conectar = () => {
     if (TERMS[t.id] !== x) return;
     const ws = x.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
     let abierta = false;
-    ws.onopen = () => { abierta = true; if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
+    ws.onopen = () => { abierta = true; imgsDesde(); if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
     ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
     ws.onclose = () => {
       if (TERMS[t.id] !== x || x.ws !== ws) return;
@@ -3999,7 +4105,7 @@ function pintarAvisos() {
    El botón de la barra lo enciende o lo apaga; la tarjeta de Inicio dice por qué está encendido y, al volver, qué pasó
    mientras no estabas. La actividad (tocar PactoCode en el ordenador, no en el móvil) se le cuenta al servidor. */
 const DIAS_DES = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-const MOTIVO_DES = {manual: 'lo encendiste tú', inactividad: 'llevabas un rato sin tocar PactoCode', bloqueo: 'bloqueaste la pantalla', horario: 'es la hora de tu horario'};
+const MOTIVO_DES = {manual: 'lo encendiste tú', inactividad: 'llevabas un rato sin tocar el ordenador', bloqueo: 'bloqueaste la pantalla', horario: 'es la hora de tu horario'};
 const motivoDes = m => MOTIVO_DES[m] || (m?.startsWith('móvil: ') ? `lo encendiste desde ${m.slice(7)}` : m || '');
 const horaDes = t => new Date(t * 1000).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
 function diasTexto(d) {
@@ -4034,6 +4140,9 @@ function pintarBtnDes() {
   b.textContent = d.activo ? 'Desatendido' : 'Desatendido: no';
   b.title = d.activo ? `Encendido desde las ${horaDes(d.desde)}: ${motivoDes(d.motivo)}. Pulsa para apagarlo (estás delante).` : 'Pulsa para encenderlo al irte: los agentes siguen, sin pasarse del tope de uso, y al volver te cuenta qué pasó. También se enciende solo (Ajustes → Desatendido).';
   b.setAttribute('aria-pressed', d.activo ? 'true' : 'false');
+  // Encima de las consolas, también en la ventana sacada: que se note.
+  $('#des-banda').hidden = !d.activo; document.body.classList.toggle('con-banda', !!d.activo);
+  if (d.activo) $('#des-banda-txt').textContent = `Modo desatendido desde las ${horaDes(d.desde)}: ${motivoDes(d.motivo)}. Los agentes siguen, pero lo peligroso espera tu sí.`;
 }
 async function cambiarDes(activo) {
   try { const r = await fetch('/api/desatendido', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({activo})}); if (r.ok) { S.des = await r.json(); pintarBtnDes(); if (S.inicio) pintarInicio(); } }
@@ -4047,9 +4156,9 @@ function ajustesDes() {
   const a = d.ajustes || {};
   return `<div class="tarjeta"><div class="fila"><h3>Modo desatendido</h3><span class="calc">${d.activo ? `encendido desde las ${esc(horaDes(d.desde))}: ${esc(motivoDes(d.motivo))}` : 'apagado'}</span><button class="b" data-des-cambiar>${d.activo ? 'Apagarlo' : 'Encenderlo'}</button></div>
     <form class="dlg" id="form-desat" style="padding:0">
-    <p class="ayuda" style="margin:0 0 8px">Mientras no estás, los agentes siguen con lo suyo, pero no se da trabajo nuevo a una cuenta que pase del tope de su ventana de 5 horas (ni a una sin datos de uso): espera en la cola. Al volver, Inicio te cuenta qué pasó. Se enciende con el botón de la barra o desde el móvil (y se apaga igual), al bloquear la pantalla de esta máquina, tras un rato sin tocar PactoCode en el ordenador, o en las franjas del horario.</p>
-    <p class="ayuda" style="margin:0 0 8px">Los permisos de las consolas los decide una lista blanca: editar el repositorio, pasar las pruebas y hacer commit en su rama, sí; subir a la rama principal, fusionar, borrar, desplegar o tocar otra máquina, nunca; lo demás te espera. Protege de errores, no de un agente que quiera saltársela: las pruebas que se permiten ejecutan código del repositorio, y ese código lo puede cambiar el agente. Cambiar la configuración de los agentes (<code>.claude/</code>, <code>.codex/</code>, <code>.gemini/</code>, <code>.mcp.json</code>) siempre te espera.</p>
-    <label><span class="calc">Minutos sin tocar PactoCode para encenderlo</span><input name="minutos" type="number" min="1" max="240" required value="${esc(String(a.minutos ?? 15))}"></label>
+    <p class="ayuda" style="margin:0 0 8px">Mientras no estás, los agentes siguen con lo suyo, pero no se da trabajo nuevo a una cuenta que pase del tope de su ventana de 5 horas (ni a una sin datos de uso): espera en la cola. Al volver, Inicio te cuenta qué pasó. Se enciende con el botón de la barra o desde el móvil (y se apaga igual), al bloquear la pantalla de esta máquina, tras un rato sin tocar el ordenador (usar otro programa es estar delante), o en las franjas del horario.</p>
+    <p class="ayuda" style="margin:0 0 8px">Los permisos de las consolas los decide una lista blanca: editar el repositorio, pasar las pruebas y hacer commit en su rama, sí; subir a la rama principal, fusionar, borrar (salvo en la carpeta temporal de Claude Code), desplegar o tocar otra máquina, no: queda en Inicio, en "Esto espera tu sí"; lo demás te lo pregunta en su consola. Protege de errores, no de un agente que quiera saltársela: las pruebas que se permiten ejecutan código del repositorio, y ese código lo puede cambiar el agente. Cambiar la configuración de los agentes (<code>.claude/</code>, <code>.codex/</code>, <code>.gemini/</code>, <code>.mcp.json</code>) siempre te espera.</p>
+    <label><span class="calc">Minutos sin tocar el ordenador para encenderlo</span><input name="minutos" type="number" min="1" max="240" required value="${esc(String(a.minutos ?? 15))}"></label>
     <label><span class="calc">Tope de uso de la ventana de 5 horas, en %</span><input name="tope" type="number" min="1" max="100" required value="${esc(String(a.tope ?? 80))}"></label>
     <label><span class="calc">Horario: una franja por línea, días y horas. Por ejemplo <code>L-V 22:00-07:00</code>, <code>S,D 00:00-24:00</code> o <code>todos 14:00-16:00</code>. Vacío, sin horario.</span><textarea name="horario" rows="3" style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px">${esc(horarioTexto(a.horario))}</textarea></label>
     <div class="fila"><button class="b prim" value="guardar">Guardar</button><span class="calc" id="msg-desat"></span></div></form></div>`;
@@ -4098,6 +4207,24 @@ function permisosDes(p) {
     ${p.negados?.length ? `<p style="margin:0">Negó ${pl(p.negados.length, 'cosa', 'cosas')} que nunca se hacen sin ti:</p><ul class="lista">${ult(p.negados)}</ul>` : ''}
     ${p.parados?.length ? `<p style="margin:0">${pl(p.parados.length, 'cosa quedó', 'cosas quedaron')} esperando tu permiso:</p><ul class="lista">${ult(p.parados)}</ul>` : ''}`;
 }
+/* "Esto espera tu sí": lo que el modo desatendido negó. Con el sí se le escribe al agente en su consola. */
+function tarjetaEsperan() {
+  const l = S.des?.esperan || []; if (!S.vivo || !l.length || S.puerta === 'aparato') return '';
+  return `<div class="tarjeta desat espera-si" style="margin-top:12px"><h3>Esto espera tu sí <span class="calc">${l.length}</span></h3>
+    <p class="calc" style="margin:0">Lo quisieron hacer los agentes mientras no estabas. Con "Sí, hazlo" se lo digo al suyo, en su consola.</p>
+    <ul class="lista">${[...l].reverse().map(x => `<li><div><span class="calc">${esc(cuandoT(x.t))} · ${esc(x.titulo || 'Consola ' + x.consola)}${x.sis ? ' · ' + esc(nomSisC(x.sis)) : ''}</span><br><b>${esc(x.porque || '')}</b><pre>${esc(x.orden || x.que)}</pre></div>
+      <div class="fila">${x.aprobado ? '<span class="calc">Aprobado: se lo digo en cuanto su consola esté abierta y esperando.</span>' : `<button class="b prim" data-espera-si="${x.id}">Sí, hazlo</button>`}<button class="b" data-espera-no="${x.id}">${x.aprobado ? 'Déjalo' : 'No'}</button></div></li>`).join('')}</ul></div>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest?.('[data-espera-si], [data-espera-no]'); if (!b) return;
+  const si = b.dataset.esperaSi !== undefined; b.disabled = true;
+  try {
+    // Decir que sí es estar delante: con el modo encendido, se lo volvería a negar.
+    if (si && S.des?.activo) await cambiarDes(false);
+    const r = await fetch('/api/desatendido', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({espera: +(si ? b.dataset.esperaSi : b.dataset.esperaNo), si})});
+    if (r.ok) { S.des = await r.json(); pintarBtnDes(); if (S.inicio) pintarInicio(); } else { b.disabled = false; toast('No se pudo.'); }
+  } catch { b.disabled = false; toast('No se pudo: no hay servidor de PactoCode.'); }
+});
 /* Consolas abiertas cuyo agente no tiene los ganchos de la lista blanca: en desatendido te preguntarán todo. */
 function sinListaDes() {
   const l = S.desSin || []; if (!l.length || S.puerta === 'aparato') return '';
@@ -4373,7 +4500,7 @@ async function abrirCons(que) {
     S.cons = await (await fetch('/api/terminales')).json(); pintarCons();
   } catch (e) { toast('No se pudo abrir la consola: ' + e.message); }
 }
-$('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden; $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); leerBarras(); });
+$('#btn-cons').addEventListener('click', () => { const v = $('#cons').hidden || enSuelta(); $('#cons').hidden = !v; $('#btn-cons').setAttribute('aria-expanded', v); if (v) { $('#pets').hidden = true; $('#btn-pets').setAttribute('aria-expanded', false); } pintarCons(); leerBarras(); });
 $('#cons-tabs').addEventListener('click', async e => {
   const n = e.target.closest('[data-cons-nueva]'); if (n) return n.dataset.consNueva === 'tarea' ? pedirTarea(consSis()) : abrirCons(n.dataset.consNueva);
   if (e.target.closest('[data-cons-conectar]')) return conectarAgente(consSis());
@@ -4436,7 +4563,13 @@ tirador($('#tirador-cons'), {clave: 'pactocode.altoCons', prop: '--alto-cons', e
   // Lo más alto: lo que deja libre la barra de arriba y el resto de la franja (su fila, el aviso, las peticiones abiertas).
   max: () => Math.max(120, innerHeight - $('.top').offsetHeight - ($('#franja').scrollHeight - $('#cons-area').getBoundingClientRect().height) - 8),
   medir: () => $('#cons-area').getBoundingClientRect().height, despues: ajustarCons});
-$('#btn-pets').addEventListener('click', () => { const v = $('#pets').hidden; $('#pets').hidden = !v; $('#btn-pets').setAttribute('aria-expanded', v); if (v) $('#txt-pet').focus(); });
+// En la ventana suelta (?vista=franja) consolas y peticiones se turnan a todo el alto: siempre se ve una de las dos.
+const enSuelta = () => document.body.classList.contains('vista-franja');
+function verPets(v) {
+  $('#pets').hidden = !v; $('#btn-pets').setAttribute('aria-expanded', v);
+  if (enSuelta()) { $('#cons').hidden = v; $('#btn-cons').setAttribute('aria-expanded', !v); if (!v) { pintarCons(); leerBarras(); } }
+}
+$('#btn-pets').addEventListener('click', () => { const v = $('#pets').hidden; verPets(v); if (v) $('#txt-pet').focus(); });
 $('#form-pet').addEventListener('submit', async e => {
   e.preventDefault(); const t = $('#txt-pet').value.trim(); if (!t) return;
   await pedir('libre', t + (S.sel ? ` (mirando la pieza ${S.sel})` : '')); $('#txt-pet').value = '';
@@ -4520,7 +4653,7 @@ async function pedir(tipo, texto, refDada) {
   if (igual) {
     const c = igual.recogida ? null : colaDe(igual);
     toast(igual.recogida ? `Ya la tiene ${igual.recogida.por}: no hace falta pedirla otra vez.` : `Ya está en la cola (puesto ${c.pos}): la recogerá la primera consola libre.`);
-    $('#pets').hidden = false; $('#btn-pets').setAttribute('aria-expanded', true);
+    verPets(true);
     return;
   }
   try {

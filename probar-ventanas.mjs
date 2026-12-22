@@ -28,7 +28,7 @@ fs.mkdirSync(path.join(datos, 'modelos'), {recursive: true}); fs.mkdirSync(proy)
 fs.writeFileSync(path.join(datos, 'modelos', 'uno.json'), JSON.stringify({
   version: 1, sistema: {id: 'uno', nombre: 'Uno', que: 'Proyecto de prueba.', fuente: {ruta: proy}},
   capas: [{id: 'c', nombre: 'Todo'}], piezas: [{id: 'p', nombre: 'Pieza', tipo: 'modulo', capa: 'c', que: 'Algo.'}],
-  conexiones: [], datos: [], promesas: [], roles: [], recorridos: [], cambios: [], hallazgos: [], alertas: [], tareas: [], mediciones: [],
+  conexiones: [], datos: [], promesas: [], roles: [], recorridos: [], cambios: [], hallazgos: [{tipo: 'seguridad', gravedad: 'alta', piezas: ['p'], estado: 'abierto', verificado: true, frase: 'Hay un secreto escrito en uno/docker/chirpstack/configuration/chirpstack/region_con_un_nombre_larguisimo_y_sin_espacios.toml (una clave).'}], alertas: [], tareas: [], mediciones: [],
 }));
 
 const libre = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -79,6 +79,11 @@ const FRANJA_AQUI = `!document.getElementById('franja').hidden && !document.body
 await P.cdp('Page.navigate', {url: U + '/#inicio'});
 comprobar(await P.hasta(`typeof S !== 'undefined' && S.vivo && !document.getElementById('btn-cons').hidden`, 15000), 'la principal abre en vivo');
 
+// En Inicio, una ruta larga sin espacios se parte: ni se sale de su fila ni se mete bajo el botón.
+comprobar(await P.hasta(`[...document.querySelectorAll('.ini-i>span')].some(e => e.textContent.includes('larguisimo'))`), 'el problema de la ruta larga sale en Inicio');
+comprobar(await P.ev(`[...document.querySelectorAll('.ini-i')].every(li => [...li.children].every(e => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === 'inline') && li.scrollWidth <= li.clientWidth + 1)`), 'en Inicio el texto no se sale de su fila');
+if (process.env.CAPTURA) fs.writeFileSync(process.env.CAPTURA, Buffer.from((await P.cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+
 // Una shell en las consolas de la principal.
 await P.ev(`document.getElementById('btn-cons').click()`);
 await P.hasta(`!!document.querySelector('[data-cons-nueva="shell"]')`);
@@ -96,6 +101,18 @@ comprobar((await P.ev(`document.getElementById('franja-tira')?.textContent || ''
 comprobar(await P.hasta(`Object.keys(TERMS).length === 0`), 'la principal suelta sus consolas');
 comprobar(Sx && await Sx.hasta(`document.body.classList.contains('vista-franja') && !document.getElementById('cons').hidden && !!TERMS[${idCons}]`, 15000), 'la suelta enseña las consolas, con la shell conectada');
 comprobar(Sx && await Sx.hasta(`!!document.querySelector('#cons-area .xterm') && document.getElementById('cons-area').getBoundingClientRect().height > 300`), 'en la suelta las consolas son altas');
+const SOLO = (si, no) => `!document.getElementById('${si}').hidden && document.getElementById('${no}').hidden && document.getElementById('btn-${si}').getAttribute('aria-expanded') === 'true' && document.getElementById('btn-${no}').getAttribute('aria-expanded') === 'false'`;
+const clic = id => Sx.ev(`document.getElementById('${id}').click()`);
+await clic('btn-cons');
+comprobar(await Sx.ev(SOLO('cons', 'pets')), 'en la suelta, «Consolas» no la deja vacía');
+await clic('btn-pets');
+comprobar(await Sx.ev(SOLO('pets', 'cons')), '«Peticiones» ocupa el sitio de las consolas');
+comprobar(await Sx.ev(`(() => { const r = document.getElementById('txt-pet').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && document.getElementById('franja').scrollTop === 0; })()`), 'el cuadro para pedir se ve entero');
+await clic('btn-pets');
+comprobar(await Sx.ev(SOLO('cons', 'pets')), 'otro clic en «Peticiones» vuelve a las consolas');
+await clic('btn-pets'); await clic('btn-cons');
+comprobar(await Sx.ev(SOLO('cons', 'pets')), '«Consolas» cierra las peticiones');
+comprobar(await Sx.hasta(`document.querySelector('#cons-area .xterm')?.getBoundingClientRect().height > 300`), 'y la consola recupera su tamaño');
 const viva = async () => (await (await fetch(U + '/api/terminales')).json()).some(t => t.id === idCons && t.viva);
 comprobar(await viva(), 'la shell sigue viva');
 
@@ -115,7 +132,9 @@ comprobar(await P.hasta(TIRA), 'tras recargar, la principal sigue con la tira');
 // 4. Devolver desde la principal.
 await P.ev(`document.querySelector('#franja-tira [data-devolver]').click()`);
 comprobar(await P.hasta(FRANJA_AQUI), '«Devolver» trae la franja abajo');
-comprobar(!await buscarSuelta(3000), '«Devolver» cierra la suelta');
+let cerrada = false;
+for (let i = 0; i < 30 && !cerrada; i++) { cerrada = !(await paginas()).some(p => p.url.includes('vista=franja')); if (!cerrada) await espera(100); }
+comprobar(cerrada, '«Devolver» cierra la suelta');
 await P.ev(`location.hash = '#inicio'`);
 await P.ev(`if (document.getElementById('cons').hidden) document.getElementById('btn-cons').click()`);
 comprobar(await P.hasta(`!!TERMS[${idCons}]`), 'la shell se vuelve a conectar en la principal');
@@ -150,7 +169,7 @@ await P.ev(`location.hash = '#uno'`); await P.hasta(`S.sis === 'uno' && !S.inici
 const antes = (await paginas()).length;
 await P.ev(`document.getElementById('btn-ventana').click()`);
 let nueva = null;
-for (let i = 0; i < 40 && !nueva; i++) { const l = await paginas(); if (l.length > antes) nueva = l.find(p => p.id !== P.id && !p.url.includes('vista=franja')); await espera(150); }
+for (let i = 0; i < 40 && !nueva; i++) { const l = await paginas(); if (l.length > antes) nueva = l.find(p => p.id !== P.id && p.url.startsWith(U) && !p.url.includes('vista=franja')); await espera(150); }
 const hashP = await P.ev(`location.hash`);
 comprobar(!!nueva && hashP.startsWith('#uno') && nueva.url.endsWith(hashP), '«Nueva ventana» abre otra PactoCode en el mismo proyecto', `${nueva?.url} frente a ${hashP}`);
 

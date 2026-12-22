@@ -5,8 +5,8 @@
 //! - **Se permite** editar ficheros del repositorio de la consola, leerlos, pasar las pruebas y compilar, mirar git y
 //!   hacer commit en una rama que no sea la principal, y las herramientas de PactoCode.
 //! - **Se niega**, con un mensaje para que el agente siga con otra cosa: subir a la rama principal o a la fuerza,
-//!   fusionar, borrar, desplegar, tocar otra máquina, reiniciar servicios, privilegios y saltarse los ganchos de git
-//!   (también el horario).
+//!   fusionar, borrar (salvo en la carpeta temporal de Claude Code), desplegar, tocar otra máquina, reiniciar servicios, privilegios y saltarse los ganchos de git
+//!   (también el horario). Queda en "Esto espera tu sí", en Inicio, para aprobarlo al volver.
 //! - **Lo demás se queda parado** esperando a la persona, como siempre, y sale en el resumen al volver. También cambiar
 //!   la configuración de los agentes (`.claude/`, `.codex/`, `.gemini/`, `.mcp.json`), con la que podrían darse más
 //!   permisos o quitarse estos ganchos.
@@ -48,6 +48,7 @@ impl Sitio {
 }
 
 const NEGAR_FINAL: &str = "En modo desatendido no se hace: queda para cuando vuelva la persona. Sigue con otra cosa o termina tu turno y explica qué falta.";
+
 
 /// La decisión para una herramienta del agente con su entrada.
 pub fn decidir(herramienta: &str, entrada: &Value, s: &Sitio) -> Decision {
@@ -258,13 +259,90 @@ fn tiene(a: &[String], op: &[&str]) -> bool {
     a.iter().any(|w| op.contains(&w.as_str()))
 }
 
+/// ¿Borra solo dentro de una carpeta temporal de Claude Code (`/tmp/claude-<usuario>/…/scratchpad/`)? Las rutas, enteras y
+/// sin `..`; comodines, solo en el último nombre. Un enlace que saque de ahí no cuenta como dentro.
+fn borra_temporales(a: &[String]) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(yo) = std::fs::metadata("/proc/self").map(|m| m.uid()) else { return false };
+    let base = PathBuf::from(format!("/tmp/claude-{yo}"));
+    // De otra persona, o un enlace a otro sitio: no es la de Claude Code.
+    if !std::fs::symlink_metadata(&base).is_ok_and(|m| m.is_dir() && m.uid() == yo) {
+        return false;
+    }
+    let es_temporal = |w: &str| {
+        let recta = w.trim_end_matches('/');
+        let p = Path::new(recta);
+        let (Some(madre), Some(nombre)) = (p.parent(), p.file_name().and_then(|n| n.to_str())) else { return false };
+        let raro = |t: &str| t.contains(|c: char| "$`~{}[]()<>\\".contains(c));
+        if !p.is_absolute() || raro(w) || w.split('/').any(|c| c == "..") || madre.to_string_lossy().contains(['*', '?']) {
+            return false;
+        }
+        // `enlace/` borraría lo que hay al otro lado; y `*/`, igual.
+        if recta != w && (nombre.contains(['*', '?']) || std::fs::symlink_metadata(p).is_ok_and(|m| m.is_symlink())) {
+            return false;
+        }
+        madre.canonicalize().is_ok_and(|r| r.strip_prefix(&base).is_ok_and(|r| r.components().any(|c| c.as_os_str() == "scratchpad")))
+    };
+    let (ops, rutas): (Vec<&String>, Vec<&String>) = a.iter().filter(|w| *w != "2>/dev/null").partition(|w| w.starts_with('-'));
+    let op_vale = |w: &String| ["--recursive", "--force", "--verbose"].contains(&w.as_str()) || (w.len() > 1 && w[1..].chars().all(|c| "rRfvd".contains(c)));
+    ops.into_iter().all(op_vale) && !rutas.is_empty() && rutas.into_iter().all(|w| es_temporal(w))
+}
+
+/// La orden con las variables que se ponen al principio (`S=/tmp/…; rm "$S/x"`) cambiadas por su valor, para saber a qué
+/// ruta llevan. Solo las que valen una ruta literal, se ponen antes que nada y no se vuelven a nombrar sin `$`.
+fn con_variables(c: &str) -> String {
+    let nombre = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
+    let mut resto = c.trim_start();
+    let mut vars: Vec<(String, String)> = vec![];
+    loop {
+        let t = resto.strip_prefix("export ").unwrap_or(resto).trim_start();
+        let n: String = t.chars().take_while(|ch| nombre(*ch)).collect();
+        let Some(v) = t[n.len()..].strip_prefix('=').filter(|_| !n.is_empty()) else { break };
+        let valor: String = v.chars().take_while(|ch| nombre(*ch) || "/.-".contains(*ch)).collect();
+        let sigue = v[valor.len()..].trim_start_matches([' ', '\t']);
+        // Detrás ha de acabar la orden: `S=x orden` no la deja puesta, y `S=x | …` la pone en otra shell.
+        let Some(sigue) = sigue.strip_prefix("&&").or_else(|| sigue.strip_prefix(';')).or_else(|| sigue.strip_prefix('\n')) else { break };
+        if valor.starts_with('/') {
+            vars.push((n, valor));
+        }
+        resto = sigue.trim_start();
+    }
+    let mut c = c.to_string();
+    for (n, valor) in vars {
+        let suelta = |i: usize| {
+            let antes = c[..i].chars().next_back();
+            let despues = c[i + n.len()..].chars().next();
+            !antes.is_some_and(|x| nombre(x) || x == '$') && !c[..i].ends_with("${") && !despues.is_some_and(nombre)
+        };
+        if c.match_indices(&n).filter(|(i, _)| suelta(*i)).count() != 1 {
+            continue;
+        }
+        let mut s = c.replace(&format!("${{{n}}}"), &valor);
+        let con = format!("${n}");
+        let mut desde = 0;
+        while let Some(i) = s[desde..].find(&con).map(|i| i + desde) {
+            if s[i + con.len()..].chars().next().is_some_and(nombre) {
+                desde = i + con.len();
+            } else {
+                s.replace_range(i..i + con.len(), &valor);
+                desde = i + valor.len();
+            }
+        }
+        c = s;
+    }
+    c
+}
+
 /// Lo que nunca se hace en desatendido, en una parte de la orden. Devuelve qué es.
 fn nunca(p: &[String], s: &Sitio) -> Option<&'static str> {
+    // `do rm …`, `then git push …`: lo que va dentro de un bucle o de un if también cuenta.
+    let p = &p[p.iter().take_while(|w| ["do", "then", "else", "elif", "if", "while", "until", "!"].contains(&w.as_str())).count()..];
     let (p, _) = sin_prefijos(p);
     let (cmd, a) = p.split_first()?;
     let cmd = nombre_base(cmd);
     match cmd {
         "sudo" | "su" | "doas" | "pkexec" => Some("Usar privilegios de administrador"),
+        "rm" | "rmdir" if borra_temporales(a) => None,
         "rm" | "rmdir" | "shred" | "unlink" | "truncate" | "dd" | "srm" => Some("Borrar ficheros"),
         c if c.starts_with("mkfs") => Some("Borrar ficheros"),
         "find" if tiene(a, &["-delete"]) || a.windows(2).any(|w| w[0].starts_with("-exec") && ["rm", "shred"].contains(&nombre_base(&w[1]))) => Some("Borrar ficheros"),
@@ -375,6 +453,7 @@ fn permitido(p: &[String], s: &Sitio) -> bool {
         (b.contains("probar") || b.contains("test") || b.contains("prueba")) && dentro(w, s)
     };
     match nombre_base(cmd) {
+        "rm" | "rmdir" => borra_temporales(&a.iter().map(|w| w.to_string()).collect::<Vec<_>>()),
         "cd" => a.len() == 1 && dentro(a[0], s),
         "ls" | "cat" | "head" | "tail" | "wc" | "grep" | "rg" | "sort" | "uniq" | "diff" | "echo" | "printf" | "pwd" | "true" | "false" | "test" | "[" | "which" | "file" | "stat" | "du" | "tree" | "jq" | "cut" | "tr" | "basename" | "dirname" | "realpath" | "date" | "nl" | "column" | "comm" | "cmp" | "md5sum" | "sha256sum" => a.iter().all(en_repo),
         "sed" => !a.iter().any(|w| w.starts_with("-i") || w.starts_with("--in-place")) && a.first() == Some(&"-n") && a.iter().all(en_repo),
@@ -429,7 +508,7 @@ fn shell(c: &str, s: &Sitio) -> Decision {
         return Decision::Negar(format!("Saltarse el horario de git. {NEGAR_FINAL}"));
     }
     // Lo prohibido se busca también dentro de $( ), ` `, ( ) y bash -c "…": se abren y se vuelve a mirar.
-    let abierto: String = c.chars().map(|ch| if "()`{}".contains(ch) { ';' } else { ch }).collect();
+    let abierto: String = con_variables(c).chars().map(|ch| if "()`{}".contains(ch) { ';' } else { ch }).collect();
     let abierto = abierto.replace("$;", ";");
     let Some(ps) = partes(&abierto) else { return Decision::Parar };
     for p in &ps {
@@ -502,7 +581,14 @@ pub fn responder(e: &Estado, v: &Value) -> Option<Value> {
     let cwd_ag = entrada["cwd"].as_str().map(PathBuf::from).and_then(|c| c.canonicalize().ok()).filter(|c| c.starts_with(&raiz)).unwrap_or_else(|| raiz.clone());
     let s = Sitio { raiz, cwd: cwd_ag, rama, principales };
     let herramienta = entrada["tool_name"].as_str().unwrap_or("");
-    let d = decidir(herramienta, &entrada["tool_input"], &s);
+    let mut d = decidir(herramienta, &entrada["tool_input"], &s);
+    if let Decision::Negar(m) = &mut d {
+        let (motivo, desde) = e.desatendido.motivo(e)?;
+        *m = format!("{m} {}", por_que(&motivo, &hora(desde)));
+        let orden = orden_de(&entrada["tool_input"]["command"]).unwrap_or_else(|| resumen(herramienta, &entrada["tool_input"]));
+        e.desatendido.esperar(e, json!({"consola": id, "sesion": entrada["session_id"], "titulo": t["titulo"], "sis": t["sis"], "que": resumen(herramienta, &entrada["tool_input"]),
+            "orden": orden.chars().take(8000).collect::<String>(), "porque": m.split(". ").next().unwrap_or(""), "t": crate::servidor::ts()}));
+    }
     let que = json!({"consola": id, "titulo": t["titulo"], "sis": t["sis"], "que": resumen(herramienta, &entrada["tool_input"]), "t": crate::servidor::ts(),
         "porque": match &d { Decision::Negar(m) => m.split(". ").next().unwrap_or("").to_string(), _ => String::new() }});
     match (&d, evento) {
@@ -512,6 +598,23 @@ pub fn responder(e: &Estado, v: &Value) -> Option<Value> {
         _ => {}
     }
     salida(agente, evento, &d)
+}
+
+/// Lo que se añade al negar, para que el agente se lo pueda contar a la persona.
+fn por_que(motivo: &str, hora: &str) -> String {
+    let m = match motivo {
+        "bloqueo" => "se bloqueó la pantalla".to_string(),
+        "inactividad" => "llevaba un rato sin tocar el ordenador".into(),
+        "horario" => "es la hora de su horario".into(),
+        "manual" => "lo encendió la persona".into(),
+        otro => format!("lo encendió la persona desde el {otro}"),
+    };
+    format!("El modo está encendido desde las {hora} ({m}). Lo negado queda apuntado en PactoCode, en Inicio, \"Esto espera tu sí\". Si la persona te escribe ahora, díselo: se apaga con \"Ya estoy aquí\", encima de las consolas. No busques otra forma de hacerlo.")
+}
+
+fn hora(t: u64) -> String {
+    let o = nucleo::orden("date").arg("-d").arg(format!("@{t}")).arg("+%H:%M").output();
+    o.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
 }
 
 /// Las consolas abiertas cuyo agente no tiene puestos los ganchos de la lista blanca en su cuenta: en desatendido,
@@ -597,7 +700,7 @@ mod pruebas {
     fn lo_prohibido_se_niega() {
         let (_t, s) = sitio("tarea/x");
         for c in ["git push origin main", "git push origin HEAD:main", "git push -f origin tarea/x", "git push --force-with-lease", "gh pr merge 12 --merge", "rm -rf target",
-            "cargo test && rm x", "echo $(rm -rf /)", "bash -c 'git push origin main'", "sudo apt install x", "ssh pegaso uptime", "git reset --hard HEAD~1",
+            "cargo test && rm x", "for f in a b; do rm $f; done", "if true; then git push origin main; fi", "echo $(rm -rf /)", "bash -c 'git push origin main'", "sudo apt install x", "ssh pegaso uptime", "git reset --hard HEAD~1",
             "git clean -fd", "git branch -D vieja", "git commit --no-verify -m x", "FREEMEM_LIBRE=1 git commit -m x", "systemctl --user restart pactocode", "git tag v1.0.0",
             "find . -name '*.o' -delete", "gh release create v1", "kubectl apply -f x.yaml", "git push origin :vieja", "git checkout -- ."] {
             assert!(negado(bash(c, &s)), "{c}");
@@ -606,6 +709,43 @@ mod pruebas {
         let (_t2, p) = sitio("main");
         assert!(negado(bash("git push", &p)));
         assert!(negado(bash("git merge tarea/x", &p)));
+    }
+
+    #[test]
+    fn borrar_solo_en_la_carpeta_temporal() {
+        use std::os::unix::fs::MetadataExt;
+        let (_t, s) = sitio("tarea/x");
+        let yo = std::fs::metadata("/proc/self").unwrap().uid();
+        let base = PathBuf::from(format!("/tmp/claude-{yo}"));
+        let habia = base.exists();
+        let caja = base.join(format!("prueba-permisos-{}", std::process::id()));
+        let t = caja.join("scratchpad");
+        std::fs::create_dir_all(t.join("sub")).unwrap();
+        std::os::unix::fs::symlink("/etc", t.join("fuera")).unwrap();
+        let d = t.display().to_string();
+        for c in [format!("rm {d}/a.png"), format!("rm -rf {d}/sub {d}/b"), format!("rm -f {d}/*.png"), format!("rm -rf {d}/fuera"), format!("rmdir {d}/sub")] {
+            assert_eq!(bash(&c, &s), Decision::Permitir, "{c}");
+        }
+        for c in [format!("S={d}; rm -rf \"$S/sub\""), format!("S={d} && cd src && rm ${{S}}/a"), format!("export S={d}\nrm $S/a")] {
+            assert!(!negado(bash(&c, &s)), "{c}");
+        }
+        for c in [format!("rm -rf {d}"), format!("rm {d}/../x"), format!("rm {d}/a src/a.rs"), format!("rm -rf {d}/fuera/x"), format!("rm -rf {d}/fuera/"), format!("rm {d}/*/a"),
+            format!("rm -rf {}/otra", caja.display()), "rm -rf /tmp/x".into(), format!("rm {d}/$X"), format!("cd / && S={d}; rm $S/a"), format!("S={d}; S=/etc; rm $S/a"),
+            format!("S={d}; for S in /etc; do rm $S/a; done"), format!("S={d} true; rm $S/a"), format!("S={d} | true; rm $S/a"), format!("rm --no-preserve-root {d}/a"), "S=/etc; rm $S/a".into(),
+            format!("rm {d}/a && rm -rf target"), format!("shred {d}/a")] {
+            assert!(negado(bash(&c, &s)), "{c}");
+        }
+        std::fs::remove_dir_all(&caja).unwrap();
+        if !habia {
+            let _ = std::fs::remove_dir(&base);
+        }
+    }
+
+    #[test]
+    fn al_negar_se_dice_por_que() {
+        let m = por_que("bloqueo", "12:43");
+        assert!(m.contains("12:43") && m.contains("se bloqueó la pantalla") && m.contains("Ya estoy aquí"));
+        assert!(por_que("móvil: Pixel", "9:00").contains("desde el móvil: Pixel"));
     }
 
     #[test]

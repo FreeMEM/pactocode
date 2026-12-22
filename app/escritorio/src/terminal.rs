@@ -23,6 +23,21 @@ const MEMORIA: usize = 400_000;
 
 #[cfg(test)]
 mod pruebas {
+
+    #[test]
+    fn solo_se_ensenan_imagenes_de_verdad() {
+        let d = std::env::temp_dir().join(format!("pactocode-imagen-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (png, falsa) = (d.join("a.png"), d.join("b.png"));
+        std::fs::write(&png, b"\x89PNG\r\n\x1a\n1234resto").unwrap();
+        std::fs::write(&falsa, "un secreto con nombre de imagen").unwrap();
+        let (b, tipo, _) = super::imagen_de(png.to_str().unwrap()).unwrap();
+        assert_eq!((tipo, &b[..]), ("image/png", &b"\x89PNG\r\n\x1a\n1234resto"[..]));
+        assert!(super::imagen_de(falsa.to_str().unwrap()).is_none());
+        assert!(super::imagen_de(d.to_str().unwrap()).is_none() && super::imagen_de("a.png").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn reconoce_utf8() {
         for l in ["es_ES.UTF-8", "C.utf8", "en_US.UTF-8@euro"] {
@@ -270,6 +285,38 @@ fn repartir(e: &Estado, consolas: &Value) {
             std::thread::sleep(Duration::from_millis(300));
             let _ = hablar(&e.datos, &json!({"op": "escribir", "id": t["id"], "texto": "\r"}));
             e.recogida(&[id], t["pid"].as_u64().unwrap_or(0) as u32);
+        }
+    }
+}
+
+/// La consola abierta de algo que esperaba el sí de la persona: la que tiene su sesión (puede haber cambiado de número
+/// tras reabrirse) o, si no, la del mismo número, proyecto y título.
+pub fn consola_de_espera(e: &Estado, x: &Value) -> Option<Value> {
+    let lista = e.terminales.lista();
+    let por = |id: u64| lista.as_array()?.iter().find(|t| t["id"].as_u64() == Some(id) && t["viva"] == true).cloned();
+    x["sesion"].as_str().filter(|s| !s.is_empty())
+        .and_then(|s| leer_abiertas(e).iter().find(|a| a["sesion"] == s).and_then(|a| a["id"].as_u64())).and_then(por)
+        .or_else(|| por(x["consola"].as_u64()?).filter(|t| t["sis"] == x["sis"] && t["titulo"] == x["titulo"]))
+}
+
+/// Le dice a cada agente lo que la persona ha aprobado de lo que el modo desatendido le negó, en cuanto esté esperando.
+pub fn decir_aprobadas(e: &Estado) {
+    // Una vuelta a la vez: la del hilo y la del botón podrían decirlo dos veces.
+    static TURNO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _t = TURNO.lock().unwrap_or_else(|x| x.into_inner());
+    let mut usadas = std::collections::HashSet::new();
+    for x in e.desatendido.aprobadas(e) {
+        let (Some(id), Some(t)) = (x["id"].as_u64(), consola_de_espera(e, &x)) else { continue };
+        if usadas.contains(&t["id"].as_u64()) || estado_consola(e, &t).as_deref() != Some("esperando") {
+            continue;
+        }
+        usadas.insert(t["id"].as_u64());
+        let orden: String = x["orden"].as_str().unwrap_or("").chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').collect();
+        let texto = format!("Apruebo esto, que el modo desatendido te negó. Hazlo ahora, solo esto, si sigue haciendo falta; si la situación ha cambiado, dímelo antes.\n\n{orden}");
+        if hablar(&e.datos, &json!({"op": "escribir", "id": t["id"], "texto": format!("\x1b[200~{texto}\x1b[201~")})).is_ok() {
+            std::thread::sleep(Duration::from_millis(300));
+            let _ = hablar(&e.datos, &json!({"op": "escribir", "id": t["id"], "texto": "\r"}));
+            e.desatendido.decidir_espera(e, id, false);
         }
     }
 }
@@ -704,6 +751,33 @@ pub fn pegar_imagen(e: &Estado, id: u64, ext: &str, datos: &[u8]) -> Result<Stri
         Some(err) => Err(err.to_string()),
         None => Ok(ruta),
     }
+}
+
+/// Una imagen del disco por su ruta entera (o desde `~/`): sus bytes, su tipo y cuándo cambió. Solo si por dentro es un
+/// PNG, JPEG, GIF o WebP de verdad, diga lo que diga su nombre: así no sirve para leer otra cosa.
+pub fn imagen_de(ruta: &str) -> Option<(Vec<u8>, &'static str, u128)> {
+    use std::io::Read;
+    let ruta = match ruta.strip_prefix("~/") {
+        Some(r) => std::path::PathBuf::from(std::env::var_os("HOME")?).join(r),
+        None => std::path::PathBuf::from(ruta),
+    };
+    let m = std::fs::metadata(&ruta).ok()?;
+    if !ruta.is_absolute() || !m.is_file() || m.len() > 30 << 20 {
+        return None;
+    }
+    let mut f = std::fs::File::open(&ruta).ok()?;
+    let mut b = Vec::new();
+    (&mut f).take(12).read_to_end(&mut b).ok()?;
+    let tipo = match &b[..] {
+        [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, ..] => "image/png",
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P'] => "image/webp",
+        _ => return None,
+    };
+    f.take(30 << 20).read_to_end(&mut b).ok()?;
+    let fecha = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+    Some((b, tipo, fecha))
 }
 
 pub fn cerrar(e: &Estado, id: u64) -> Result<Value, String> {
