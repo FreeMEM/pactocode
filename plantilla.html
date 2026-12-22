@@ -238,13 +238,16 @@ body.franja-ida #franja{display:none!important}
 #cons-area > div{position:absolute;inset:6px}
 #cons-area > div[hidden]{display:none}
 /* Las imágenes que nombra una consola: miniaturas arriba a la derecha, por encima del texto. */
-.cons-imgs{position:absolute;top:6px;right:20px;z-index:6;display:flex;flex-direction:column;gap:8px;width:min(300px,45%)}
-.cons-img{position:relative;margin:0;background:var(--card);color:var(--ink);border:1px solid var(--claude);border-radius:10px;overflow:hidden;box-shadow:0 6px 20px #0008}
-.cons-img .ver{display:block;width:100%;padding:0;border:0;background:#0006;cursor:zoom-in}
-.cons-img img{display:block;width:100%;max-height:170px;object-fit:contain}
-.cons-img figcaption{padding:4px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cons-img .cuantas{position:absolute;top:4px;left:4px;padding:3px 9px;border-radius:99px;background:#000a;color:#fff;font-size:12px;font-weight:600;pointer-events:none}
-.cons-img .t-x{position:absolute;top:4px;right:4px;width:28px;height:28px;border:0;border-radius:99px;background:#000a;color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.cons-imgs{position:absolute;inset:0;z-index:6;overflow:hidden;pointer-events:none}
+.cons-tira{position:absolute;display:flex;gap:6px}
+.cons-mini{position:relative;flex:none;height:100%;padding:0;border:1px solid var(--claude);border-radius:5px;overflow:hidden;background:#161b22;cursor:zoom-in;pointer-events:auto}
+.cons-mini:hover,.cons-mini:focus-visible{outline:2px solid var(--claude)}
+.cons-mini img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.cons-mini .mas{position:absolute;inset:0;display:grid;place-items:center;background:#000a;color:#fff;font-size:13px;font-weight:600}
+.cons-previa{position:absolute;z-index:7;width:min(420px,60%);margin:0;background:var(--card);color:var(--ink);border:1px solid var(--claude);border-radius:10px;overflow:hidden;box-shadow:0 6px 20px #0008;pointer-events:none}
+.cons-previa[hidden]{display:none}
+.cons-previa img{display:block;width:100%;max-height:260px;object-fit:contain;background:#0006}
+.cons-previa figcaption{padding:4px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dlg-imagen{width:auto;max-width:96vw;max-height:94vh}
 #dlg-imagen img{display:block;max-width:calc(96vw - 44px);max-height:calc(94vh - 130px);object-fit:contain;margin:auto}
 #dlg-imagen code{overflow-wrap:anywhere}
@@ -3890,8 +3893,8 @@ function pegarAparte(term, el, id, enviar) {
     enviar('\x16');
   }, true);
 }
-/* Imágenes en la consola: cuando un agente escribe la ruta de una captura, se enseña en miniatura encima de la consola, y
-   la ruta escrita se puede pulsar. Solo rutas enteras (/… o ~/…) sin espacios; el servidor comprueba que es una imagen. */
+/* Imágenes en la consola: cuando un agente escribe la ruta de una captura, sale en miniatura a la derecha de
+   esa línea, y la ruta escrita se puede pulsar. Las rutas seguidas comparten una tira. Solo rutas enteras (/… o ~/…) sin espacios; el servidor comprueba que es una imagen. */
 const RUTA_IMG = /(?:~|(?<![\w.~:/-]))\/[^\s"'`()<>|*?[\]{}]+?\.(?:png|jpe?g|gif|webp)(?![\w/-])/gi;
 const urlImg = (id, ruta, v = '') => `/api/terminal/imagen?id=${id}&ruta=${encodeURIComponent(ruta)}${v ? '&v=' + encodeURIComponent(v) : ''}`;
 // Las imágenes de cada consola, de la más vieja a la más nueva: por ellas se pasa al verlas en grande.
@@ -3922,6 +3925,8 @@ function rutasImagen(term, desde, hasta) {
     for (let c = 0; c < l.length; c++) { const x = l.getCell(c); if (!x.getWidth()) continue; const t = x.getChars() || ' '; for (let k = 0; k < t.length; k++) col.push(c); s += t; }
     const fin = s.trimEnd().length; return {s: s.slice(0, fin), col, sigue: l.isWrapped};
   };
+  // Pasado el final, getLine da la vuelta y repite las primeras.
+  hasta = Math.min(hasta, buf.length - 1);
   for (let y = Math.max(0, desde); y <= hasta; y++) {
     if (!buf.getLine(y)?.translateToString(true).includes('/')) continue;
     let s = ''; const pos = []; let z = y;
@@ -3943,42 +3948,90 @@ function rutasImagen(term, desde, hasta) {
 }
 function imagenesConsola(term, el, id) {
   const caja = document.createElement('div'); caja.className = 'cons-imgs'; el.appendChild(caja);
-  const vistas = new Map(); // ruta -> {v: cuándo cambió, t: cuándo se miró}
-  const lista = CAPTURAS[id] = []; let desde = Date.now(), reloj = 0;
+  const previa = document.createElement('figure'); previa.className = 'cons-previa'; previa.hidden = true; el.appendChild(previa);
+  const vistas = new Map(); // ruta -> {v: cuándo cambió ('': no es una imagen), t: cuándo se miró}
+  const lista = CAPTURAS[id] = []; let reloj = 0, pinta = 0;
+  const FONDO = 60, buenas = l => l.filter(r => !r.ruta.includes('/pegadas/pegada-'));
+  const mirarUna = async (ruta, vieja) => {
+    const antes = vistas.get(ruta); if (antes && Date.now() - antes.t < 5000) return;
+    vistas.set(ruta, {v: antes?.v, t: Date.now()});
+    let v = ''; try { const r = await fetch(urlImg(id, ruta), {method: 'HEAD'}); if (r.ok) v = r.headers.get('etag') || ''; } catch {}
+    vistas.set(ruta, {v, t: Date.now()});
+    if (v === antes?.v) return;
+    pintar(); if (!v) return;
+    // Una captura rehecha con el mismo nombre pasa a ser la última; la que se encuentra al subir va antes que las demás.
+    if (lista.includes(ruta)) lista.splice(lista.indexOf(ruta), 1);
+    if (vieja) lista.unshift(ruta); else lista.push(ruta);
+    if (lista.length > 50) vieja ? lista.pop() : lista.shift();
+    if (IMG?.id === id) contarImagen();
+  };
   const mirar = async () => {
-    reloj = 0;
-    // Lo que ya estaba en pantalla al conectar no salta: solo lo que llega después.
-    const nueva = Date.now() - desde > 2500, b = term.buffer.active;
-    const rutas = new Set(rutasImagen(term, b.baseY - 60, b.baseY + term.rows - 1).map(r => r.ruta).filter(r => !r.includes('/pegadas/pegada-')));
-    for (const ruta of rutas) {
-      const antes = vistas.get(ruta); if (antes && Date.now() - antes.t < 5000) continue;
-      vistas.set(ruta, {v: antes?.v, t: Date.now()});
-      let v = ''; try { const r = await fetch(urlImg(id, ruta), {method: 'HEAD'}); if (r.ok) v = r.headers.get('etag') || ''; } catch {}
-      vistas.set(ruta, {v, t: Date.now()});
-      if (!v || v === antes?.v) continue;
-      // Una captura rehecha con el mismo nombre pasa a ser la última.
-      if (lista.includes(ruta)) lista.splice(lista.indexOf(ruta), 1);
-      lista.push(ruta); if (lista.length > 50) lista.shift();
-      if (nueva) poner(ruta, v); else contarMini();
-      if (IMG?.id === id) contarImagen();
+    reloj = 0; const b = term.buffer.active;
+    for (const ruta of new Set(buenas(rutasImagen(term, b.baseY - FONDO, b.baseY + term.rows - 1)).map(r => r.ruta))) await mirarUna(ruta);
+  };
+  /* Las tiras van encima de xterm, en el hueco que dejan a la derecha las líneas de sus rutas (y una más arriba y abajo,
+     si está libre): la consola no puede abrir sitio entre sus líneas. Sin hueco no hay miniatura; queda la ruta. */
+  const tiras = () => {
+    const b = term.buffer.active, y0 = b.viewportY, grupos = [], ultimas = new Map();
+    const largo = y => { const l = y < b.length && b.getLine(y); return l ? l.translateToString(true).trimEnd().length : Infinity; };
+    for (const r of buenas(rutasImagen(term, y0 - 12, y0 + term.rows + 8))) {
+      const v = vistas.get(r.ruta);
+      if (v?.v) ultimas.set(r.ruta, {ruta: r.ruta, v: v.v, a: r.range.start.y - 1, z: r.range.end.y - 1});
+      else if (!v && r.range.start.y - 1 < b.baseY - FONDO) mirarUna(r.ruta, true);
     }
+    for (const r of [...ultimas.values()].sort((p, q) => p.a - q.a)) {
+      const g = grupos.at(-1);
+      if (g && (r.a <= g.z + 1 || (r.a === g.z + 2 && !largo(g.z + 1)))) { g.l.push(r); g.z = Math.max(g.z, r.z); } else grupos.push({l: [r], a: r.a, z: r.z});
+    }
+    return grupos.map(g => {
+      const hueco = a => { let x = 0; for (let y = a; y <= g.z; y++) x = Math.max(x, largo(y)); return x + 2; };
+      let a = g.a, x = hueco(a); if (term.cols - x < 8) x = hueco(a = g.z);
+      if (term.cols - x < 4) return null;
+      const libre = y => y >= 0 && largo(y) <= x - 2;
+      let z = g.z; if (libre(a - 1)) a--; if (libre(z + 1)) z++;
+      return {l: g.l, y: a - y0, filas: Math.min(z - a + 1, 7), x};
+    }).filter(Boolean);
   };
-  const contarMini = () => { const c = caja.querySelector('.cuantas'); if (c) { c.hidden = lista.length < 2; c.textContent = `${lista.length} capturas`; } };
-  // Una sola miniatura, la última: más taparían la consola.
-  const poner = (ruta, v) => {
-    const f = document.createElement('figure'); f.className = 'cons-img'; f.dataset.ruta = ruta; f.title = ruta;
-    f.innerHTML = `<button type="button" class="ver" aria-label="Ver en grande"><img alt="${esc(ruta)}" src="${esc(urlImg(id, ruta, v))}"></button><figcaption>${esc(ruta.split('/').pop())}</figcaption><button type="button" class="t-x" aria-label="Quitar la miniatura" title="Quitar">×</button><span class="cuantas" hidden></span>`;
-    caja.replaceChildren(f); contarMini();
+  const puestas = new Map();
+  const pintar = () => { pinta ||= setTimeout(() => {
+    pinta = 0; const sc = term.element?.querySelector('.xterm-screen'); if (!sc || el.hidden || !sc.offsetWidth) return;
+    const c = caja.getBoundingClientRect(), q = sc.getBoundingClientRect(), cw = q.width / term.cols, ch = q.height / term.rows, quedan = new Set();
+    for (const t of tiras()) {
+      const sitio = (term.cols - t.x) * cw; let h = t.filas * ch - 4, w = h * 1.5; if (w > sitio) { w = sitio; h = w / 1.5; }
+      const n = Math.min(t.l.length, Math.max(1, Math.floor((sitio + 6) / (w + 6)))), sobran = t.l.length - n;
+      const clave = JSON.stringify([n, t.l.map(r => [r.ruta, r.v])]); quedan.add(clave);
+      let d = puestas.get(clave);
+      if (!d) {
+        d = document.createElement('div'); d.className = 'cons-tira';
+        d.innerHTML = t.l.slice(0, n).map((r, i) => `<button type="button" class="cons-mini" data-ruta="${esc(r.ruta)}" data-v="${esc(r.v)}" aria-label="Ver en grande ${esc(r.ruta.split('/').pop())}"><img alt="" src="${esc(urlImg(id, r.ruta, r.v))}">${sobran && i === n - 1 ? `<span class="mas">+${sobran}</span>` : ''}</button>`).join('');
+        puestas.set(clave, d); caja.appendChild(d);
+      }
+      Object.assign(d.style, {left: q.left - c.left + t.x * cw + 'px', top: q.top - c.top + t.y * ch + 2 + 'px', height: h + 'px'});
+      for (const m of d.children) m.style.width = w + 'px';
+    }
+    for (const [k, d] of puestas) if (!quedan.has(k)) { if (d.matches(':hover')) previa.hidden = true; d.remove(); puestas.delete(k); }
+  }, 40); };
+  const asomar = e => {
+    const m = e.target.closest('.cons-mini'); if (!m) return;
+    previa.innerHTML = `<img alt="" src="${esc(urlImg(id, m.dataset.ruta, m.dataset.v))}"><figcaption>${esc(m.dataset.ruta.split('/').pop())}</figcaption>`;
+    previa.hidden = false;
+    const c = el.getBoundingClientRect(), b = m.getBoundingClientRect(), arriba = b.top - c.top > c.bottom - b.bottom;
+    Object.assign(previa.style, {left: Math.max(0, Math.min(b.left - c.left, c.width - previa.offsetWidth - 16)) + 'px',
+      top: arriba ? 'auto' : b.bottom - c.top + 6 + 'px', bottom: arriba ? c.bottom - b.top + 6 + 'px' : 'auto'});
   };
-  caja.addEventListener('mousedown', e => e.stopPropagation());
-  caja.addEventListener('click', e => { const f = e.target.closest('.cons-img'); if (!f) return; if (e.target.closest('.t-x')) f.remove(); else verImagen(id, f.dataset.ruta); });
+  caja.addEventListener('mouseover', asomar); caja.addEventListener('focusin', asomar);
+  for (const q of ['mouseout', 'focusout']) caja.addEventListener(q, () => { previa.hidden = true; });
+  caja.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); }); // el teclado sigue en la consola
+  caja.addEventListener('click', e => { const m = e.target.closest('.cons-mini'); if (m) { previa.hidden = true; verImagen(id, m.dataset.ruta); } });
+  // La rueda encima de una miniatura mueve la consola.
+  caja.addEventListener('wheel', e => { e.preventDefault(); term.element.querySelector('.xterm-screen').dispatchEvent(new WheelEvent('wheel', e)); }, {passive: false});
   // Con lo que escribe un agente al trabajar no para de llegar texto: se mira como mucho dos veces por segundo.
   term.onWriteParsed(() => { reloj ||= setTimeout(mirar, 500); });
+  term.onRender(pintar); term.onScroll(pintar); term.onResize(pintar);
   term.registerLinkProvider({provideLinks(y, cb) {
     const l = rutasImagen(term, y - 5, y - 1).filter(r => r.range.start.y <= y && r.range.end.y >= y);
     cb(l.length ? l.map(r => ({range: r.range, text: r.ruta, activate: () => verImagen(id, r.ruta)})) : undefined);
   }});
-  return () => { desde = Date.now(); };
 }
 $('#img-ant').addEventListener('click', () => pasarImagen(-1)); $('#img-sig').addEventListener('click', () => pasarImagen(1));
 $('#dlg-imagen').addEventListener('keydown', e => { const n = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (!n || e.ctrlKey || e.altKey || e.metaKey) return; e.preventDefault(); e.stopPropagation(); pasarImagen(n); });
@@ -4041,13 +4094,13 @@ function enchufar(t) {
      reinicia (systemctl --user restart pactocode, a menudo desde la propia consola), el WebSocket se cae pero la consola
      sigue: se vuelve a conectar sola. Al conectar, el proceso de las consolas manda antes lo que ya había en pantalla,
      así que la pantalla se limpia primero para no verlo dos veces. */
-  const imgsDesde = imagenesConsola(term, el, t.id);
+  imagenesConsola(term, el, t.id);
   let intento = 0, avisada = false;
   const conectar = () => {
     if (TERMS[t.id] !== x) return;
     const ws = x.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
     let abierta = false;
-    ws.onopen = () => { abierta = true; imgsDesde(); if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
+    ws.onopen = () => { abierta = true; if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
     ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
     ws.onclose = () => {
       if (TERMS[t.id] !== x || x.ws !== ws) return;

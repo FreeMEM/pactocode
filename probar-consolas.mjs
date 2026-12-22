@@ -136,7 +136,7 @@ comprobar(otra?.visible[1] < vista?.visible[1], 'la que se ve se estrecha con la
 comprobar(JSON.stringify(ultimo(t[0])) === JSON.stringify(otra?.visible), 'y su PTY también', JSON.stringify(t.map(ultimo)));
 comprobar(JSON.stringify(otra?.oculta) === JSON.stringify(ultimo(t[1])), 'la oculta sigue con el tamaño de su PTY', `oculta ${JSON.stringify(otra?.oculta)}, PTY ${JSON.stringify(ultimo(t[1]))}`);
 
-// 5. Imágenes: la ruta de una captura que escribe el agente sale en miniatura; lo que ya estaba al conectar, no.
+// 5. Imágenes: la ruta de una captura que escribe el agente sale en miniatura a la derecha de su línea.
 // CAPTURA=fichero.png guarda cómo se ve, con esa misma imagen de muestra (MUESTRA=imagen.png).
 const PNG = process.env.MUESTRA ? fs.readFileSync(process.env.MUESTRA) : Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const larga = path.join(tmp, 'captura-' + 'x'.repeat(150) + '.png'), corta = path.join(tmp, 'nueva.png'), falsa = path.join(tmp, 'falsa.png');
@@ -144,7 +144,7 @@ for (const f of ['vieja.png', 'nueva.png']) fs.writeFileSync(path.join(tmp, f), 
 fs.writeFileSync(larga, PNG); fs.writeFileSync(falsa, 'esto no es una imagen');
 const decir = t => { fs.writeFileSync(path.join(tmp, 'decir_'), t); fs.renameSync(path.join(tmp, 'decir_'), path.join(tmp, 'decir')); };
 // Los dos codex miran el mismo fichero: se repite hasta que lo dice el de la consola que se ve.
-const minis = `[...document.querySelectorAll('[data-term]:not([hidden]) .cons-img')].map(f => f.dataset.ruta)`;
+const minis = `[...document.querySelectorAll('[data-term]:not([hidden]) .cons-mini')].map(f => f.dataset.ruta)`;
 const decirHasta = async (t, expr) => { for (let i = 0; i < 12; i++) { decir(t); if (await hasta(expr, 1500)) return true; } return false; };
 await cdp('Page.reload');
 await hasta(`document.getElementById('btn-cons') && !document.getElementById('btn-cons').hidden`, 15000);
@@ -152,22 +152,32 @@ await ev(`document.getElementById('btn-cons').click()`);
 await hasta(`document.querySelectorAll('[data-term]').length === 2`, 10000);
 await espera(3500);
 comprobar(await decirHasta(`Captura: ${corta}\nY ${falsa}\n`, `${minis}.includes(${JSON.stringify(corta)})`), 'la captura que nombra el agente sale en miniatura');
-comprobar(await hasta(`[...document.querySelectorAll('.cons-img img')].every(i => i.complete && i.naturalWidth > 0)`, 3000), 'y se carga');
-if (process.env.CAPTURA) fs.writeFileSync(process.env.CAPTURA, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+comprobar(await hasta(`[...document.querySelectorAll('.cons-mini img')].every(i => i.complete && i.naturalWidth > 0)`, 3000), 'y se carga');
 const m1 = await ev(minis);
-comprobar(!m1.some(r => /vieja|falsa/.test(r)), 'lo de antes de conectar y lo que no es una imagen no salen', JSON.stringify(m1));
+comprobar(m1.some(r => /vieja/.test(r)) && !m1.some(r => /falsa/.test(r)), 'lo que ya estaba también sale; lo que no es una imagen, no', JSON.stringify(m1));
+// En su línea: ninguna miniatura tapa texto de la consola, y todas caben en ella.
+const TAPA = `(() => { const e = document.querySelector('[data-term]:not([hidden])'), t = TERMS[e.dataset.term].term, q = e.querySelector('.xterm-screen').getBoundingClientRect(), ch = q.height / t.rows, cw = q.width / t.cols, b = t.buffer.active, mal = [];
+  for (const m of e.querySelectorAll('.cons-mini')) { const r = m.getBoundingClientRect(); if (r.right > q.right + 1) mal.push('se sale: ' + m.dataset.ruta); if (r.height < 8) mal.push('sin alto');
+    for (let y = Math.max(0, Math.floor((r.top - q.top + 1) / ch)); y <= Math.min(t.rows - 1, Math.floor((r.bottom - q.top - 1) / ch)); y++) if (q.left + b.getLine(b.viewportY + y).translateToString(true).trimEnd().length * cw > r.left + 1) mal.push('tapa: ' + b.getLine(b.viewportY + y).translateToString(true)); }
+  return mal.join('; '); })()`;
+const junto = await ev(`(() => { const e = document.querySelector('[data-term]:not([hidden])'), t = TERMS[e.dataset.term].term, q = e.querySelector('.xterm-screen').getBoundingClientRect(), ch = q.height / t.rows, m = [...e.querySelectorAll('.cons-mini')].find(m => m.dataset.ruta === ${JSON.stringify(corta)}).getBoundingClientRect(), y = rutasImagen(t, 0, 9999).filter(r => r.ruta === ${JSON.stringify(corta)}).at(-1).range.start.y - 1 - t.buffer.active.viewportY, c = q.top + (y + .5) * ch; return m.top <= c && m.bottom >= c; })()`);
+comprobar(junto, 'la miniatura está a la altura de su ruta');
+comprobar(await ev(TAPA) === '', 'las miniaturas no tapan texto', await ev(TAPA));
+await ev(`document.querySelector('[data-term]:not([hidden]) .cons-mini').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}))`);
+comprobar(await ev(`(() => { const p = document.querySelector('[data-term]:not([hidden]) .cons-previa'); return !p.hidden && p.offsetHeight > 0; })()`), 'al pasar el ratón se ve más grande');
+await ev(`document.querySelector('[data-term]:not([hidden]) .cons-mini').dispatchEvent(new MouseEvent('mouseout', {bubbles: true}))`);
 // Partida como lo hace Claude Code: salto de línea y sangría.
 const cols = await ev(`TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term].term.cols`);
 const frase = '  ' + larga, corte = cols - 2;
 comprobar(await decirHasta(`${frase.slice(0, corte)}\n  ${frase.slice(corte)}\n`, `${minis}.includes(${JSON.stringify(larga)})`), 'una ruta partida en dos líneas también', `${cols} columnas`);
-await ev(`document.querySelector('[data-term]:not([hidden]) .cons-img .ver').click()`);
+await ev(`[...document.querySelectorAll('[data-term]:not([hidden]) .cons-mini')].find(m => m.dataset.ruta === ${JSON.stringify(larga)}).click()`);
 comprobar(await hasta(`document.getElementById('dlg-imagen').open && document.getElementById('img-grande').naturalWidth > 0 && document.getElementById('img-ruta').textContent === ${JSON.stringify(larga)}`, 3000), 'al pulsarla se ve en grande, con su ruta');
-// Varias: una sola miniatura, la última, con cuántas hay; en grande se pasa de una a otra.
+// Varias: en grande se pasa de una a otra.
 const enGrande = ruta => hasta(`document.getElementById('img-ruta').textContent === ${JSON.stringify(ruta)} && document.getElementById('img-grande').complete && document.getElementById('img-grande').naturalWidth > 0`, 3000);
 const cuenta = () => ev(`document.getElementById('img-nav').hidden ? '' : document.getElementById('img-cuenta').textContent`);
 const tecla = async key => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type, key, code: key, windowsVirtualKeyCode: key === 'ArrowLeft' ? 37 : 39}); };
 const total = await ev(`CAPTURAS[document.querySelector('[data-term]:not([hidden])').dataset.term].length`);
-comprobar(total >= 2 && await ev(`(() => { const f = document.querySelectorAll('[data-term]:not([hidden]) .cons-img'), c = f[0]?.querySelector('.cuantas'); return f.length === 1 && !c.hidden && c.textContent === '${total} capturas'; })()`), 'con varias hay una sola miniatura, que dice cuántas', String(total));
+comprobar(total >= 2, 'todas quedan en la lista', String(total));
 comprobar(await cuenta() === `${total} de ${total}`, 'en grande, la última dice su puesto', await cuenta());
 if (process.env.CAPTURA2) fs.writeFileSync(process.env.CAPTURA2, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
 await tecla('ArrowLeft');
@@ -179,11 +189,20 @@ comprobar(await cuenta() === `1 de ${total}`, 'tras la última vuelve la primera
 await ev(`document.getElementById('img-cerrar').click()`);
 // Rehecha con el mismo nombre: no se repite, pasa a ser la última.
 await espera(5000); fs.utimesSync(corta, new Date(), new Date(Date.now() + 5000));
-comprobar(await decirHasta(`Otra vez: ${corta}\n`, `${minis}.includes(${JSON.stringify(corta)})`) && await ev(`(() => { const l = CAPTURAS[document.querySelector('[data-term]:not([hidden])').dataset.term]; return l.length === ${total} && l.at(-1) === ${JSON.stringify(corta)}; })()`), 'una captura rehecha pasa a ser la última, sin repetirse');
+comprobar(await decirHasta(`Otra vez: ${corta}\n`, `(() => { const l = CAPTURAS[document.querySelector('[data-term]:not([hidden])').dataset.term]; return l.length === ${total} && l.at(-1) === ${JSON.stringify(corta)}; })()`), 'una captura rehecha pasa a ser la última, sin repetirse');
 const enlace = await ev(`(() => { const t = TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term].term, b = t.buffer.active; return rutasImagen(t, 0, b.baseY + t.rows - 1).some(r => r.ruta === ${JSON.stringify(corta)} && b.getLine(r.range.start.y - 1).translateToString().slice(r.range.start.x - 1, r.range.end.x) === r.ruta); })()`);
 comprobar(enlace, 'la ruta escrita se puede pulsar en su sitio');
-await ev(`document.querySelector('[data-term]:not([hidden]) .cons-img .t-x').click()`);
-comprobar(!(await ev(minis)).length, '× quita la miniatura');
+// Tres seguidas, separadas por una línea vacía, comparten tira.
+const tres = [1, 2, 3].map(i => path.join(tmp, `tres-${i}.png`)); for (const f of tres) fs.writeFileSync(f, PNG);
+const TRES = `[...document.querySelectorAll('[data-term]:not([hidden]) .cons-tira')].some(t => t.children.length === 3 && [...t.children].every(m => m.dataset.ruta.includes('/tres-') && m.querySelector('img').naturalWidth > 0))`;
+comprobar(await decirHasta(`Aquí van las tres:\n\n${tres.join('\n\n')}\n\nY sigue el texto.\n`, TRES), 'tres rutas seguidas salen juntas en una tira');
+comprobar(await ev(TAPA) === '', 'y no tapan texto', await ev(TAPA));
+if (process.env.CAPTURA) fs.writeFileSync(process.env.CAPTURA, Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+// Se mueven con el texto: al llegar mucho más se van, y al subir vuelven.
+const relleno = 'relleno\n'.repeat(90);
+comprobar(await decirHasta(relleno, `!document.querySelector('[data-term]:not([hidden]) .cons-tira')`), 'al subir el texto, las miniaturas se van con él');
+await ev(`TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term].term.scrollToTop()`);
+comprobar(await hasta(`document.querySelectorAll('[data-term]:not([hidden]) .cons-mini').length > 0`, 4000) && await ev(TAPA) === '', 'al volver arriba salen otra vez');
 const pide = (h = {}) => fetch(`${U}/api/terminal/imagen?id=1&ruta=${encodeURIComponent(corta)}`, {headers: h}).then(r => r.status);
 comprobar(await pide() === 200 && await pide({Origin: 'http://otra.example'}) === 403 && await pide({'Sec-Fetch-Site': 'cross-site'}) === 403, 'otra web no puede pedir la imagen');
 
