@@ -243,10 +243,12 @@ body.franja-ida #franja{display:none!important}
 .cons-img .ver{display:block;width:100%;padding:0;border:0;background:#0006;cursor:zoom-in}
 .cons-img img{display:block;width:100%;max-height:170px;object-fit:contain}
 .cons-img figcaption{padding:4px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cons-img .cuantas{position:absolute;top:4px;left:4px;padding:3px 9px;border-radius:99px;background:#000a;color:#fff;font-size:12px;font-weight:600;pointer-events:none}
 .cons-img .t-x{position:absolute;top:4px;right:4px;width:28px;height:28px;border:0;border-radius:99px;background:#000a;color:#fff;font-size:18px;line-height:1;cursor:pointer}
 #dlg-imagen{width:auto;max-width:96vw;max-height:94vh}
 #dlg-imagen img{display:block;max-width:calc(96vw - 44px);max-height:calc(94vh - 130px);object-fit:contain;margin:auto}
 #dlg-imagen code{overflow-wrap:anywhere}
+#img-nav{flex:none;flex-wrap:nowrap;white-space:nowrap}#img-nav[hidden]{display:none}#img-nav .b{min-width:44px;text-align:center}
 #cons-vacio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa4b2;font-size:14px;text-align:center;padding:20px}
 body.en-aparato #btn-cons{display:none}
 #txt-pet{flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--zona);padding:0 12px;color:var(--ink);font:inherit}
@@ -740,7 +742,7 @@ body.vista-franja.con-banda #cons-area{height:calc(100vh - 205px)}
   <div class="fila"><button class="b prim" value="crear" id="ok-tarea">Crear y abrir el agente</button><span class="calc" id="msg-tarea"></span></div>
 </form></dialog>
 <dialog id="dlg-imagen" aria-label="Imagen de la consola"><div class="dlg">
-  <div class="fila"><code id="img-ruta"></code><button class="b" id="img-copiar">Copiar ruta</button><button class="cerrar" id="img-cerrar" aria-label="Cerrar">×</button></div>
+  <div class="fila"><code id="img-ruta"></code><span id="img-nav" class="fila" hidden><button class="b" id="img-ant" aria-label="Captura anterior" title="Anterior (flecha izquierda)">‹</button><span id="img-cuenta" role="status"></span><button class="b" id="img-sig" aria-label="Captura siguiente" title="Siguiente (flecha derecha)">›</button></span><button class="b" id="img-copiar">Copiar ruta</button><button class="cerrar" id="img-cerrar" aria-label="Cerrar">×</button></div>
   <img id="img-grande" alt="">
 </div></dialog>
 <dialog id="dlg-mapa" aria-labelledby="dlg-mt"><div class="dlg">
@@ -3892,10 +3894,23 @@ function pegarAparte(term, el, id, enviar) {
    la ruta escrita se puede pulsar. Solo rutas enteras (/… o ~/…) sin espacios; el servidor comprueba que es una imagen. */
 const RUTA_IMG = /(?:~|(?<![\w.~:/-]))\/[^\s"'`()<>|*?[\]{}]+?\.(?:png|jpe?g|gif|webp)(?![\w/-])/gi;
 const urlImg = (id, ruta, v = '') => `/api/terminal/imagen?id=${id}&ruta=${encodeURIComponent(ruta)}${v ? '&v=' + encodeURIComponent(v) : ''}`;
+// Las imágenes de cada consola, de la más vieja a la más nueva: por ellas se pasa al verlas en grande.
+const CAPTURAS = {}; let IMG = null;
 function verImagen(id, ruta) {
+  IMG = {id, ruta};
   $('#img-ruta').textContent = ruta; $('#img-grande').alt = ruta;
   $('#img-grande').src = urlImg(id, ruta, Date.now());
+  contarImagen();
   if (!$('#dlg-imagen').open) $('#dlg-imagen').showModal();
+}
+function contarImagen() {
+  const l = CAPTURAS[IMG?.id] || [], i = l.indexOf(IMG?.ruta);
+  $('#img-nav').hidden = i < 0 || l.length < 2; $('#img-cuenta').textContent = `${i + 1} de ${l.length}`;
+}
+// Tras la última vuelve la primera.
+function pasarImagen(n) {
+  const l = CAPTURAS[IMG?.id] || [], i = l.indexOf(IMG?.ruta); if (i < 0 || l.length < 2) return;
+  verImagen(IMG.id, l[(i + n + l.length) % l.length]);
 }
 // Las rutas de imagen entre dos líneas de la consola, con las celdas que ocupan. Una ruta que no cabe sigue en la línea
 // siguiente: la parte xterm (isWrapped) o el propio Claude Code, que además la sangra.
@@ -3929,7 +3944,7 @@ function rutasImagen(term, desde, hasta) {
 function imagenesConsola(term, el, id) {
   const caja = document.createElement('div'); caja.className = 'cons-imgs'; el.appendChild(caja);
   const vistas = new Map(); // ruta -> {v: cuándo cambió, t: cuándo se miró}
-  let desde = Date.now(), reloj = 0;
+  const lista = CAPTURAS[id] = []; let desde = Date.now(), reloj = 0;
   const mirar = async () => {
     reloj = 0;
     // Lo que ya estaba en pantalla al conectar no salta: solo lo que llega después.
@@ -3940,14 +3955,20 @@ function imagenesConsola(term, el, id) {
       vistas.set(ruta, {v: antes?.v, t: Date.now()});
       let v = ''; try { const r = await fetch(urlImg(id, ruta), {method: 'HEAD'}); if (r.ok) v = r.headers.get('etag') || ''; } catch {}
       vistas.set(ruta, {v, t: Date.now()});
-      if (v && nueva && v !== antes?.v) poner(ruta, v);
+      if (!v || v === antes?.v) continue;
+      // Una captura rehecha con el mismo nombre pasa a ser la última.
+      if (lista.includes(ruta)) lista.splice(lista.indexOf(ruta), 1);
+      lista.push(ruta); if (lista.length > 50) lista.shift();
+      if (nueva) poner(ruta, v); else contarMini();
+      if (IMG?.id === id) contarImagen();
     }
   };
+  const contarMini = () => { const c = caja.querySelector('.cuantas'); if (c) { c.hidden = lista.length < 2; c.textContent = `${lista.length} capturas`; } };
+  // Una sola miniatura, la última: más taparían la consola.
   const poner = (ruta, v) => {
-    [...caja.children].find(f => f.dataset.ruta === ruta)?.remove();
     const f = document.createElement('figure'); f.className = 'cons-img'; f.dataset.ruta = ruta; f.title = ruta;
-    f.innerHTML = `<button type="button" class="ver" aria-label="Ver en grande"><img alt="${esc(ruta)}" src="${esc(urlImg(id, ruta, v))}"></button><figcaption>${esc(ruta.split('/').pop())}</figcaption><button type="button" class="t-x" aria-label="Quitar la miniatura" title="Quitar">×</button>`;
-    caja.prepend(f); while (caja.children.length > 3) caja.lastChild.remove();
+    f.innerHTML = `<button type="button" class="ver" aria-label="Ver en grande"><img alt="${esc(ruta)}" src="${esc(urlImg(id, ruta, v))}"></button><figcaption>${esc(ruta.split('/').pop())}</figcaption><button type="button" class="t-x" aria-label="Quitar la miniatura" title="Quitar">×</button><span class="cuantas" hidden></span>`;
+    caja.replaceChildren(f); contarMini();
   };
   caja.addEventListener('mousedown', e => e.stopPropagation());
   caja.addEventListener('click', e => { const f = e.target.closest('.cons-img'); if (!f) return; if (e.target.closest('.t-x')) f.remove(); else verImagen(id, f.dataset.ruta); });
@@ -3959,6 +3980,8 @@ function imagenesConsola(term, el, id) {
   }});
   return () => { desde = Date.now(); };
 }
+$('#img-ant').addEventListener('click', () => pasarImagen(-1)); $('#img-sig').addEventListener('click', () => pasarImagen(1));
+$('#dlg-imagen').addEventListener('keydown', e => { const n = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (!n || e.ctrlKey || e.altKey || e.metaKey) return; e.preventDefault(); e.stopPropagation(); pasarImagen(n); });
 $('#img-cerrar').addEventListener('click', () => $('#dlg-imagen').close());
 $('#dlg-imagen').addEventListener('click', e => { if (e.target === $('#dlg-imagen')) $('#dlg-imagen').close(); });
 $('#img-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#img-ruta').textContent); toast('Copiada.'); } catch { toast('No se pudo copiar.'); } });
