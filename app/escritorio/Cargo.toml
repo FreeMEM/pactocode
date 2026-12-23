@@ -24,3 +24,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-native-certs = "0.8"
 mail-parser = "1.0.6"
 keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
+
+# La misma que usa tauri: para dejar que la página abra sus ventanas al arrancar (main.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "3"

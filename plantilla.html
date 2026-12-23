@@ -5326,9 +5326,15 @@ function franjaFuera(si) {
   }
   pintarVentanas();
 }
-function sacarFranja() {
+// alArrancar: la saca la página sola, sin clic; un navegador puede bloquearla aunque sepa abrir ventanas.
+function sacarFranja(alArrancar = false) {
   const w = window.open(`${location.pathname}?vista=franja${location.hash}`, 'pactocode-franja', 'width=1400,height=760');
-  if (!w) { franjaFuera(false); toast('Esta PactoCode no puede abrir ventanas. Si es la aplicación, actualízala en este ordenador.', 'Ventanas'); return; }
+  if (!w) {
+    franjaFuera(false);
+    toast(alArrancar ? 'Las consolas estaban en otra ventana y no se ha podido abrir sola. Están aquí; para sacarlas otra vez, pulsa «⧉ Sacar».'
+      : 'Esta PactoCode no puede abrir ventanas. Si es la aplicación, actualízala en este ordenador.', 'Ventanas');
+    return;
+  }
   suelta = w; ultLate = Date.now(); franjaFuera(true);
 }
 function devolverFranja() {
@@ -5361,7 +5367,7 @@ if (VISTA === 'franja') {
     else if (m.t === 'ir' && m.hash && m.hash !== location.hash) location.hash = m.hash;
   };
   addEventListener('hashchange', () => CANAL?.postMessage({t: 'aqui', hash: location.hash}));
-  $('#btn-sacar').addEventListener('click', sacarFranja);
+  $('#btn-sacar').addEventListener('click', () => sacarFranja());
   $('#franja-tira').addEventListener('click', e => { if (e.target.closest('[data-devolver]')) devolverFranja(); });
   $('#btn-ventana').addEventListener('click', () => {
     if (!window.open(location.pathname + location.hash, '_blank')) toast('Esta PactoCode no puede abrir ventanas. Si es la aplicación, actualízala en este ordenador.', 'Ventanas');
@@ -5369,7 +5375,7 @@ if (VISTA === 'franja') {
   // Al volver a abrir: si estaba suelta y sigue latiendo, se deja; si no late en 3 s, se vuelve a abrir.
   let fuera = false; try { fuera = localStorage.getItem(FR_K) === 'fuera'; } catch {}
   if (fuera && CANAL) { franjaFuera(true); ultLate = Date.now();
-    setTimeout(() => { if (estaFuera() && !suelta && Date.now() - ultLate > 2500) sacarFranja(); }, 3000); }
+    setTimeout(() => { if (estaFuera() && !suelta && Date.now() - ultLate > 2500) sacarFranja(true); }, 3000); }
   setInterval(() => { if (estaFuera() && Date.now() - ultLate > 7000) { suelta = null; franjaFuera(false); toast('La ventana del agente y las consolas no responde: vuelven aquí.', 'Ventanas'); } }, 1000);
 }
 pintarVentanas();

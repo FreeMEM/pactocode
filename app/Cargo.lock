@@ -2729,6 +2729,7 @@ dependencies = [
  "tauri-build",
  "tokio",
  "tokio-stream",
+ "webkit2gtk",
 ]
 
 [[package]]
