@@ -11,6 +11,9 @@
 //!   la configuración de los agentes (`.claude/`, `.codex/`, `.gemini/`, `.mcp.json`), con la que podrían darse más
 //!   permisos o quitarse estos ganchos.
 //!
+//! Una sesión de Claude Code en modo auto ya decide sola qué se puede hacer: ahí no se niega nada antes de tiempo, igual
+//! que con la persona delante. Solo si el modo auto acaba pidiendo permiso se mira la lista, para no dejarla parada.
+//!
 //! Protege de errores, no de un agente que quiera saltársela: las pruebas que se permiten (`cargo test`, `npm run test`,
 //! `make test`…) ejecutan código del repositorio, y el agente puede cambiarlo. Para eso haría falta una caja aislada.
 //!
@@ -47,8 +50,7 @@ impl Sitio {
     }
 }
 
-const NEGAR_FINAL: &str = "En modo desatendido no se hace: queda para cuando vuelva la persona. Sigue con otra cosa o termina tu turno y explica qué falta.";
-
+const NEGAR_FINAL: &str = "En modo desatendido no se hace: queda para cuando vuelva la persona. No pares por esto: sigue con todo lo demás del encargo y, al acabar, di qué ha quedado pendiente.";
 
 /// La decisión para una herramienta del agente con su entrada.
 pub fn decidir(herramienta: &str, entrada: &Value, s: &Sitio) -> Decision {
@@ -560,6 +562,11 @@ fn resumen(herramienta: &str, entrada: &Value) -> String {
     if t.is_empty() { herramienta.to_string() } else { format!("{herramienta}: {t}") }
 }
 
+/// ¿Lo decide el agente por su cuenta, sin que la lista se adelante? En `PreToolUse`, Claude Code en modo auto.
+fn decide_el_agente(agente: &str, evento: &str, entrada: &Value) -> bool {
+    agente == "claude" && evento == "antes" && entrada["permission_mode"] == "auto"
+}
+
 /// Lo que manda el gancho de permisos de una consola: {barra, evento: "permiso"|"antes", agente, entrada}. Devuelve lo
 /// que el gancho debe escribir, o None.
 pub fn responder(e: &Estado, v: &Value) -> Option<Value> {
@@ -568,6 +575,9 @@ pub fn responder(e: &Estado, v: &Value) -> Option<Value> {
     }
     let evento = v["evento"].as_str()?;
     let agente = v["agente"].as_str().unwrap_or("claude");
+    if decide_el_agente(agente, evento, &v["entrada"]) {
+        return None;
+    }
     let id = e.consola_de_barra(v["barra"].as_str()?)?;
     let t = e.terminales.lista().as_array().and_then(|l| l.iter().find(|x| x["id"].as_u64() == Some(id)).cloned())?;
     let cwd = PathBuf::from(t["cwd"].as_str()?).canonicalize().ok()?;
@@ -755,7 +765,21 @@ mod pruebas {
     }
 
     #[test]
+    fn en_modo_auto_decide_claude() {
+        let en = |modo: &str| json!({"permission_mode": modo, "tool_name": "Bash", "tool_input": {"command": "gh pr merge 7"}});
+        assert!(decide_el_agente("claude", "antes", &en("auto")));
+        // Si el modo auto acaba preguntando, la lista decide: no hay nadie para contestar.
+        assert!(!decide_el_agente("claude", "permiso", &en("auto")));
+        for modo in ["default", "acceptEdits", "plan", "bypassPermissions"] {
+            assert!(!decide_el_agente("claude", "antes", &en(modo)), "{modo}");
+        }
+        assert!(!decide_el_agente("codex", "antes", &en("auto")));
+        assert!(!decide_el_agente("claude", "antes", &json!({"tool_name": "Bash"})));
+    }
+
+    #[test]
     fn al_negar_se_dice_por_que() {
+        assert!(!NEGAR_FINAL.contains("termina tu turno") && NEGAR_FINAL.contains("sigue con todo lo demás"));
         let m = por_que("bloqueo", "12:43");
         assert!(m.contains("12:43") && m.contains("se bloqueó la pantalla") && m.contains("Ya estoy aquí"));
         assert!(por_que("móvil: Pixel", "9:00").contains("desde el móvil: Pixel"));

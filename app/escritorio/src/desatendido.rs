@@ -3,8 +3,8 @@
 //!
 //! Se enciende:
 //! - a mano, con el botón de la barra o desde el móvil vinculado; se apaga igual, o solo, al volver tras haberse ido;
-//! - solo, al bloquear la sesión gráfica de esta máquina (logind) o tras `minutos` sin tocar el ordenador (`swayidle`,
-//!   en Wayland). Estar en otro programa es estar delante. Si hay escritorio pero no se puede saber si se usa, la
+//! - solo, si la persona lo pide en los ajustes (`solo`, apagado por defecto), al bloquear la sesión gráfica de esta
+//!   máquina (logind) o tras `minutos` sin tocar el ordenador (`swayidle`, en Wayland). Estar en otro programa es estar delante. Si hay escritorio pero no se puede saber si se usa, la
 //!   inactividad no lo enciende; en una máquina sin escritorio cuenta lo que se toca PactoCode (el móvil no: tocarlo es
 //!   estar fuera). Se quita al volver;
 //! - solo, dentro de una franja de `horario` (hora de esta máquina); se quita al acabar la franja.
@@ -76,9 +76,10 @@ fn fichero(e: &Estado) -> std::path::PathBuf {
     e.datos.join("desatendido.json")
 }
 
-/// Los ajustes con sus valores por defecto: 15 minutos, tope del 80 % y sin horario.
+/// Los ajustes con sus valores por defecto: no se enciende solo, 15 minutos, tope del 80 % y sin horario.
 fn con_defecto(a: &Value) -> Value {
     json!({
+        "solo": a["solo"].as_bool().unwrap_or(false),
         "minutos": a["minutos"].as_u64().filter(|m| (1..=240).contains(m)).unwrap_or(MINUTOS),
         "tope": a["tope"].as_f64().filter(|t| (1.0..=100.0).contains(t)).unwrap_or(TOPE),
         "horario": a["horario"].as_array().cloned().unwrap_or_default(),
@@ -150,9 +151,11 @@ impl Interno {
             Uso::NoSeSabe | Uso::Quieto(None) => false,
             Uso::Quieto(Some(t)) => sin_tocar(t.max(self.actividad)),
         };
-        let auto = if bloq {
+        // Irse solo lo enciende si la persona lo pidió; el horario ya es algo que pone ella.
+        let solo = self.ajustes["solo"] == true;
+        let auto = if solo && bloq {
             Some("bloqueo")
-        } else if inactivo {
+        } else if solo && inactivo {
             Some("inactividad")
         } else if horario {
             Some("horario")
@@ -338,7 +341,7 @@ impl Desatendido {
             let mut i = self.i.lock().unwrap();
             i.cargar(e);
             let mut n = i.ajustes.clone();
-            for k in ["minutos", "tope", "horario"] {
+            for k in ["solo", "minutos", "tope", "horario"] {
                 if !a[k].is_null() {
                     n[k] = a[k].clone();
                 }
@@ -499,7 +502,27 @@ mod pruebas {
     }
 
     fn interno() -> Interno {
-        Interno { cargado: true, ajustes: con_defecto(&json!({})), actividad: 1_000, ..Default::default() }
+        Interno { cargado: true, ajustes: con_defecto(&json!({"solo": true})), actividad: 1_000, ..Default::default() }
+    }
+
+    #[test]
+    fn sin_pedirlo_irse_no_lo_enciende() {
+        let mut i = interno();
+        // Los ajustes guardados antes de que existiera `solo` tampoco lo encienden.
+        i.ajustes = con_defecto(&json!({"minutos": 15, "tope": 80.0, "horario": []}));
+        let horas = 1_000 + 5 * 3600;
+        i.uso = Uso::Quieto(Some(1_000));
+        i.recalcular(Some((true, false)), horas);
+        assert!(i.activo.is_none(), "ni la pantalla bloqueada ni las horas sin tocarlo");
+        i.recalcular(Some((false, true)), horas);
+        assert_eq!(i.activo.as_ref().map(|x| x.0.as_str()), Some("horario"), "el horario que puso la persona, sí");
+        // A mano se enciende, y al volver tras haberse ido se apaga, como siempre.
+        i.manual = Some((true, "ordenador".into()));
+        i.recalcular(Some((true, false)), horas + 20);
+        assert_eq!(i.activo.as_ref().map(|x| x.0.as_str()), Some("manual"));
+        i.uso = Uso::Quieto(None);
+        i.recalcular(Some((false, false)), horas + 40);
+        assert!(i.activo.is_none() && i.manual.is_none());
     }
 
     #[test]

@@ -797,7 +797,7 @@
    "nombre": "Modo desatendido",
    "tipo": "modulo",
    "capa": "app",
-   "que": "Mientras no estás, los agentes siguen con lo suyo sin pasarse de tokens, y al volver hay un resumen. Se enciende a mano (botón o móvil), al bloquear la sesión de la máquina (logind), tras unos minutos sin tocar PactoCode en el ordenador o dentro de un horario; las causas automáticas se quitan solas al acabar. Lo apagado a mano no vuelve a encenderse por la misma causa (pantalla aún bloqueada, mismo horario): solo cuando esa causa empieza de nuevo. Encendido, no da trabajo nuevo a una consola cuya cuenta pase del tope de la ventana de 5 horas o no tenga datos de uso, y deja el fichero desatendido.encendido en la carpeta de datos para que el gancho de permisos sepa sin preguntar que está apagado. Lo vigila cada 20 s.",
+   "que": "Mientras no estás, los agentes siguen con lo suyo sin pasarse de tokens, y al volver hay un resumen. Se enciende a mano (botón o móvil) o dentro de un horario; al bloquear la sesión de la máquina (logind) o tras unos minutos sin tocar el ordenador, solo si la persona lo marca en Ajustes (apagado por defecto). Encendido a mano, se apaga solo al volver; las causas automáticas se quitan solas al acabar. Lo apagado a mano no vuelve a encenderse por la misma causa (pantalla aún bloqueada, mismo horario): solo cuando esa causa empieza de nuevo. Encendido, no da trabajo nuevo a una consola cuya cuenta pase del tope de la ventana de 5 horas o no tenga datos de uso, y deja el fichero desatendido.encendido en la carpeta de datos para que el gancho de permisos sepa sin preguntar que está apagado. Lo vigila cada 20 s.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/desatendido.rs",
@@ -805,11 +805,11 @@
     },
     {
      "ruta": "app/escritorio/src/desatendido.rs",
-     "linea": 111
+     "linea": 142
     },
     {
      "ruta": "app/escritorio/src/desatendido.rs",
-     "linea": 100
+     "linea": 131
     }
    ],
    "origen": "lectura"
@@ -819,7 +819,7 @@
    "nombre": "Lista blanca de permisos",
    "tipo": "modulo",
    "capa": "app",
-   "que": "Decide los permisos que piden las consolas de PactoCode, solo con el modo desatendido encendido (apagado, el gancho ni pregunta y el agente pregunta como siempre). Permite editar y leer ficheros del repositorio de la consola, pasar pruebas, compilar, mirar git, hacer commit fuera de la rama principal y usar las herramientas de PactoCode. Niega, con un mensaje para que el agente siga con otra cosa, subir a la rama principal o a la fuerza, fusionar, borrar, desplegar, tocar otra máquina, reiniciar servicios, privilegios y saltarse los ganchos de git. Cambiar la configuración de los agentes (.claude, .codex, .gemini, .mcp.json) y lo demás se queda esperando a la persona y sale en el resumen; un enlace que sale del repositorio cuenta como fuera. Protege de errores, no de un agente que quiera saltársela.",
+   "que": "Decide los permisos que piden las consolas de PactoCode, solo con el modo desatendido encendido (apagado, el gancho ni pregunta y el agente pregunta como siempre). A una sesión de Claude Code en modo auto no le niega nada antes de tiempo: decide el modo auto, como con la persona delante, y la lista solo cuenta si este acaba pidiendo permiso. En las demás, permite editar y leer ficheros del repositorio de la consola, pasar pruebas, compilar, mirar git, hacer commit fuera de la rama principal y usar las herramientas de PactoCode. Niega, con un mensaje para que el agente siga con otra cosa, subir a la rama principal o a la fuerza, fusionar, borrar, desplegar, tocar otra máquina, reiniciar servicios, privilegios y saltarse los ganchos de git. Cambiar la configuración de los agentes (.claude, .codex, .gemini, .mcp.json) y lo demás se queda esperando a la persona y sale en el resumen; un enlace que sale del repositorio cuenta como fuera. Protege de errores, no de un agente que quiera saltársela.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/permisos.rs",
@@ -827,11 +827,11 @@
     },
     {
      "ruta": "app/escritorio/src/permisos.rs",
-     "linea": 128
+     "linea": 134
     },
     {
      "ruta": "app/escritorio/src/permisos.rs",
-     "linea": 14
+     "linea": 16
     }
    ],
    "origen": "lectura"
