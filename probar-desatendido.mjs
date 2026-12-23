@@ -91,7 +91,7 @@ const MOVIL = {'Content-Type': 'application/json', Origin: U, 'x-pactocode-apara
 
 // 1. Apagado al empezar; el botón lo dice.
 let d = await estado();
-comprobar(d.activo === false && d.ajustes?.minutos === 15 && d.ajustes?.tope === 80, 'empieza apagado, con 15 minutos y tope del 80 %', JSON.stringify(d.ajustes));
+comprobar(d.activo === false && d.ajustes?.solo === false && d.ajustes?.minutos === 15 && d.ajustes?.tope === 80, 'empieza apagado, sin encenderse solo, con 15 minutos y tope del 80 %', JSON.stringify(d.ajustes));
 await cdp('Page.navigate', {url: U + '/#inicio'});
 const txt = await hasta(`(() => { const b = document.querySelector('#btn-desat'); return b && !b.hidden && b.textContent; })()`, 15000);
 comprobar(txt === 'Desatendido: no', 'el botón de la barra dice "Desatendido: no"', txt);
@@ -135,9 +135,9 @@ await ev(`document.querySelector('[data-des-ajustes]')?.click() ?? abrirAjustesD
 comprobar(!!await hasta(`location.hash === '#ajustes/desatendido' && !!document.querySelector('#form-desat')`, 3000), 'los ajustes del modo están en Ajustes → Desatendido');
 await cdp('Page.reload'); await espera(500);
 comprobar(await hasta(`location.hash === '#ajustes/desatendido' && !!document.querySelector('#form-desat')`, 8000), 'y se abren también por su dirección, al cargar la página');
-await ev(`(() => { const f = document.querySelector('#form-desat'); f.horario.value = 'L-D 00:00-24:00'; f.tope.value = '70'; f.querySelector('[value=guardar]').click(); })()`);
+await ev(`(() => { const f = document.querySelector('#form-desat'); f.horario.value = 'L-D 00:00-24:00'; f.tope.value = '70'; f.solo.checked = true; f.querySelector('[value=guardar]').click(); })()`);
 d = await (async () => { for (let i = 0; i < 30; i++) { const x = await estado(); if (x.ajustes.tope === 70) return x; await espera(100); } return estado(); })();
-comprobar(d.ajustes.tope === 70 && d.ajustes.horario.length === 1 && d.ajustes.horario[0].dias.length === 7, 'los ajustes se guardan (tope 70 y un horario de todos los días)', JSON.stringify(d.ajustes));
+comprobar(d.ajustes.tope === 70 && d.ajustes.solo === true && d.ajustes.horario.length === 1 && d.ajustes.horario[0].dias.length === 7, 'los ajustes se guardan (encenderse solo, tope 70 y un horario de todos los días)', JSON.stringify(d.ajustes));
 const malo = await ev(`(async () => { const f = document.querySelector('#form-desat'); f.horario.value = 'cuando sea'; f.querySelector('[value=guardar]').click(); await new Promise(r => setTimeout(r, 300)); return document.querySelector('#msg-desat').textContent; })()`);
 comprobar(/No entiendo/.test(malo || ''), 'un horario que no se entiende no se guarda', malo);
 await ev(`location.hash = '#inicio'`);
@@ -166,6 +166,10 @@ comprobar(!!await hasta(`!document.getElementById('des-banda').hidden && /desde 
 const no1 = JSON.stringify(await permiso('gh pr merge 7 --merge')), no2 = JSON.stringify(await permiso('rm -rf target'));
 comprobar(/Fusionar un PR/.test(no1) && /encendido desde las/.test(no1) && /Ya estoy aquí/.test(no1), 'al negar, al agente se le dice por qué y cómo se apaga');
 comprobar(/Borrar ficheros/.test(no2), 'borrar en el proyecto se niega');
+comprobar(/No pares por esto/.test(no2) && !/termina tu turno/.test(no2), 'y se le pide que siga con lo demás');
+const deClaude = (evento, modo) => api('/api/permiso', {barra, evento, agente: 'claude', entrada: {session_id: 'x', permission_mode: modo, tool_name: 'Bash', tool_input: {command: 'gh pr merge 8 --merge'}}});
+const antesDe = (await estado()).esperan.length;
+comprobar((await deClaude('antes', 'auto')).salida === null && (await estado()).esperan.length === antesDe, 'Claude Code en modo auto decide solo: no se le niega ni se apunta nada');
 await permiso('rm -rf target');
 await ev(`location.hash = '#inicio'`);
 comprobar(await hasta(`document.querySelectorAll('.espera-si li').length === 2`, 5000), 'Inicio enseña las dos cosas que esperan, sin repetir');
