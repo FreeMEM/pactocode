@@ -114,6 +114,8 @@ await P.ev(`document.getElementById('btn-sacar').click()`);
 let s = await buscarSuelta();
 comprobar(!!s, '«⧉ Sacar» abre la ventana suelta');
 let Sx = s && await abrir(s);
+// Chrome sin ventana no siempre hace caso del tamaño que pide la página: se le pone el que tiene de verdad al sacarla.
+if (Sx) await Sx.cdp('Emulation.setDeviceMetricsOverride', {width: 1400, height: 760, deviceScaleFactor: 1, mobile: false});
 comprobar(await P.hasta(TIRA), 'la principal enseña la tira');
 comprobar((await P.ev(`document.getElementById('franja-tira')?.textContent || ''`)).includes('otra ventana'), 'la tira dice dónde está');
 comprobar(await P.hasta(`Object.keys(TERMS).length === 0`), 'la principal suelta sus consolas');
