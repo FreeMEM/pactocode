@@ -46,7 +46,7 @@ Mantén el modelo al día con cambiar_modelo mientras trabajas, y usa senalar pa
 Aprobar un despliegue, fusionar un PR, reiniciar o restaurar lo decide la persona: tú lo preparas o se lo señalas. \
 Un arreglo o una mejora se propone como cambio (estado \"propuesto\", con hallazgos: las frases exactas de los problemas \
 que arregla) y no se aplica hasta que la persona lo aprueba en Revisar; al aplicarlo, ponle estado \"aplicado\" y marca \
-esos problemas como arreglados. \
+esos problemas como arreglados. Al marcar un problema (aceptado, arreglado o comprobado), di por qué en su nota. \
 Nunca apliques un cambio que el usuario haya rechazado, y nunca copies el valor de un secreto en el modelo (solo el \
 nombre de la variable y su fichero:línea). Consulta que_mira_el_usuario, que trae también las peticiones que el usuario \
 hace desde la pantalla (por ejemplo, estudiar un proyecto): atiéndelas y ciérralas con resolver_peticion. \
@@ -94,7 +94,7 @@ pub(crate) fn guardar(e: &Estado, ruta: &PathBuf, modelo: &Value) -> Result<(), 
     Ok(())
 }
 
-/// Un cambio aplicado cierra los problemas que dice arreglar (`hallazgos`, por su frase): así Auditar no sigue
+/// Un cambio aplicado cierra los problemas que dice arreglar (`hallazgos`, por su frase o su id): así Auditar no sigue
 /// enseñándolos como abiertos si quien lo aplicó se olvidó de marcarlos.
 pub(crate) fn cerrar_arreglados(m: &mut Value) {
     let frases: Vec<String> = m["cambios"].as_array().into_iter().flatten().filter(|c| c["estado"] == "aplicado")
@@ -104,7 +104,8 @@ pub(crate) fn cerrar_arreglados(m: &mut Value) {
     }
     for h in m["hallazgos"].as_array_mut().into_iter().flatten() {
         let abierto = !matches!(h["estado"].as_str(), Some("arreglado") | Some("aceptado"));
-        if abierto && h["frase"].as_str().is_some_and(|f| frases.iter().any(|x| x == f)) {
+        let nombra = |k: &str| h[k].as_str().is_some_and(|f| frases.iter().any(|x| x == f));
+        if abierto && (nombra("frase") || nombra("id")) {
             h["estado"] = json!("arreglado");
         }
     }
@@ -291,6 +292,28 @@ fn clave(obj: &Value, campos: &[&str]) -> Vec<Value> {
     campos.iter().map(|c| obj.get(*c).cloned().unwrap_or(Value::Null)).collect()
 }
 
+/// El hallazgo con esa frase. Si hay varios, el de las piezas que diga `v`; si aun así no se sabe cuál, no se elige al
+/// azar: se pide su id (o sus piezas).
+fn hallazgo_por_frase(lista: &[Value], v: &Value, frase: &Value) -> Result<Option<usize>, String> {
+    let todos: Vec<usize> = (0..lista.len()).filter(|&i| lista[i]["frase"] == *frase).collect();
+    if todos.len() <= 1 {
+        return Ok(todos.first().copied());
+    }
+    if v.get("piezas").is_some() {
+        let suyos: Vec<usize> = todos.iter().copied().filter(|&i| lista[i]["piezas"] == v["piezas"]).collect();
+        if suyos.len() == 1 {
+            return Ok(Some(suyos[0]));
+        }
+    }
+    let cuales: Vec<String> = todos.iter().map(|&i| {
+        let h = &lista[i];
+        let p = h["piezas"].as_array().map(|p| p.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+        match h["id"].as_str() { Some(id) => format!("id \"{id}\" (piezas: {p})"), None => format!("sin id, piezas: [{p}]") }
+    }).collect();
+    Err(format!("Hay {} hallazgos con la frase \"{}\": di cuál con su id, o con sus piezas exactas. {}. Si no tienen id, \
+        vuelve a pasar analizar y lo tendrán.", todos.len(), frase.as_str().unwrap_or(""), cuales.join("; ")))
+}
+
 fn mostrar(k: &[Value]) -> String {
     let t: Vec<String> = k.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect();
     if t.len() == 3 { format!("{} → {} ({})", t[0], t[1], t[2]) } else { t.join(" ") }
@@ -403,11 +426,17 @@ fn aplicar_operaciones(m: &mut Value, a: &Value) -> Result<Vec<String>, String> 
         if clave(fuente_k, campos).iter().all(Value::is_null) {
             campos = if fuente_k.get("frase").is_some() { &["frase"] } else if fuente_k.get("nombre").is_some() { &["nombre"] } else { campos };
         }
+        // Un hallazgo con id se busca por su id: el análisis da la misma frase a avisos de piezas distintas.
+        if tipo == "hallazgo" && fuente_k["id"].is_string() {
+            campos = &["id"];
+        }
         let k = clave(fuente_k, campos);
         let sin_clave = k.iter().all(Value::is_null);
         let lista = m.as_object_mut().ok_or("El modelo no es un objeto.")?.entry(nombre_lista).or_insert(json!([]));
         let lista = lista.as_array_mut().ok_or("Lista rota en el modelo.")?;
-        let i = if sin_clave { None } else { lista.iter().position(|x| clave(x, campos) == k) };
+        let i = if sin_clave { None } else if tipo == "hallazgo" && campos == ["frase"] && accion != "poner" {
+            hallazgo_por_frase(lista, fuente_k, &k[0])?
+        } else { lista.iter().position(|x| clave(x, campos) == k) };
         let km = mostrar(&k);
         // Un problema que ya estaba (la misma frase, o el mismo sitio contado parecido) no se repite: suma una prueba.
         if tipo == "hallazgo" && accion == "poner" {
@@ -773,7 +802,7 @@ fn herramientas() -> Value {
         "op": {"type": "string", "enum": ["poner", "ajustar", "quitar"],
                "description": "poner: añade o sustituye entero. ajustar: cambia solo los campos dados. quitar: borra (una pieza se lleva sus conexiones)."},
         "tipo": {"type": "string", "enum": tipos},
-        "valor": {"type": "object", "description": "El objeto (poner) o los campos a cambiar (ajustar), con su clave: id; conexión: de, a, efecto; hallazgo: frase."},
+        "valor": {"type": "object", "description": "El objeto (poner) o los campos a cambiar (ajustar), con su clave: id; conexión: de, a, efecto; hallazgo: id si lo tiene (los del análisis lo llevan), si no frase."},
         "id": {"type": "string", "description": "Para quitar por id."},
         "de": {"type": "string"}, "a": {"type": "string"}, "efecto": {"type": "string"}},
         "required": ["op", "tipo"]});
@@ -792,7 +821,7 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "ver_modelo", "description": "Devuelve el modelo de un sistema (formato en pactocode/FORMATO.md). Por defecto el fichero fuente, que es lo que se edita; con fusionado=true, lo que ve la pantalla, con lo añadido por el análisis automático.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fusionado": {"type": "boolean"}}, "required": ["sistema"]}},
-        {"name": "cambiar_modelo", "description": "Cambia un sistema con una lista de operaciones y lo guarda. Se valida entero antes de guardar: si algo no cuadra (una conexión a una pieza que no existe, un recorrido roto), no se guarda nada y se devuelven los problemas. La pantalla del usuario se actualiza sola y resalta lo que cambió. Poner un hallazgo que ya estaba (la misma frase, o el mismo sitio contado parecido) no lo repite: le suma una prueba (quién, cuándo, en qué commit); pon \"quien\": \"persona\" en el valor si lo vio la persona (por defecto, agente). Así se sabe cuántas veces se ha visto y si su código ha cambiado desde entonces (por comprobar). Poner o ajustar una promesa con su estado apunta una comprobación (quién, cuándo, commit, estado; también con \"quien\"), que se conserva aunque la sustituyas. Poner una medición de lo mismo (recorrido, de→a o pieza) guarda la anterior en antes, para comparar, y le pone el commit de ahora.",
+        {"name": "cambiar_modelo", "description": "Cambia un sistema con una lista de operaciones y lo guarda. Se valida entero antes de guardar: si algo no cuadra (una conexión a una pieza que no existe, un recorrido roto), no se guarda nada y se devuelven los problemas. La pantalla del usuario se actualiza sola y resalta lo que cambió. Poner un hallazgo que ya estaba (la misma frase, o el mismo sitio contado parecido) no lo repite: le suma una prueba (quién, cuándo, en qué commit); pon \"quien\": \"persona\" en el valor si lo vio la persona (por defecto, agente). Así se sabe cuántas veces se ha visto y si su código ha cambiado desde entonces (por comprobar). El porqué de una decisión sobre un hallazgo (falso aviso, aceptado así, cómo se arregló) va en su campo nota: arreglo es el consejo de cómo arreglarlo, y el análisis lo reescribe. Poner o ajustar una promesa con su estado apunta una comprobación (quién, cuándo, commit, estado; también con \"quien\"), que se conserva aunque la sustituyas. Poner una medición de lo mismo (recorrido, de→a o pieza) guarda la anterior en antes, para comparar, y le pone el commit de ahora.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "operaciones": {"type": "array", "items": operacion}}, "required": ["sistema", "operaciones"]}},
         {"name": "crear_sistema", "description": "Crea un sistema nuevo a partir de un modelo completo (al menos sistema.id, sistema.nombre, capas y piezas).",
          "inputSchema": {"type": "object", "properties": {"modelo": {"type": "object"}}, "required": ["modelo"]}},
@@ -822,7 +851,7 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "pieza": {"type": "string"}}, "required": ["sistema", "pieza"]}},
         {"name": "guardar_captura", "description": "Guarda una captura de pantalla de la aplicación (png, jpg o webp) junto al modelo de un sistema. Después, crea o ajusta una pantalla con cambiar_modelo: {tipo: pantalla, valor: {id, nombre, ruta (la URL de la app), pieza (la pieza de interfaz), captura, que, zonas: [{nombre, hace, caja: [x, y, ancho, alto] en % de la imagen, recorrido?, piezas?}]}}. Las zonas son lo que se puede pulsar: el usuario las toca y ve su recorrido en el mapa.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "desde": {"type": "string"}, "nombre": {"type": "string"}}, "required": ["sistema", "desde"]}},
-        {"name": "analizar", "description": "Pasa los análisis automáticos (secretos escritos en el código, módulos que nadie importa) sobre el código de un sistema y cambia sus hallazgos automáticos (auto: true). Los que apuntaste tú no se tocan. Para cada hallazgo automático que compruebes, quita auto y pon verificado: true.",
+        {"name": "analizar", "description": "Pasa los análisis automáticos (secretos escritos en el código, módulos que nadie importa) sobre el código de un sistema y cambia sus hallazgos automáticos (auto: true). Los que apuntaste tú no se tocan. De los automáticos se conservan estado, nota, verificado y pruebas al volver a pasar; frase, código y arreglo los reescribe. Cuando compruebes uno, márcalo con cambiar_modelo (ajustar, por su id): estado aceptado si es falso o no compensa, verificado: true si es real, y el porqué en nota, nunca en arreglo.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}}, "required": ["sistema"]}},
         {"name": "resolver_peticion", "description": "Marca como hecha una petición que el usuario hizo desde la pantalla (las ves en que_mira_el_usuario, campo peticiones) y le enseña la respuesta.",
          "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}, "respuesta": {"type": "string"}}, "required": ["id", "respuesta"]}},
@@ -974,6 +1003,27 @@ mod pruebas_cambiar {
     }
 
     fn ops(v: Value) -> Value { json!({"operaciones": v}) }
+
+    #[test]
+    fn dos_hallazgos_con_la_misma_frase_no_se_confunden() {
+        let f = "4 consultas (2 ficheros)";
+        let mut m = json!({"hallazgos": [{"frase": f, "piezas": ["iot"], "auto": true}, {"frase": f, "piezas": ["informes"], "auto": true},
+            {"id": "c:rutas", "frase": f, "piezas": ["rutas"], "auto": true}]});
+        let e = aplicar_operaciones(&mut m.clone(), &ops(json!([{"op": "ajustar", "tipo": "hallazgo", "valor": {"frase": f, "estado": "aceptado"}}]))).unwrap_err();
+        assert!(e.contains("Hay 3 hallazgos") && e.contains("c:rutas"), "{e}");
+        aplicar_operaciones(&mut m, &ops(json!([
+            {"op": "ajustar", "tipo": "hallazgo", "valor": {"frase": f, "piezas": ["informes"], "estado": "aceptado", "nota": "Pocas filas."}},
+            {"op": "ajustar", "tipo": "hallazgo", "valor": {"id": "c:rutas", "verificado": true, "nota": "Real."}}]))).unwrap();
+        let h = m["hallazgos"].as_array().unwrap();
+        assert!(h[0]["estado"].is_null() && h[0]["nota"].is_null(), "{:?}", h[0]);
+        assert_eq!((h[1]["estado"].as_str(), h[1]["nota"].as_str()), (Some("aceptado"), Some("Pocas filas.")));
+        assert_eq!((h[2]["verificado"].as_bool(), h[2]["nota"].as_str()), (Some(true), Some("Real.")));
+        // Poner el mismo problema con sus piezas suma la prueba al suyo, no al primero.
+        aplicar_operaciones(&mut m, &ops(json!([{"op": "poner", "tipo": "hallazgo", "valor": {"frase": f, "piezas": ["informes"], "auto": true}}]))).unwrap();
+        let h = m["hallazgos"].as_array().unwrap();
+        assert_eq!(h.len(), 3);
+        assert!(h[0]["pruebas"].is_null() && h[1]["pruebas"].as_array().is_some_and(|p| p.len() == 1), "{h:?}");
+    }
 
     #[test]
     fn sin_id_no_pisa_y_al_sustituir_dice_que_habia() {

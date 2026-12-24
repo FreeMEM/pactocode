@@ -37,7 +37,6 @@ pub struct Estado {
     pub visto: Mutex<Map<String, Value>>,
     pub remoto: AtomicBool,
     pub aparatos: crate::aparatos::Aparatos,
-    pub desatendido: crate::desatendido::Desatendido,
     pub terminales: crate::terminal::Terminales,
     /// Las consolas que te necesitan (esperan permiso o respuesta, o han terminado): número → aviso. No se guarda.
     pub avisos: Mutex<HashMap<u64, Value>>,
@@ -86,7 +85,6 @@ impl Estado {
             seleccion: Mutex::new(Value::Null),
             decisiones: Mutex::new(decisiones),
             aparatos: Default::default(),
-            desatendido: Default::default(),
             terminales: Default::default(),
             avisos: Default::default(),
             eventos: Default::default(),
@@ -729,17 +727,6 @@ async fn senales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     sin_cache(Json(e.senales()))
 }
 
-async fn desatendido(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
-    if !propia(&e, &h) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    let e2 = e.clone();
-    let sin = tokio::task::spawn_blocking(move || crate::permisos::sin_lista(&e2)).await.unwrap_or(Value::Null);
-    let mut v = e.desatendido.estado(&e);
-    v["sin_lista"] = sin;
-    sin_cache(Json(v))
-}
-
 async fn avisos(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) {
         return StatusCode::FORBIDDEN.into_response();
@@ -1228,15 +1215,30 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
         }
         "/api/hallazgo" => {
             let (sis, frase, est) = (v["sis"].as_str().unwrap_or(""), v["frase"].as_str().unwrap_or(""), v["estado"].as_str().unwrap_or(""));
-            if !matches!(est, "arreglado" | "aceptado" | "abierto") {
+            // Sin estado, solo se guarda la nota. La nota vacía la quita.
+            let nota = v["nota"].as_str().map(str::trim);
+            if !matches!(est, "arreglado" | "aceptado" | "abierto") && !(est.is_empty() && nota.is_some()) {
                 return StatusCode::BAD_REQUEST.into_response();
+            }
+            if nota.is_some_and(|n| n.chars().count() > 4000) {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error": "La nota es demasiado larga."}))).into_response();
             }
             let r = crate::mcp::fuente(&e, sis).and_then(|f| {
                 let mut m = nucleo::leer(&f)?;
-                let h = m["hallazgos"].as_array_mut().and_then(|l| l.iter_mut().find(|h| h["frase"] == frase)).ok_or("No encuentro ese problema.")?;
-                h["estado"] = json!(est);
-                if let Some(nota) = v["nota"].as_str().filter(|n| !n.is_empty()) {
-                    h["nota"] = json!(nota);
+                let l = m["hallazgos"].as_array_mut().ok_or("No encuentro ese problema.")?;
+                // El de la posición que se ve en la pantalla, si sigue teniendo esa frase; si no, por su id o su frase.
+                // La frase sola no basta: el análisis da la misma a avisos de piezas distintas.
+                let pos = v["i"].as_u64().map(|i| i as usize).filter(|&i| l.get(i).is_some_and(|h| h["frase"] == frase))
+                    .or_else(|| v["id"].as_str().and_then(|id| l.iter().position(|h| h["id"].as_str() == Some(id))))
+                    .or_else(|| { let t: Vec<usize> = (0..l.len()).filter(|&i| l[i]["frase"] == frase).collect(); (t.len() == 1).then(|| t[0]) });
+                let h = pos.and_then(|i| l.get_mut(i)).ok_or("No encuentro ese problema (o hay varios con esa frase): recarga y vuelve a probar.")?;
+                if !est.is_empty() {
+                    h["estado"] = json!(est);
+                }
+                match nota {
+                    Some("") => { h.as_object_mut().map(|o| o.remove("nota")); }
+                    Some(n) => h["nota"] = json!(n),
+                    None => {}
                 }
                 crate::mcp::guardar(&e, &f, &m)
             });
@@ -1298,43 +1300,6 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
             return sin_cache(Json(f));
         }
         "/api/leido" => e.leer(&v),
-        // Modo desatendido (desatendido.rs): encenderlo o apagarlo, también desde el móvil; los ajustes, solo desde el
-        // ordenador. La actividad solo cuenta desde el ordenador: tocar el móvil es estar fuera.
-        "/api/desatendido" => {
-            if v["ajustes"].is_object() {
-                if por_aparato {
-                    return StatusCode::FORBIDDEN.into_response();
-                }
-                return sin_cache(Json(e.desatendido.ajustar(&e, &v["ajustes"])));
-            }
-            // "Esto espera tu sí": aprobar o descartar algo negado. Solo desde el ordenador.
-            if let Some(id) = v["espera"].as_u64() {
-                let Some(si) = v["si"].as_bool() else { return StatusCode::BAD_REQUEST.into_response() };
-                if por_aparato {
-                    return StatusCode::FORBIDDEN.into_response();
-                }
-                if !e.desatendido.decidir_espera(&e, id, si) {
-                    return StatusCode::NOT_FOUND.into_response();
-                }
-                let e2 = e.clone();
-                let _ = tokio::task::spawn_blocking(move || crate::terminal::decir_aprobadas(&e2)).await;
-                return sin_cache(Json(e.desatendido.estado(&e)));
-            }
-            let Some(enc) = v["activo"].as_bool() else { return StatusCode::BAD_REQUEST.into_response() };
-            let por = if por_aparato {
-                h.get("x-pactocode-aparato").and_then(|x| x.to_str().ok()).and_then(|id| crate::aparatos::nombre(&e, id)).unwrap_or_else(|| "móvil".into())
-            } else {
-                "ordenador".into()
-            };
-            e.desatendido.forzar(&e, enc, &por);
-            return sin_cache(Json(e.desatendido.estado(&e)));
-        }
-        "/api/actividad" => {
-            if !por_aparato {
-                e.desatendido.actividad(&e);
-            }
-            return sin_cache(Json(json!({"ok": true})));
-        }
         "/api/peticion" => {
             // Lo que ya está hecho no se le manda al agente: se contesta aquí, sin gastar tokens (ya_hecho.rs).
             let (e2, v2) = (e.clone(), v.clone());
@@ -1414,15 +1379,6 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Ok(x) => sin_cache(Json(x)),
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
-        }
-        // El gancho de permisos de una consola: la lista blanca del modo desatendido decide, o nadie.
-        "/api/permiso" => {
-            if por_aparato {
-                return StatusCode::FORBIDDEN.into_response();
-            }
-            let e2 = e.clone();
-            let salida = tokio::task::spawn_blocking(move || crate::permisos::responder(&e2, &v)).await.ok().flatten();
-            return sin_cache(Json(json!({"salida": salida})));
         }
         "/api/aviso" => {
             let r = e.aviso(v["barra"].as_str().unwrap_or(""), v["evento"].as_str().unwrap_or(""), v["mensaje"].as_str().unwrap_or(""), v["sesion"].as_str().unwrap_or(""));
@@ -1545,6 +1501,16 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             };
         }
+        // El explorador del sistema sale en la pantalla de esta máquina: desde un aparato no se abre.
+        "/api/elegir-carpeta" if por_aparato => return StatusCode::FORBIDDEN.into_response(),
+        "/api/elegir-carpeta" => {
+            use crate::elegir::Fallo;
+            return match crate::elegir::carpeta(&crate::proyectos::raiz()).await {
+                Ok(ruta) => sin_cache(Json(json!({"ruta": ruta}))),
+                Err(Fallo::Abierto) => (StatusCode::CONFLICT, Json(json!({"error": "El explorador ya está abierto, quizá detrás de otra ventana."}))).into_response(),
+                Err(Fallo::NoSePuede(err)) => (StatusCode::NOT_IMPLEMENTED, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/abrir" => {
             let ruta = v["ruta"].as_str().unwrap_or("").to_string();
             let e2 = e.clone();
@@ -1616,8 +1582,6 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminales", get(terminales))
         .route("/api/barras", get(barras))
         .route("/api/avisos", get(avisos))
-        .route("/api/desatendido", get(desatendido).post(recibir))
-        .route("/api/actividad", post(recibir))
         .route("/api/senales", get(senales))
         .route("/api/version", get(version_api))
         .route("/api/agentes/conexiones", get(conexiones))
@@ -1632,7 +1596,6 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/correo/llaves", post(recibir))
         .route("/api/correo/quitar", post(recibir))
         .route("/api/aviso", post(recibir))
-        .route("/api/permiso", post(recibir))
         .route("/api/tareas", get(tareas))
         .route("/api/pendiente", get(pendiente))
         .route("/api/pendiente/cerrar", post(recibir))
@@ -1665,6 +1628,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/proyecto", post(recibir))
         .route("/api/disenar", post(recibir))
         .route("/api/abrir", post(recibir))
+        .route("/api/elegir-carpeta", post(recibir))
         .route("/api/pacto/ejecutar", post(recibir))
         .route("/api/analizar", post(recibir))
         .route("/api/poner-al-dia", post(recibir))
@@ -1709,7 +1673,8 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
     // Las consolas de antes de un apagón, antes de empezar a vigilar (que guardaría la lista vacía).
     crate::terminal::reabrir(&e);
     crate::terminal::vigilar(e.clone());
-    crate::desatendido::vigilar(e.clone());
+    // El gancho de los agentes, al día desde el arranque: el de antes aún miraba el modo desatendido, que ya no existe.
+    let _ = crate::terminal::script_aviso(&e);
     vigilar_pacto(e.clone());
     vigilar(e);
     true

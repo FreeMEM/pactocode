@@ -25,9 +25,8 @@ mod terminal;
 mod tareas;
 mod correo;
 mod editor;
+mod elegir;
 mod ya_hecho;
-mod desatendido;
-mod permisos;
 
 use std::path::PathBuf;
 
@@ -112,6 +111,25 @@ fn abrir_ventana(app: &tauri::AppHandle, origen: &tauri::Url, u: tauri::Url, f: 
             }
         }
     }
+}
+
+/// WebKitGTK niega de fábrica los `window.open` sin un clic, antes de que lleguen a `abrir_ventana`; y al arrancar la
+/// página vuelve a sacar sola la franja que estaba en otra ventana. Qué se abre lo sigue decidiendo `que_hacer_con`.
+fn dejar_abrir_sin_clic(ventana: &tauri::WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        let r = ventana.with_webview(|w| {
+            if let Some(s) = WebViewExt::settings(&w.inner()) {
+                s.set_javascript_can_open_windows_automatically(true);
+            }
+        });
+        if let Err(e) = r {
+            eprintln!("[pactocode] las consolas sacadas no volverán solas a su ventana: {e}");
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = ventana;
 }
 
 fn main() {
@@ -270,13 +288,14 @@ fn main() {
             }
             let origen: tauri::Url = url.parse().expect("dirección");
             let h = app.handle().clone();
-            tauri::WebviewWindowBuilder::new(app, "principal", destino)
+            let principal = tauri::WebviewWindowBuilder::new(app, "principal", destino)
                 .on_new_window(move |u, f| abrir_ventana(&h, &origen, u, f))
                 .title("PactoCode")
                 .inner_size(an, al)
                 .min_inner_size(900.0, 600.0)
                 .maximized(max)
                 .build()?;
+            dejar_abrir_sin_clic(&principal);
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -91,8 +91,7 @@ pub trait Agente: Send + Sync {
     }
     /// ¿Guardó el agente esa conversación, de modo que se pueda reanudar?
     fn guardada(&self, cuenta: &str, sesion: &str) -> bool;
-    /// Qué hay que añadir a su configuración para avisar a "Te necesita", decidir permisos en desatendido (la lista
-    /// blanca, `permisos.rs`) y usar el MCP de PactoCode: (fichero,
+    /// Qué hay que añadir a su configuración para avisar a "Te necesita" y usar el MCP de PactoCode: (fichero,
     /// contenido nuevo entero). None si no hace falta nada o no se sabe hacer.
     fn conectar(&self, _cuenta: &str, _aviso: &Path, _pactocode: &Path) -> Option<(PathBuf, String)> {
         None
@@ -214,6 +213,7 @@ pub(crate) fn con_ganchos(mut v: Value, ganchos: &[(&str, String)]) -> Value {
     if !v["hooks"].is_object() {
         v["hooks"] = json!({});
     }
+    let mut falta = false;
     for (evento, orden) in ganchos {
         if !v["hooks"][*evento].is_array() {
             v["hooks"][*evento] = json!([]);
@@ -224,8 +224,27 @@ pub(crate) fn con_ganchos(mut v: Value, ganchos: &[(&str, String)]) -> Value {
             .any(|g| g["hooks"].as_array().is_some_and(|h| h.iter().any(|x| x["command"].as_str().is_some_and(mismo))));
         if !ya {
             v["hooks"][*evento].as_array_mut().unwrap().push(json!({"hooks": [{"type": "command", "command": orden}]}));
+            falta = true;
         }
     }
+    // Los que ponía el modo desatendido, que ya no existe, no hacen nada: se quitan cuando toca escribir el fichero, pero
+    // por ellos solos no se pide volver a conectar.
+    if falta { sin_ganchos_viejos(v) } else { v }
+}
+
+/// Quita los ganchos de permisos de PactoCode que ya no se usan: "antes AGENTE", y "permiso" en Claude Code.
+fn sin_ganchos_viejos(mut v: Value) -> Value {
+    let viejo = |c: &str| c.split_once("pactocode-aviso.sh").is_some_and(|(_, x)| x.starts_with(" antes ") || x == " permiso claude");
+    let Some(h) = v["hooks"].as_object_mut() else { return v };
+    for grupos in h.values_mut().filter_map(|g| g.as_array_mut()) {
+        grupos.retain_mut(|g| {
+            let Some(l) = g["hooks"].as_array_mut() else { return true };
+            let n = l.len();
+            l.retain(|x| !x["command"].as_str().is_some_and(viejo));
+            l.len() == n || !l.is_empty()
+        });
+    }
+    h.retain(|_, g| g.as_array().is_none_or(|l| !l.is_empty()));
     v
 }
 
@@ -265,9 +284,24 @@ mod pruebas {
         assert_eq!(v["hooks"]["Notification"].as_array().unwrap().len(), 1);
         // Otra copia del gancho con el mismo evento cuenta como puesta.
         let v = json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "bash /home/x/.claude/pactocode-aviso.sh termina"}]}]}});
-        let v = con_ganchos(v, &[("Stop", "bash /datos/pactocode-aviso.sh termina".to_string()), ("PreToolUse", "bash /datos/pactocode-aviso.sh antes claude".to_string())]);
+        let v = con_ganchos(v, &[("Stop", "bash /datos/pactocode-aviso.sh termina".to_string()), ("Notification", "bash /datos/pactocode-aviso.sh espera".to_string())]);
         assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 1);
-        assert_eq!(v["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
+        assert_eq!(v["hooks"]["Notification"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn los_ganchos_del_modo_desatendido_se_quitan_al_conectar() {
+        let g = |c: &str| json!({"hooks": [{"type": "command", "command": c}]});
+        let viejos = json!({"hooks": {"Stop": [g("bash /d/pactocode-aviso.sh termina")],
+            "PermissionRequest": [g("bash /d/pactocode-aviso.sh permiso claude")],
+            "PreToolUse": [g("bash /d/pactocode-aviso.sh antes claude"), g("el suyo")]}});
+        let termina = ("Stop", "bash /d/pactocode-aviso.sh termina".to_string());
+        // Con lo que hace falta ya puesto, el fichero no se toca: sigue saliendo conectado.
+        assert_eq!(con_ganchos(viejos.clone(), &[termina.clone()]), viejos);
+        // Cuando hay algo que añadir, se van; lo de la persona se queda.
+        let v = con_ganchos(viejos, &[termina, ("Notification", "bash /d/pactocode-aviso.sh espera".to_string())]);
+        assert!(v["hooks"]["PermissionRequest"].is_null());
+        assert_eq!(v["hooks"]["PreToolUse"], json!([g("el suyo")]));
     }
 
     #[test]

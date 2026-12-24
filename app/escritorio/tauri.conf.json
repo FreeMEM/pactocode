@@ -52,6 +52,7 @@
         "optdepends": [
           "git: estado de los repositorios",
           "openssh: estado de servidores por ssh",
+          "xdg-desktop-portal: elegir la carpeta de un proyecto con el explorador del sistema",
           "claude-code: consolas de Claude Code"
         ],
         "files": {

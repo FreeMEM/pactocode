@@ -334,6 +334,64 @@ pub fn conexiones_por_rutas(raiz: &Path, m: &Value) -> Vec<Value> {
         .filter(|c| !hay.contains(&(c["de"].as_str().unwrap_or("").to_string(), c["a"].as_str().unwrap_or("").to_string()))).collect()
 }
 
+/// El aviso automático de antes que es el mismo que `n`, sin repetir uno ya emparejado: por su `id` si los dos lo
+/// tienen (la frase cambia con la cuenta: "8 consultas…" pasa a "9 consultas…"); si no, por la frase y las piezas (dos
+/// piezas pueden dar la misma frase); y si no, por la frase sola cuando solo uno la tiene. `laxo` se usa en una segunda
+/// pasada, para que lo parecido no quite a nadie el suyo exacto.
+fn mismo_automatico(viejos: &[&Value], usados: &[bool], n: &Value, laxo: bool) -> Option<usize> {
+    let libres = || viejos.iter().enumerate().filter(|(j, _)| !usados[*j]);
+    if let Some(id) = n["id"].as_str() {
+        if let Some((j, _)) = libres().find(|(_, v)| v["id"].as_str() == Some(id)) {
+            return Some(j);
+        }
+    }
+    let piezas = |x: &Value| { let mut p: Vec<String> = x["piezas"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect(); p.sort(); p };
+    let misma_frase: Vec<usize> = libres().filter(|(_, v)| v["frase"] == n["frase"] && (v["id"].is_null() || n["id"].is_null())).map(|(j, _)| j).collect();
+    if let Some(j) = misma_frase.iter().copied().find(|&j| piezas(viejos[j]) == piezas(n)).or_else(|| (misma_frase.len() == 1).then(|| misma_frase[0])) {
+        return Some(j);
+    }
+    if !laxo {
+        return None;
+    }
+    // Uno de antes de los id cuya cifra ha cambiado ("3 consultas…" ahora es "Una consulta…"): el del mismo tipo y las
+    // mismas piezas, o con la misma frase sin cifras hasta los dos puntos ("# rutas del backend no las llama el
+    // frontend"), si solo hay uno.
+    n["id"].as_str()?;
+    let forma = |x: &Value| {
+        let f = x["frase"].as_str().unwrap_or("");
+        let f = f.split_once(':').map_or(f, |(a, _)| a);
+        f.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect::<String>().split('#').filter(|t| !t.is_empty()).collect::<Vec<_>>().join("#")
+    };
+    let candidatos: Vec<usize> = libres().filter(|(_, v)| v["id"].is_null() && v["tipo"] == n["tipo"])
+        .filter(|(_, v)| (!piezas(n).is_empty() && piezas(v) == piezas(n)) || forma(v) == forma(n)).map(|(j, _)| j).collect();
+    (candidatos.len() == 1).then(|| candidatos[0])
+}
+
+/// Lo que pasa de un aviso automático a su nueva versión: estado, nota y pruebas. Si alguien explicó su decisión en
+/// `arreglo` (antes de existir `nota`), esa explicación se guarda como nota: el análisis reescribe `arreglo`. Si la frase
+/// ha cambiado y el aviso cita ficheros que antes no citaba, uno aceptado vuelve a abrirse: hay sitios nuevos que mirar.
+fn heredar(n: &mut Value, v: &Value) {
+    for k in ["estado", "nota", "pruebas", "issue"] {
+        if !v[k].is_null() {
+            n[k] = v[k].clone();
+        }
+    }
+    let decidido = !v["estado"].is_null() || v["verificado"] == true;
+    let escrito = v["arreglo"].as_str().filter(|a| !a.trim().is_empty() && Some(*a) != n["arreglo"].as_str());
+    if let (true, Some(a), true) = (decidido, escrito, n["nota"].as_str().is_none_or(|t| t.trim().is_empty())) {
+        n["nota"] = json!(a);
+    }
+    if v["verificado"] == true {
+        n["verificado"] = json!(true);
+    }
+    let rutas = |x: &Value| x["codigo"].as_array().into_iter().flatten().filter_map(|c| c["ruta"].as_str().map(String::from)).collect::<HashSet<_>>();
+    if v["frase"] != n["frase"] && v["estado"] == "aceptado" && !rutas(n).is_subset(&rutas(v)) {
+        n["estado"] = json!("abierto");
+        let antes = format!("Reabierto por el análisis: cita sitios nuevos. Antes decía: \"{}\"", v["frase"].as_str().unwrap_or(""));
+        n["nota"] = json!(match n["nota"].as_str().filter(|t| !t.trim().is_empty()) { Some(t) => format!("{antes}\n{t}"), None => antes });
+    }
+}
+
 /// Cambia los hallazgos automáticos de un modelo por otros nuevos, sin tocar los que apuntaron Claude o la persona.
 pub fn sustituir(m: &mut Value, mut nuevos: Vec<Value>) -> (usize, usize) {
     let lista = m["hallazgos"].as_array_mut().map(std::mem::take).unwrap_or_default();
@@ -342,14 +400,19 @@ pub fn sustituir(m: &mut Value, mut nuevos: Vec<Value>) -> (usize, usize) {
     let hoy = crate::busqueda::fecha(crate::busqueda::hoy());
     // Lo que decidió la persona sobre un problema automático (aceptado, arreglado, su nota) y sus pruebas se conservan si
     // vuelve a salir; volver a verlo suma una prueba de `analizar`.
-    for n in nuevos.iter_mut() {
-        if let Some(v) = lista.iter().find(|h| h["auto"] == true && h["frase"] == n["frase"]) {
-            for k in ["estado", "nota", "pruebas"] {
-                if !v[k].is_null() {
-                    n[k] = v[k].clone();
-                }
+    let viejos: Vec<&Value> = lista.iter().filter(|h| h["auto"] == true).collect();
+    let mut usados = vec![false; viejos.len()];
+    let mut emparejado = vec![false; nuevos.len()];
+    for laxo in [false, true] {
+        for (i, n) in nuevos.iter_mut().enumerate() {
+            if emparejado[i] { continue; }
+            if let Some(j) = mismo_automatico(&viejos, &usados, n, laxo) {
+                (usados[j], emparejado[i]) = (true, true);
+                heredar(n, viejos[j]);
             }
         }
+    }
+    for n in nuevos.iter_mut() {
         crate::evidencias::anotar(n, "analizar", commit.as_deref(), &hoy);
     }
     let mut quedan: Vec<Value> = lista.into_iter().filter(|h| h["auto"] != true).collect();
@@ -456,5 +519,83 @@ mod pruebas {
         let f: Vec<&str> = m["hallazgos"].as_array().unwrap().iter().map(|h| h["frase"].as_str().unwrap()).collect();
         assert_eq!(f, ["a mano", "nuevo", "sigue"]);
         assert_eq!(m["hallazgos"][2]["estado"], "aceptado", "la decisión de la persona se conserva");
+    }
+
+    const CONSEJO: &str = "Si el bucle puede ser largo, traer todo de una vez.";
+    fn aviso(id: Option<&str>, frase: &str, pieza: &str, ruta: &str) -> Value {
+        let mut h = json!({"auto": true, "frase": frase, "piezas": [pieza], "codigo": [{"ruta": ruta, "linea": 1}], "arreglo": CONSEJO});
+        if let Some(i) = id { h["id"] = json!(i); }
+        h
+    }
+
+    #[test]
+    fn la_misma_frase_en_dos_piezas_no_se_confunde() {
+        // Antes de los id: dos avisos con la misma frase, uno real (abierto) y otro aceptado.
+        let mut viejo_iot = aviso(None, "4 consultas (2 ficheros)", "iot", "iot/a.py");
+        viejo_iot["estado"] = json!("aceptado");
+        viejo_iot["nota"] = json!("Datos de demostración.");
+        let mut viejo_rutas = aviso(None, "4 consultas (2 ficheros)", "routes", "routes/a.py");
+        viejo_rutas["verificado"] = json!(true);
+        let mut m = json!({"hallazgos": [viejo_iot, viejo_rutas]});
+        sustituir(&mut m, vec![aviso(Some("c:routes"), "4 consultas (2 ficheros)", "routes", "routes/a.py"),
+            aviso(Some("c:iot"), "4 consultas (2 ficheros)", "iot", "iot/a.py")]);
+        let h = m["hallazgos"].as_array().unwrap();
+        assert!(h[0]["estado"].is_null() && h[0]["nota"].is_null(), "el de routes no hereda lo del de iot: {:?}", h[0]);
+        assert_eq!(h[0]["verificado"], true);
+        assert_eq!((h[1]["estado"].as_str(), h[1]["nota"].as_str()), (Some("aceptado"), Some("Datos de demostración.")));
+    }
+
+    #[test]
+    fn con_id_la_cuenta_puede_cambiar() {
+        let mut v = aviso(Some("c:iot"), "4 consultas (2 ficheros)", "iot", "iot/a.py");
+        v["estado"] = json!("aceptado");
+        v["nota"] = json!("Datos de demostración.");
+        let mut m = json!({"hallazgos": [v.clone()]});
+        sustituir(&mut m, vec![aviso(Some("c:iot"), "5 consultas (2 ficheros)", "iot", "iot/a.py")]);
+        assert_eq!(m["hallazgos"][0]["estado"], "aceptado", "mismos ficheros: sigue aceptado");
+        assert_eq!(m["hallazgos"][0]["nota"], "Datos de demostración.");
+        // Cita un fichero nuevo: se reabre, con la nota de antes y por qué.
+        let mut m = json!({"hallazgos": [v]});
+        let mut n = aviso(Some("c:iot"), "6 consultas (3 ficheros)", "iot", "iot/a.py");
+        n["codigo"].as_array_mut().unwrap().push(json!({"ruta": "iot/nuevo.py", "linea": 9}));
+        sustituir(&mut m, vec![n]);
+        let h = &m["hallazgos"][0];
+        assert_eq!(h["estado"], "abierto");
+        let nota = h["nota"].as_str().unwrap();
+        assert!(nota.contains("4 consultas (2 ficheros)") && nota.contains("Datos de demostración."), "{nota}");
+    }
+
+    #[test]
+    fn uno_de_antes_de_los_id_con_otra_cifra_se_reconoce() {
+        let mut v = aviso(None, "3 consultas (2 ficheros)", "portales", "p/a.py");
+        v["tipo"] = json!("rendimiento");
+        v["verificado"] = json!(true);
+        v["arreglo"] = json!("Real: una consulta por planificación.");
+        let mut otra = aviso(None, "317 rutas del backend no las llama el frontend: /a, /b.", "x", "x.py");
+        otra["tipo"] = json!("muerto");
+        otra["estado"] = json!("aceptado");
+        let mut m = json!({"hallazgos": [v, otra]});
+        let mut n1 = aviso(Some("c:portales"), "Una consulta (p/a.py)", "portales", "p/a.py");
+        n1["tipo"] = json!("rendimiento");
+        let mut n2 = aviso(Some("rutas"), "318 rutas del backend no las llama el frontend: /a, /c.", "y", "x.py");
+        n2["tipo"] = json!("muerto");
+        sustituir(&mut m, vec![n1, n2]);
+        let h = m["hallazgos"].as_array().unwrap();
+        assert_eq!((h[0]["nota"].as_str(), h[0]["verificado"].as_bool()), (Some("Real: una consulta por planificación."), Some(true)));
+        assert_eq!(h[1]["estado"], "aceptado", "{:?}", h[1]);
+    }
+
+    #[test]
+    fn la_explicacion_escrita_en_arreglo_pasa_a_nota() {
+        let mut v = aviso(None, "Secreto en x.py", "a", "x.py");
+        v["estado"] = json!("aceptado");
+        v["arreglo"] = json!("Falso aviso: es el nombre de un límite.");
+        let sin_mirar = aviso(None, "Secreto en y.py", "a", "y.py");
+        let mut m = json!({"hallazgos": [v, sin_mirar]});
+        sustituir(&mut m, vec![aviso(None, "Secreto en x.py", "a", "x.py"), aviso(None, "Secreto en y.py", "a", "y.py")]);
+        let h = m["hallazgos"].as_array().unwrap();
+        assert_eq!(h[0]["nota"], "Falso aviso: es el nombre de un límite.");
+        assert_eq!(h[0]["arreglo"], CONSEJO, "arreglo vuelve a ser el consejo del análisis");
+        assert!(h[1]["nota"].is_null(), "nadie lo miró: no hay nota que guardar");
     }
 }

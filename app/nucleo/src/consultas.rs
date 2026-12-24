@@ -101,8 +101,9 @@ pub fn revisar(raiz: &Path, ficheros: &[PathBuf], pieza_de: &dyn Fn(&str) -> Opt
                 if seguros == n && n > 1 { "Todas".to_string() } else if seguros == 1 { "Una".to_string() } else { seguros.to_string() },
                 if seguros == 1 { "" } else { "n" });
         }
+        // El id es de la pieza, no de la frase: la frase cambia con la cuenta y dos piezas pueden contarse igual.
         h.push(json!({"tipo": "rendimiento", "gravedad": if seguros > 0 { "media" } else { "baja" }, "auto": true, "origen": "analisis", "verificado": false,
-            "frase": frase,
+            "id": format!("consultas-en-bucle:{pieza}"), "frase": frase,
             "piezas": if pieza.is_empty() { vec![] } else { vec![pieza] },
             "codigo": sitios.iter().take(20).map(|(r, l, _)| json!({"ruta": r, "linea": l})).collect::<Vec<_>>(),
             "arreglo": "Si el bucle puede ser largo, traer todo de una vez antes del bucle (filter(id__in=…), select_related, prefetch_related, in_bulk) o escribir en bloque (bulk_create, bulk_update, update)."}));
