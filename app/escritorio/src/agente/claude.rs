@@ -76,8 +76,6 @@ impl Agente for Claude {
             ("Notification", format!("bash {a} espera")),
             ("Stop", format!("bash {a} termina")),
             ("UserPromptSubmit", format!("bash {a} sigue")),
-            ("PermissionRequest", format!("bash {a} permiso claude")),
-            ("PreToolUse", format!("bash {a} antes claude")),
         ]);
         (v != antes).then(|| (f, serde_json::to_string_pretty(&v).unwrap()))
     }

@@ -1,5 +1,5 @@
 // Prueba la página de Ajustes de PactoCode en Chrome sin ventana: el botón de la barra, sus apartados (Apariencia,
-// Cuentas, Agentes, Móvil, Correo, Editor, Desatendido y Acerca de), que cada ajuste se guarda desde allí, que ya no
+// Cuentas, Agentes, Móvil, Correo, Editor y Acerca de), que cada ajuste se guarda desde allí, que ya no
 // está repetido donde estaba (Inicio, el diálogo de Correo, el panel de Ficheros) y que en el móvil solo salen
 // Apariencia y Acerca de. Arranca su propio PactoCode con una carpeta personal (HOME) y de datos temporales.
 // Uso: node pactocode/probar-ajustes.mjs   (antes: cargo build en app/). Sale con 0 si pasa, 1 si falla, 2 si no puede.
@@ -87,7 +87,8 @@ comprobar(await ev(`!document.querySelector('header.top #tema')`), 'el tema ya n
 // 2. La página y sus apartados.
 await ev(`document.querySelector('#btn-ajustes').click()`);
 const nav = await hasta(`document.querySelector('#aj-nav')?.innerText`, 5000);
-comprobar(['Apariencia', 'Cuentas', 'Agentes', 'Móvil', 'Correo', 'Editor', 'Desatendido', 'Acerca de'].every(x => (nav || '').includes(x)), 'Ajustes tiene sus ocho apartados', nav);
+comprobar(['Apariencia', 'Cuentas', 'Agentes', 'Móvil', 'Correo', 'Editor', 'Acerca de'].every(x => (nav || '').includes(x)), 'Ajustes tiene sus siete apartados', nav);
+comprobar(!/desatendido/i.test((nav || '') + await ev(`document.querySelector('header.top').innerText`)), 'el modo desatendido ya no sale ni en Ajustes ni en la barra');
 comprobar(await ev(`location.hash`) === '#ajustes/apariencia', 'el botón lleva a #ajustes/apariencia', await ev('location.hash'));
 comprobar(await ev(`document.body.classList.contains('en-ajustes') && !document.querySelector('.ini-tablero')`), 'Ajustes es una página propia, sin el tablero de Inicio');
 
@@ -104,16 +105,7 @@ const acerca = await hasta(`(t => /compilado/.test(t) && t)(document.querySelect
 comprobar(acerca && acerca.includes(`PactoCode ${ver.version}`) && acerca.includes(ver.commit.slice(0, 7)) && /copia de trabajo/.test(acerca) && acerca.includes(DIR), 'Acerca de dice versión, commit, fecha y que es una copia de trabajo', (acerca || '').slice(0, 300));
 comprobar(await ev(`!!document.querySelector('#aj-cuerpo a[href*="github.com/FreeMEM/pactocode/releases"]')`), 'Acerca de enlaza las releases de GitHub');
 
-// 5. Desatendido: sus ajustes se guardan desde aquí.
-await ir('#ajustes/desatendido');
-await hasta(`!!document.querySelector('#aj-cuerpo form#form-desat')`, 5000);
-await ev(`(f => { f.minutos.value = 20; f.tope.value = 70; f.horario.value = 'L-V 22:00-07:00'; f.querySelector('[value=guardar]').click(); })(document.querySelector('#form-desat'))`);
-const des = await (async () => { for (let i = 0; i < 30; i++) { const d = await (await fetch(U + '/api/desatendido')).json(); if (d.ajustes.minutos === 20) return d; await espera(100); } })();
-comprobar(des?.ajustes.tope === 70 && des.ajustes.horario[0]?.desde === '22:00' && des.ajustes.horario[0].dias.length === 5, 'Desatendido guarda minutos, tope y horario', JSON.stringify(des?.ajustes));
-comprobar(/lista blanca/.test(await texto('#aj-cuerpo')), 'Desatendido explica la lista blanca de permisos');
-comprobar(await ev(`!document.querySelector('#dlg-desat')`), 'ya no hay diálogo aparte para los ajustes del modo');
-
-// 6. Agentes: cada agente instalado con sus cuentas y su Conectar.
+// 5. Agentes: cada agente instalado con sus cuentas y su Conectar.
 await ir('#ajustes/agentes');
 const ag = await hasta(`(t => /Claude Code/.test(t) && t)(document.querySelector('#aj-cuerpo')?.innerText || '')`, 5000);
 comprobar(ag && /sin conectar/.test(ag), 'Agentes lista Claude Code y dice que falta conectarlo', (ag || '').slice(0, 200));
@@ -122,7 +114,7 @@ comprobar(await hasta(`!!document.querySelector('#dlg-conectar[open]')`, 5000), 
 await ev(`document.querySelector('#dlg-conectar [data-ok]').click()`);
 comprobar(await hasta(`/conectado/.test(document.querySelector('#aj-cuerpo')?.innerText || '') && !/sin conectar/.test(document.querySelector('#aj-cuerpo').innerText)`, 5000), 'tras conectar, sale conectado');
 
-// 7. Cuentas, Móvil y Editor.
+// 6. Cuentas, Móvil y Editor.
 await ir('#ajustes/cuentas');
 comprobar(await hasta(`/Cuenta de Claude Code por proyecto/.test(document.querySelector('#aj-cuerpo')?.innerText || '')`, 5000), 'Cuentas tiene las reglas de cuenta por proyecto');
 await ir('#ajustes/movil');
@@ -130,7 +122,7 @@ comprobar(/puerta del móvil está cerrada/i.test(await texto('#aj-cuerpo')), 'M
 await ir('#ajustes/editor');
 comprobar(await hasta(`!!document.querySelector('#aj-cuerpo select[data-editor]')`, 5000), 'Editor deja elegir el editor');
 
-// 8. Correo: añadir una cuenta y sus llaves.
+// 7. Correo: añadir una cuenta y sus llaves.
 await ir('#ajustes/correo');
 comprobar(/Importar de Thunderbird/.test(await texto('#aj-cuerpo')), 'Correo deja importar de Thunderbird');
 await ev(`document.querySelector('#aj-cuerpo #co-nueva').click()`);
@@ -141,7 +133,7 @@ await ev(`(c => { c.checked = !c.checked; c.dispatchEvent(new Event('change', {b
 const cus = await (async () => { for (let i = 0; i < 30; i++) { const l = await (await fetch(U + '/api/correo/cuentas')).json(); if (l[0] && l[0].llaves?.leer === false) return l; await espera(100); } })();
 comprobar(!!cus, 'cambiar una llave se guarda');
 
-// 9. Lo que se mudó ya no está donde estaba.
+// 8. Lo que se mudó ya no está donde estaba.
 await ir('#inicio');
 await hasta(`!!document.querySelector('.ini-tablero')`, 5000);
 comprobar(await ev(`!document.querySelector('#ajustes-cuentas') && !/Vincular un móvil/.test(document.querySelector('#inicio').innerText)`), 'Inicio ya no tiene los ajustes de cuentas ni la tarjeta del móvil');
@@ -154,11 +146,11 @@ await espera(500);
 comprobar(await ev(`!document.querySelector('#dlg-correo #co-importar') && !document.querySelector('#dlg-correo [data-co-llave]') && !!document.querySelector('#dlg-correo a[href="#ajustes/correo"]')`), 'el diálogo de Correo ya no tiene ajustes: enlaza Ajustes → Correo');
 await ev(`document.querySelector('#dlg-correo').close()`);
 
-// 10. En el móvil, solo Apariencia y Acerca de.
+// 9. En el móvil, solo Apariencia y Acerca de.
 await ev(`S.puerta = 'aparato'; location.hash = '#ajustes/cuentas'`);
 await espera(400);
 const navm = await texto('#aj-nav');
-comprobar(/Apariencia/.test(navm) && /Acerca de/.test(navm) && !/Cuentas|Agentes|Correo|Desatendido/.test(navm) && /Apariencia/.test(await texto('#aj-cuerpo h3')), 'en el móvil solo salen Apariencia y Acerca de', navm);
+comprobar(/Apariencia/.test(navm) && /Acerca de/.test(navm) && !/Cuentas|Agentes|Correo/.test(navm) && /Apariencia/.test(await texto('#aj-cuerpo h3')), 'en el móvil solo salen Apariencia y Acerca de', navm);
 
 comprobar(!errores.length, 'sin errores en la página', errores.join(' | '));
 console.log(fallos ? `${fallos} comprobaciones fallan` : 'Ajustes pasa');

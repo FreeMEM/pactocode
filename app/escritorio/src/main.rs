@@ -27,8 +27,6 @@ mod correo;
 mod editor;
 mod elegir;
 mod ya_hecho;
-mod desatendido;
-mod permisos;
 
 use std::path::PathBuf;
 

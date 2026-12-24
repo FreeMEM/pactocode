@@ -142,7 +142,7 @@ comprobar(await P.hasta(`S.inicio`), 'un clic en Inicio en la columna de la suel
 await P.ev(`location.hash = '#uno'`); await P.hasta(`S.sis === 'uno' && !S.inicio`);
 
 // A cualquier tamaño, la suelta no se desplaza: las pestañas quedan a la vista y la consola llega hasta abajo. Con muchos
-// proyectos en la columna, la banda del modo desatendido y los botones en varias líneas, también.
+// proyectos en la columna y los botones en varias líneas, también.
 await Sx.ev(`(() => { const n = document.getElementById('cons-proys'), b = n.firstElementChild; for (let i = 0; i < 25; i++) { const c = b.cloneNode(true); c.dataset.prueba = 1; n.append(c); } })()`);
 const ENCAJA = `(() => { scrollTo(0, 500); document.getElementById('franja').scrollTop = 500; const r = id => document.getElementById(id).getBoundingClientRect(), a = r('cons-area'), t = r('cons-tabs'), f = document.querySelector('.franja-fila').getBoundingClientRect(), mal = [];
   if (scrollY || document.getElementById('franja').scrollTop) mal.push('se desplaza');
@@ -150,15 +150,15 @@ const ENCAJA = `(() => { scrollTo(0, 500); document.getElementById('franja').scr
   if (a.bottom > innerHeight + 1 || a.bottom < innerHeight - 14) mal.push('la consola acaba en ' + a.bottom + ' de ' + innerHeight);
   if (a.height < 60) mal.push('la consola mide ' + a.height);
   return mal.join('; '); })()`;
-for (const [w, h] of [[1920, 1035], [1400, 760], [1000, 700], [700, 700], [600, 480]]) for (const banda of [false, true]) {
+for (const [w, h] of [[1920, 1035], [1400, 760], [1000, 700], [700, 700], [600, 480]]) {
   await Sx.cdp('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: 1, mobile: false});
-  await Sx.ev(`document.getElementById('des-banda').hidden = ${!banda}; document.getElementById('des-banda-txt').textContent = 'Modo desatendido desde las 10:00: lo encendiste tú. Los agentes siguen.'`); await espera(200);
+  await espera(200);
   const mal = await Sx.ev(ENCAJA);
-  comprobar(mal === '', `la suelta encaja a ${w}×${h}${banda ? ' con la banda' : ''}`, mal);
-  if (process.env.CAPTURA_SUELTA && w === 1000 && !banda) fs.writeFileSync(process.env.CAPTURA_SUELTA, Buffer.from((await Sx.cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+  comprobar(mal === '', `la suelta encaja a ${w}×${h}`, mal);
+  if (process.env.CAPTURA_SUELTA && w === 1000) fs.writeFileSync(process.env.CAPTURA_SUELTA, Buffer.from((await Sx.cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
 }
 await Sx.cdp('Emulation.clearDeviceMetricsOverride');
-await Sx.ev(`document.getElementById('des-banda').hidden = true; document.querySelectorAll('[data-prueba]').forEach(x => x.remove())`);
+await Sx.ev(`document.querySelectorAll('[data-prueba]').forEach(x => x.remove())`);
 
 // 2b. Con las consolas sacadas, abrir un proyecto nuevo lleva allí las dos ventanas, y en la suelta se le abre una consola.
 const nuevo = path.join(enCasa, 'recien'); fs.mkdirSync(nuevo); fs.writeFileSync(path.join(nuevo, 'package.json'), '{"name": "recien"}');

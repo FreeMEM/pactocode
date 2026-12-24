@@ -37,7 +37,6 @@ pub struct Estado {
     pub visto: Mutex<Map<String, Value>>,
     pub remoto: AtomicBool,
     pub aparatos: crate::aparatos::Aparatos,
-    pub desatendido: crate::desatendido::Desatendido,
     pub terminales: crate::terminal::Terminales,
     /// Las consolas que te necesitan (esperan permiso o respuesta, o han terminado): número → aviso. No se guarda.
     pub avisos: Mutex<HashMap<u64, Value>>,
@@ -86,7 +85,6 @@ impl Estado {
             seleccion: Mutex::new(Value::Null),
             decisiones: Mutex::new(decisiones),
             aparatos: Default::default(),
-            desatendido: Default::default(),
             terminales: Default::default(),
             avisos: Default::default(),
             eventos: Default::default(),
@@ -729,17 +727,6 @@ async fn senales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     sin_cache(Json(e.senales()))
 }
 
-async fn desatendido(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
-    if !propia(&e, &h) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    let e2 = e.clone();
-    let sin = tokio::task::spawn_blocking(move || crate::permisos::sin_lista(&e2)).await.unwrap_or(Value::Null);
-    let mut v = e.desatendido.estado(&e);
-    v["sin_lista"] = sin;
-    sin_cache(Json(v))
-}
-
 async fn avisos(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) {
         return StatusCode::FORBIDDEN.into_response();
@@ -1298,43 +1285,6 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
             return sin_cache(Json(f));
         }
         "/api/leido" => e.leer(&v),
-        // Modo desatendido (desatendido.rs): encenderlo o apagarlo, también desde el móvil; los ajustes, solo desde el
-        // ordenador. La actividad solo cuenta desde el ordenador: tocar el móvil es estar fuera.
-        "/api/desatendido" => {
-            if v["ajustes"].is_object() {
-                if por_aparato {
-                    return StatusCode::FORBIDDEN.into_response();
-                }
-                return sin_cache(Json(e.desatendido.ajustar(&e, &v["ajustes"])));
-            }
-            // "Esto espera tu sí": aprobar o descartar algo negado. Solo desde el ordenador.
-            if let Some(id) = v["espera"].as_u64() {
-                let Some(si) = v["si"].as_bool() else { return StatusCode::BAD_REQUEST.into_response() };
-                if por_aparato {
-                    return StatusCode::FORBIDDEN.into_response();
-                }
-                if !e.desatendido.decidir_espera(&e, id, si) {
-                    return StatusCode::NOT_FOUND.into_response();
-                }
-                let e2 = e.clone();
-                let _ = tokio::task::spawn_blocking(move || crate::terminal::decir_aprobadas(&e2)).await;
-                return sin_cache(Json(e.desatendido.estado(&e)));
-            }
-            let Some(enc) = v["activo"].as_bool() else { return StatusCode::BAD_REQUEST.into_response() };
-            let por = if por_aparato {
-                h.get("x-pactocode-aparato").and_then(|x| x.to_str().ok()).and_then(|id| crate::aparatos::nombre(&e, id)).unwrap_or_else(|| "móvil".into())
-            } else {
-                "ordenador".into()
-            };
-            e.desatendido.forzar(&e, enc, &por);
-            return sin_cache(Json(e.desatendido.estado(&e)));
-        }
-        "/api/actividad" => {
-            if !por_aparato {
-                e.desatendido.actividad(&e);
-            }
-            return sin_cache(Json(json!({"ok": true})));
-        }
         "/api/peticion" => {
             // Lo que ya está hecho no se le manda al agente: se contesta aquí, sin gastar tokens (ya_hecho.rs).
             let (e2, v2) = (e.clone(), v.clone());
@@ -1414,15 +1364,6 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Ok(x) => sin_cache(Json(x)),
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
-        }
-        // El gancho de permisos de una consola: la lista blanca del modo desatendido decide, o nadie.
-        "/api/permiso" => {
-            if por_aparato {
-                return StatusCode::FORBIDDEN.into_response();
-            }
-            let e2 = e.clone();
-            let salida = tokio::task::spawn_blocking(move || crate::permisos::responder(&e2, &v)).await.ok().flatten();
-            return sin_cache(Json(json!({"salida": salida})));
         }
         "/api/aviso" => {
             let r = e.aviso(v["barra"].as_str().unwrap_or(""), v["evento"].as_str().unwrap_or(""), v["mensaje"].as_str().unwrap_or(""), v["sesion"].as_str().unwrap_or(""));
@@ -1626,8 +1567,6 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminales", get(terminales))
         .route("/api/barras", get(barras))
         .route("/api/avisos", get(avisos))
-        .route("/api/desatendido", get(desatendido).post(recibir))
-        .route("/api/actividad", post(recibir))
         .route("/api/senales", get(senales))
         .route("/api/version", get(version_api))
         .route("/api/agentes/conexiones", get(conexiones))
@@ -1642,7 +1581,6 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/correo/llaves", post(recibir))
         .route("/api/correo/quitar", post(recibir))
         .route("/api/aviso", post(recibir))
-        .route("/api/permiso", post(recibir))
         .route("/api/tareas", get(tareas))
         .route("/api/pendiente", get(pendiente))
         .route("/api/pendiente/cerrar", post(recibir))
@@ -1720,7 +1658,8 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
     // Las consolas de antes de un apagón, antes de empezar a vigilar (que guardaría la lista vacía).
     crate::terminal::reabrir(&e);
     crate::terminal::vigilar(e.clone());
-    crate::desatendido::vigilar(e.clone());
+    // El gancho de los agentes, al día desde el arranque: el de antes aún miraba el modo desatendido, que ya no existe.
+    let _ = crate::terminal::script_aviso(&e);
     vigilar_pacto(e.clone());
     vigilar(e);
     true
