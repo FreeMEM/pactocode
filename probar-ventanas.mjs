@@ -24,6 +24,8 @@ if (typeof WebSocket === 'undefined') noSePuede('este node no trae WebSocket (ha
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-ventanas-'));
 const datos = path.join(tmp, 'datos'), proy = path.join(tmp, 'proy');
+// Las consolas solo se abren dentro de la carpeta personal: el proyecto que lleva una va junto al programa, no en /tmp.
+const enCasa = fs.mkdtempSync(path.join(DIR, 'app/target/prueba-ventanas-'));
 fs.mkdirSync(path.join(datos, 'modelos'), {recursive: true}); fs.mkdirSync(proy);
 fs.writeFileSync(path.join(datos, 'modelos', 'uno.json'), JSON.stringify({
   version: 1, sistema: {id: 'uno', nombre: 'Uno', que: 'Proyecto de prueba.', fuente: {ruta: proy}},
@@ -43,7 +45,7 @@ const cerrar = code => {
   for (const p of fs.readdirSync('/proc').filter(p => /^\d+$/.test(p))) {
     try { if (+p !== process.pid && fs.readFileSync(`/proc/${p}/environ`, 'latin1').split('\0').includes('PACTOCODE_DATOS=' + datos)) process.kill(+p, 'SIGKILL'); } catch {}
   }
-  setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
+  setTimeout(() => { for (const d of [tmp, enCasa]) fs.rmSync(d, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
 };
 process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
 for (let i = 0; i < 80; i++) { try { await fetch(U + '/api/terminales'); break; } catch { await espera(100); } }
@@ -138,6 +140,41 @@ comprobar(await Sx.hasta(`S.sis === 'uno' && !S.inicio && !!document.querySelect
 await Sx.ev(`document.querySelector('[data-cons-grupo=""]').click()`);
 comprobar(await P.hasta(`S.inicio`), 'un clic en Inicio en la columna de la suelta lleva allí la principal');
 await P.ev(`location.hash = '#uno'`); await P.hasta(`S.sis === 'uno' && !S.inicio`);
+
+// A cualquier tamaño, la suelta no se desplaza: las pestañas quedan a la vista y la consola llega hasta abajo. Con muchos
+// proyectos en la columna, la banda del modo desatendido y los botones en varias líneas, también.
+await Sx.ev(`(() => { const n = document.getElementById('cons-proys'), b = n.firstElementChild; for (let i = 0; i < 25; i++) { const c = b.cloneNode(true); c.dataset.prueba = 1; n.append(c); } })()`);
+const ENCAJA = `(() => { scrollTo(0, 500); document.getElementById('franja').scrollTop = 500; const r = id => document.getElementById(id).getBoundingClientRect(), a = r('cons-area'), t = r('cons-tabs'), f = document.querySelector('.franja-fila').getBoundingClientRect(), mal = [];
+  if (scrollY || document.getElementById('franja').scrollTop) mal.push('se desplaza');
+  if (t.top < f.bottom - 1) mal.push('las pestañas quedan debajo de la fila de arriba');
+  if (a.bottom > innerHeight + 1 || a.bottom < innerHeight - 14) mal.push('la consola acaba en ' + a.bottom + ' de ' + innerHeight);
+  if (a.height < 60) mal.push('la consola mide ' + a.height);
+  return mal.join('; '); })()`;
+for (const [w, h] of [[1920, 1035], [1400, 760], [1000, 700], [700, 700], [600, 480]]) for (const banda of [false, true]) {
+  await Sx.cdp('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: 1, mobile: false});
+  await Sx.ev(`document.getElementById('des-banda').hidden = ${!banda}; document.getElementById('des-banda-txt').textContent = 'Modo desatendido desde las 10:00: lo encendiste tú. Los agentes siguen.'`); await espera(200);
+  const mal = await Sx.ev(ENCAJA);
+  comprobar(mal === '', `la suelta encaja a ${w}×${h}${banda ? ' con la banda' : ''}`, mal);
+  if (process.env.CAPTURA_SUELTA && w === 1000 && !banda) fs.writeFileSync(process.env.CAPTURA_SUELTA, Buffer.from((await Sx.cdp('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+}
+await Sx.cdp('Emulation.clearDeviceMetricsOverride');
+await Sx.ev(`document.getElementById('des-banda').hidden = true; document.querySelectorAll('[data-prueba]').forEach(x => x.remove())`);
+
+// 2b. Con las consolas sacadas, abrir un proyecto nuevo lleva allí las dos ventanas, y en la suelta se le abre una consola.
+const nuevo = path.join(enCasa, 'recien'); fs.mkdirSync(nuevo); fs.writeFileSync(path.join(nuevo, 'package.json'), '{"name": "recien"}');
+await P.ev(`abrirRuta(${JSON.stringify(nuevo)})`);
+comprobar(await P.hasta(`S.sis === 'recien' && !S.inicio`), 'abrir un proyecto nuevo lleva allí la principal');
+comprobar(await Sx.hasta(`S.sis === 'recien' && consSis() === 'recien' && !!document.querySelector('[data-cons-nueva="shell"]')`), 'y la suelta, lista para abrirle una consola', await Sx.ev(`S.sis + ' / ' + consSis()`));
+await Sx.ev(`document.querySelector('[data-cons-nueva="shell"]').click()`);
+comprobar(await Sx.hasta(`S.cons.some(t => t.sis === 'recien' && t.viva && TERMS[t.id])`), 'la consola del proyecto nuevo se abre en la suelta', await Sx.ev(`JSON.stringify(S.cons.map(t => [t.id, t.sis, t.viva, t.cwd])) + ' · ' + Object.keys(TERMS) + ' · ' + (document.querySelector('#toast-txt')?.textContent || '')`));
+comprobar((await (await fetch(U + '/api/terminales')).json()).some(t => t.sis === 'recien' && t.cwd === fs.realpathSync(nuevo)), 'en la carpeta del proyecto');
+await espera(1000);
+comprobar(await P.ev(`S.sis === 'recien' && !S.inicio`) && await Sx.ev(`S.sis === 'recien'`), 'y ninguna de las dos ventanas vuelve atrás');
+await P.ev(`cambiarSistema('uno')`);
+comprobar(await Sx.hasta(`S.sis === 'uno'`), 'cambiar de proyecto sin enlace también lleva la suelta');
+await P.ev(`abrirRuta(${JSON.stringify(nuevo)})`);
+comprobar(await Sx.hasta(`S.sis === 'recien' && consSis() === 'recien'`), 'abrir otra vez uno ya abierto, también');
+await P.ev(`location.hash = '#uno'`); await P.hasta(`S.sis === 'uno' && !S.inicio`); await Sx.hasta(`S.sis === 'uno'`);
 
 // 3. Recargar la principal con la suelta viva no abre otra.
 await P.cdp('Page.reload');

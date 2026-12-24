@@ -1545,6 +1545,16 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             };
         }
+        // El explorador del sistema sale en la pantalla de esta máquina: desde un aparato no se abre.
+        "/api/elegir-carpeta" if por_aparato => return StatusCode::FORBIDDEN.into_response(),
+        "/api/elegir-carpeta" => {
+            use crate::elegir::Fallo;
+            return match crate::elegir::carpeta(&crate::proyectos::raiz()).await {
+                Ok(ruta) => sin_cache(Json(json!({"ruta": ruta}))),
+                Err(Fallo::Abierto) => (StatusCode::CONFLICT, Json(json!({"error": "El explorador ya está abierto, quizá detrás de otra ventana."}))).into_response(),
+                Err(Fallo::NoSePuede(err)) => (StatusCode::NOT_IMPLEMENTED, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/abrir" => {
             let ruta = v["ruta"].as_str().unwrap_or("").to_string();
             let e2 = e.clone();
@@ -1665,6 +1675,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/proyecto", post(recibir))
         .route("/api/disenar", post(recibir))
         .route("/api/abrir", post(recibir))
+        .route("/api/elegir-carpeta", post(recibir))
         .route("/api/pacto/ejecutar", post(recibir))
         .route("/api/analizar", post(recibir))
         .route("/api/poner-al-dia", post(recibir))

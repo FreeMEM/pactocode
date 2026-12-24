@@ -25,6 +25,7 @@ mod terminal;
 mod tareas;
 mod correo;
 mod editor;
+mod elegir;
 mod ya_hecho;
 mod desatendido;
 mod permisos;

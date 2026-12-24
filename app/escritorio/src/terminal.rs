@@ -25,6 +25,13 @@ const MEMORIA: usize = 400_000;
 mod pruebas {
 
     #[test]
+    fn la_ruta_propia_tras_actualizar() {
+        let r = |t: &str| super::sin_borrado(std::path::PathBuf::from(t));
+        assert_eq!(r("/no/hay/pactocode (deleted)"), std::path::PathBuf::from("/no/hay/pactocode"));
+        assert_eq!(r("/no/hay/pactocode"), std::path::PathBuf::from("/no/hay/pactocode"));
+    }
+
+    #[test]
     fn solo_se_ensenan_imagenes_de_verdad() {
         let d = std::env::temp_dir().join(format!("pactocode-imagen-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
@@ -57,7 +64,16 @@ fn casa() -> PathBuf {
 pub fn ejecutable() -> std::io::Result<PathBuf> {
     match std::env::var_os("APPIMAGE") {
         Some(a) => Ok(PathBuf::from(a)),
-        None => std::env::current_exe(),
+        None => std::env::current_exe().map(sin_borrado),
+    }
+}
+
+/// Al actualizar o recompilar PactoCode con él abierto, Linux da su ruta con " (deleted)" detrás: vale la de siempre, que
+/// ya es la versión nueva. Si no, las consolas nuevas se abrirían sin el MCP.
+fn sin_borrado(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|t| t.strip_suffix(" (deleted)")) {
+        Some(t) if !p.exists() => PathBuf::from(t),
+        _ => p,
     }
 }
 

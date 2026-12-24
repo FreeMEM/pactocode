@@ -208,9 +208,18 @@ body.franja-fuera{--alto-franja:44px}
 body.vista-franja>header.top,body.vista-franja>#lentes,body.vista-franja>#inicio,body.vista-franja>main.cuerpo,body.vista-franja #tirador-cons{display:none!important}
 body.vista-franja{padding:0!important}
 body.vista-franja #franja{position:static;right:0!important;max-height:none;height:100vh;box-sizing:border-box;border-top:0;box-shadow:none}
-body.vista-franja #pets{max-height:calc(100vh - 80px)}
-body.vista-franja #cons-area{height:calc(100vh - 150px)}
-body.vista-franja #cons-proys{max-height:calc(100vh - 110px)}
+/* La ventana no se desplaza: la fila de arriba, las pestañas y los datos ocupan lo suyo (una línea o tres) y la consola,
+   lo que quede. Solo se desplazan por dentro la columna de proyectos, las peticiones y la propia consola. */
+html:has(body.vista-franja),body.vista-franja{overflow:hidden}
+body.vista-franja #franja:not([hidden]){display:flex;flex-direction:column;overflow:hidden}
+body.vista-franja #franja>*{flex:none}
+body.vista-franja #franja>#pets{flex:0 1 auto;min-height:0;max-height:none;overflow-y:auto}
+body.vista-franja #franja>#cons:not([hidden]){flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+body.vista-franja .cons-cuerpo{flex:1 1 0;min-height:0;grid-template-rows:minmax(0,1fr)}
+body.vista-franja .cons-der{min-height:0;display:flex;flex-direction:column}
+body.vista-franja #cons-area{flex:1 1 0;min-height:0;height:auto}
+body.vista-franja #cons-proys{max-height:none;min-height:0}
+@media(max-width:800px){body.vista-franja .cons-cuerpo{grid-template-rows:auto minmax(0,1fr)}}
 body.franja-ida #franja{display:none!important}
 #franja-ida{padding:24px;font-size:16px}
 #cons[hidden]{display:none}
@@ -635,7 +644,6 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 #des-banda{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 8px 8px;padding:6px 12px;border-radius:10px;background:var(--claude);color:#111;font-weight:600}
 #des-banda[hidden]{display:none}
 #des-banda span{flex:1 1 300px}
-body.vista-franja.con-banda #cons-area{height:calc(100vh - 205px)}
 .espera-si li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
 .espera-si pre{margin:4px 0 0;max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.45 "JetBrains Mono",monospace;background:var(--zona);border-radius:8px;padding:6px 10px}
 #toast .t-cab{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--line)}
@@ -693,7 +701,7 @@ body.vista-franja.con-banda #cons-area{height:calc(100vh - 205px)}
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-avisos" hidden title="Lo que te han señalado los agentes, de todos los proyectos. Cerrar un aviso es marcarlo leído: no se borra.">Avisos</button><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden>Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-desat" hidden>Desatendido</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button><a class="b" id="btn-ajustes" href="#ajustes" title="Todos los ajustes de PactoCode, y qué versión es">Ajustes</a></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-avisos" hidden title="Lo que te han señalado los agentes, de todos los proyectos. Cerrar un aviso es marcarlo leído: no se borra.">Avisos</button><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden title="Elige la carpeta con el explorador del sistema. Con Mayúsculas, escribe la ruta (también la de un .pacto)">Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-desat" hidden>Desatendido</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button><a class="b" id="btn-ajustes" href="#ajustes" title="Todos los ajustes de PactoCode, y qué versión es">Ajustes</a></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -4664,6 +4672,8 @@ function tirador(el, {clave, prop, eje, signo, min, max, medir, despues}) {
 }
 let tamCons = 0;
 const ajustarCons = () => { cancelAnimationFrame(tamCons); tamCons = requestAnimationFrame(() => { const x = TERMS[S.consAct[consSis()]]; if (x && !$('#cons').hidden) x.tam(); }); };
+// El hueco de la consola cambia también sin cambiar la ventana: otra línea de botones o de datos, la banda, una pestaña más.
+new ResizeObserver(ajustarCons).observe($('#cons-area'));
 tirador($('#tirador-panel'), {clave: 'pactocode.anchoPanel', prop: '--ancho-panel', eje: 'x', signo: -1, min: 280, max: () => Math.max(280, innerWidth - 420),
   medir: () => $('#panel').getBoundingClientRect().width, despues: fin => { if (fin) { clearTimeout(S._rz); S._rz = setTimeout(dibujar, 60); } }});
 tirador($('#tirador-cproys'), {clave: 'pactocode.anchoCproys', prop: '--ancho-cproys', eje: 'x', signo: 1, min: 140, max: () => Math.max(140, Math.min(520, innerWidth / 2)),
@@ -4894,11 +4904,27 @@ Usa senalar para enseñar lo que vas haciendo.`;
     const v = await r.json(); S.pedidos[m.sistema.id] = v.id; avisarPedido(v.id, 'Estudiar ' + m.sistema.nombre); pintar();
   } catch { toast('No se pudo pedir: no hay servidor de PactoCode.'); }
 }
-/* Abrir proyecto: un explorador de carpetas dentro de la personal. Pulsar una la abre como proyecto; "dentro →" entra
-   en ella; ↑ sube. Escribir en "Carpeta" filtra la lista por el nombre. Salen todas, también las que no tienen ninguna
-   tecnología reconocida (al final, en cursiva), y los enlaces a carpetas. */
-async function abrirDialogo() {
-  const d = $('#dlg-abrir'); $('#msg-abrir').textContent = ''; $('#ruta-abrir').value = ''; d.showModal(); $('#ruta-abrir').focus();
+/* Abrir proyecto: la carpeta se elige con el explorador del sistema (elegir.rs), en esta máquina. Si no lo hay, o con
+   Mayúsculas (para escribir la ruta, también la de un .pacto), sale la lista propia: pulsar una carpeta la abre como
+   proyecto; "dentro →" entra en ella; ↑ sube. Escribir en "Carpeta" filtra la lista por el nombre. */
+async function elegirProyecto(e) {
+  if (e.shiftKey) return abrirDialogo();
+  const b = $('#btn-abrir'); b.disabled = true;
+  try {
+    const r = await fetch('/api/elegir-carpeta', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}), v = await r.json();
+    if (r.status === 409) toast(v.error, 'Abrir proyecto');
+    else if (!r.ok) abrirDialogo('No se pudo abrir el explorador del sistema. Elige aquí la carpeta.');
+    else if (v.ruta) await abrirRuta(v.ruta);
+  } catch { toast('No se pudo: no hay servidor de PactoCode.', 'Abrir proyecto'); }
+  finally { b.disabled = false; }
+}
+// Ir a un proyecto recién abierto, y a sus consolas aunque aún no tenga ninguna. Si su modelo no ha llegado, cuando llegue.
+function irAlAbierto(id) {
+  if (!MOD[id]) { S.pendiente = id; return; }
+  S.pendiente = null; S.consVer = id; cambiarSistema(id); pintarCons();
+}
+async function abrirDialogo(msg = '') {
+  const d = $('#dlg-abrir'); $('#msg-abrir').textContent = msg; $('#ruta-abrir').value = ''; d.showModal(); $('#ruta-abrir').focus();
   cargarSug('');
 }
 async function cargarSug(dir) {
@@ -4924,15 +4950,16 @@ $('#ruta-abrir').addEventListener('input', pintarSug);
 $('#subir-abrir').addEventListener('click', () => { if (S.sug?.padre) cargarSug(S.sug.padre); });
 async function abrirRuta(ruta) {
   if (!ruta.trim()) return;
-  $('#msg-abrir').textContent = 'Abriendo…';
+  const decir = t => $('#dlg-abrir').open ? $('#msg-abrir').textContent = t : toast(t, 'Abrir proyecto');
+  decir('Abriendo…');
   let r, v;
   try { r = await fetch('/api/abrir', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ruta})}); v = await r.json(); }
-  catch { $('#msg-abrir').textContent = 'No se pudo abrir.'; return; }
-  if (!r.ok) { $('#msg-abrir').textContent = v.error || 'No se pudo abrir.'; return; }
+  catch { decir('No se pudo abrir.'); return; }
+  if (!r.ok) { decir(v.error || 'No se pudo abrir.'); return; }
   $('#dlg-abrir').close();
-  if (MOD[v.id]) cambiarSistema(v.id); else S.pendiente = v.id;
+  irAlAbierto(v.id); CANAL?.postMessage({t: 'abierto', sis: v.id});
 }
-$('#btn-abrir').addEventListener('click', abrirDialogo);
+$('#btn-abrir').addEventListener('click', elegirProyecto);
 /* ---------- Correo: todas las cuentas, sin Thunderbird (fase 1: leer y buscar) ----------
    El texto de un correo se pinta siempre como texto (nunca su HTML) y las contraseñas solo van hacia el servidor. */
 const CO = {cuentas: [], carpetas: {}, sel: null, carpeta: 'INBOX', msgs: [], ver: null};
@@ -5118,7 +5145,9 @@ $('#sug-abrir').addEventListener('click', e => { const dd = e.target.closest('[d
 $('#form-abrir').addEventListener('submit', e => { if (e.submitter?.value === 'abrir') { e.preventDefault(); abrirRuta($('#ruta-abrir').value); } });
 
 /* ---------- enlace (#sistema/lente/nivel) ---------- */
-function guardarHash() { const h = S.ajustes ? `#ajustes/${S.ajustes}` : S.inicio ? '#inicio' : `#${S.sis}/${S.lente}/${S.nivel}`; if (location.hash !== h) history.replaceState(null, '', h);
+function guardarHash() { const h = S.ajustes ? `#ajustes/${S.ajustes}` : S.inicio ? '#inicio' : `#${S.sis}/${S.lente}/${S.nivel}`; if (location.hash !== h) { const de = location.hash.split('/')[0]; history.replaceState(null, '', h);
+    // replaceState no lanza hashchange: la ventana de las consolas se entera por aquí de que se ha cambiado de proyecto.
+    if (de !== h.split('/')[0]) S.alMoverse?.(h); }
   // Lo elegido (el problema, el cambio, el recorrido) sobrevive a recargar la pestaña; cada pestaña, lo suyo.
   if (!S.inicio && M()) try { sessionStorage.setItem('pactocode.eleccion', JSON.stringify({sis: S.sis, hall: S.hall != null ? M().hallazgos[S.hall]?.frase : null, cambio: S.cambio?.id || null, rec: S.rec})); } catch {} }
 function recuperarEleccion() {
@@ -5229,7 +5258,7 @@ async function conectar() {
     if (S.fresc[id]) S.fresc[id].t = 0;  // el modelo cambió: volver a mirar si sigue valiendo
     if (id === S.sis) { S.recientes = recientes(viejo, m); clearTimeout(S._rec); S._rec = setTimeout(() => { S.recientes = new Set(); pintar(); }, 2800); }
     if (id === S.sis && S.sel && !m.by[S.sel]) S.sel = null;
-    if (S.pendiente === id) { S.pendiente = null; cambiarSistema(id); }
+    if (S.pendiente === id) irAlAbierto(id);
     pintar(); if (!viejo) toast(`Abierto: ${m.sistema.nombre}`, 'Proyecto abierto');
   });
   es.addEventListener('visto', ev => { VISTO = mezclaVisto(VISTO, JSON.parse(ev.data)); try { localStorage.setItem(VISTO_K, JSON.stringify(VISTO)); } catch {} });
@@ -5347,11 +5376,18 @@ if (VISTA === 'franja') {
     if (!$('#franja-ida')) document.body.insertAdjacentHTML('beforeend', '<p id="franja-ida">El agente y las consolas han vuelto a la ventana principal. Puedes cerrar esta.</p>');
     document.body.classList.add('franja-ida'); };
   addEventListener('pagehide', () => CANAL?.postMessage({t: 'devuelta'}));
-  addEventListener('hashchange', () => CANAL?.postMessage({t: 'ir', hash: location.hash}));
+  // Lo que llega de la principal no se le devuelve: con un proyecto que esta ventana aún no conoce, la haría volver atrás.
+  let eco = 0;
+  addEventListener('hashchange', () => { if (eco) eco--; else CANAL?.postMessage({t: 'ir', hash: location.hash}); });
   if (CANAL) CANAL.onmessage = e => {
     const m = e.data || {};
     if (m.t === 'cierra') irse();
-    else if (m.t === 'aqui' && m.hash && m.hash !== location.hash) location.hash = m.hash;
+    else if (m.t === 'abierto') irAlAbierto(m.sis);
+    else if (m.t === 'aqui' && m.hash && m.hash !== location.hash) {
+      const sis = m.hash.slice(1).split('/')[0];
+      if (S.vivo && !MOD[sis] && !['', 'inicio', 'ajustes'].includes(sis)) { S.pendiente = sis; return; }
+      S.pendiente = null; eco++; location.hash = m.hash;
+    }
   };
   $('#btn-sacar').addEventListener('click', irse);
 } else {
@@ -5362,6 +5398,7 @@ if (VISTA === 'franja') {
     else if (m.t === 'ir' && m.hash && m.hash !== location.hash) location.hash = m.hash;
   };
   addEventListener('hashchange', () => CANAL?.postMessage({t: 'aqui', hash: location.hash}));
+  S.alMoverse = hash => CANAL?.postMessage({t: 'aqui', hash});
   $('#btn-sacar').addEventListener('click', sacarFranja);
   $('#franja-tira').addEventListener('click', e => { if (e.target.closest('[data-devolver]')) devolverFranja(); });
   $('#btn-ventana').addEventListener('click', () => {

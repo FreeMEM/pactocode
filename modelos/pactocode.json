@@ -2087,7 +2087,7 @@
      "de": "persona",
      "a": "pagina",
      "s": "Eliges una carpeta.",
-     "m": "En el cuadro Abrir proyecto, de las sugeridas o escribiendo la ruta.",
+     "m": "Con el explorador de carpetas del sistema, que PactoCode pide al portal de escritorio (POST /api/elegir-carpeta, app/escritorio/src/elegir.rs). Si no lo hay, o con Mayúsculas al pulsar el botón, sale el cuadro propio: las carpetas sugeridas o la ruta escrita.",
      "lleva": "ruta"
     },
     {
@@ -3260,7 +3260,7 @@
    "ruta": "/ (cuadro Abrir proyecto)",
    "pieza": "pagina",
    "captura": "pactocode-abrir.png",
-   "que": "Elegir una carpeta. PactoCode saca su esqueleto y lo enseña al momento.",
+   "que": "Elegir una carpeta sin el explorador del sistema: sale si no lo hay, o con Mayúsculas al pulsar Abrir proyecto. PactoCode saca su esqueleto y lo enseña al momento.",
    "codigo": [
     {
      "ruta": "plantilla.html",
