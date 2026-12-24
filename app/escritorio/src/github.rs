@@ -226,6 +226,10 @@ pub fn fusionar(ruta: &Path, repo: &str, numero: u64, cabeza: &str) -> Result<Va
         "commit": d["mergeCommit"]["oid"], "estado": d["state"]}))
 }
 
+/// PR abiertos que se leen de cada repositorio. Con 30, un repositorio con muchos borradores nuevos (uno por bloque de un
+/// trabajo en bucle) dejaba fuera los más viejos, también los que esperan a la persona, sin decirlo.
+const TOPE_PRS: usize = 300;
+
 /// Lee GitHub para un sistema. `fusionado` es su modelo completo (para unir ficheros y textos con piezas).
 pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
     if !fresco {
@@ -242,19 +246,24 @@ pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
     let mut lanzables = Vec::new();
     for (pre, repo) in &rs {
         let sub = pre.starts_with('-');
-        match gh(&["pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json",
+        match gh(&["pr", "list", "-R", repo, "--state", "open", "--limit", &TOPE_PRS.to_string(), "--json",
                    "number,title,author,headRefName,headRefOid,baseRefName,createdAt,updatedAt,isDraft,url,reviewDecision,files,statusCheckRollup"]) {
-            Ok(l) => for p in l.as_array().into_iter().flatten() {
-                let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
-                // Sistema dentro de un repo más grande: solo los PR que tocan su carpeta.
-                if sub && fs.is_empty() {
-                    continue;
+            Ok(l) => {
+                if l.as_array().is_some_and(|l| l.len() >= TOPE_PRS) {
+                    errores.push(format!("{repo}: tiene {TOPE_PRS} PR abiertos o más, y solo se leen los {TOPE_PRS} más nuevos"));
                 }
-                let piezas = nucleo::auditar::piezas_de(ruta, fusionado, &fs);
-                prs.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "autor": p["author"]["login"], "rama": p["headRefName"], "cabeza": p["headRefOid"],
-                    "base": p["baseRefName"], "borrador": p["isDraft"], "revision": p["reviewDecision"], "checks": checks(&p["statusCheckRollup"]),
-                    "url": p["url"], "ficheros": fs.len(), "rutas": fs.iter().take(300).collect::<Vec<_>>(), "piezas": piezas, "creado": p["createdAt"], "actualizado": p["updatedAt"]}));
-            },
+                for p in l.as_array().into_iter().flatten() {
+                    let fs: Vec<String> = p["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).filter_map(|f| nucleo::diferencia::a_la_raiz(pre, f)).collect();
+                    // Sistema dentro de un repo más grande: solo los PR que tocan su carpeta.
+                    if sub && fs.is_empty() {
+                        continue;
+                    }
+                    let piezas = nucleo::auditar::piezas_de(ruta, fusionado, &fs);
+                    prs.push(json!({"repo": repo, "numero": p["number"], "titulo": p["title"], "autor": p["author"]["login"], "rama": p["headRefName"], "cabeza": p["headRefOid"],
+                        "base": p["baseRefName"], "borrador": p["isDraft"], "revision": p["reviewDecision"], "checks": checks(&p["statusCheckRollup"]),
+                        "url": p["url"], "ficheros": fs.len(), "rutas": fs.iter().take(300).collect::<Vec<_>>(), "piezas": piezas, "creado": p["createdAt"], "actualizado": p["updatedAt"]}));
+                }
+            }
             Err(e) => errores.push(format!("{repo}: {e}")),
         }
         if let Ok(l) = gh(&["issue", "list", "-R", repo, "--state", "open", "--limit", "50", "--json", "number,title,labels,updatedAt,url,body"]) {
