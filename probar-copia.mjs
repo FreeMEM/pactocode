@@ -1,6 +1,8 @@
 // Prueba en Chrome sin ventana el aviso "Tu copia local va por detrás" (cambio aviso-copia-se-refresca): sale con una
 // copia que va por detrás; se va solo, en menos de un minuto y sin recargar, si la copia se pone al día fuera de la
 // pantalla (git pull); vuelve si se echa atrás (git reset); y "Poner al día" lo quita aunque no traiga commits.
+// Y que el repaso de las piezas que trae "Poner al día" se pide una sola vez: un botón y no dos, "Repasado" cuando su
+// hallazgo está arreglado, y el servidor contesta "ya está repasado" si aun así se vuelve a pedir.
 // Arranca su propio PactoCode (app/target/debug/pactocode) en un puerto libre, con una carpeta de datos temporal y un
 // repositorio de git de prueba (remoto desnudo y copia). Lo de GitHub lo contesta la prueba: un PR fusionado que la
 // copia tiene o no según su HEAD de verdad. Tarda unos dos minutos. Necesita node 22+, git y Chrome o Chromium.
@@ -41,8 +43,8 @@ git(copia, 'fetch', '-q');
 const tieneB = () => { try { git(copia, 'merge-base', '--is-ancestor', B, 'HEAD'); return true; } catch { return false; } };
 
 fs.writeFileSync(path.join(datos, 'modelos', 'copia.json'), JSON.stringify({
-  version: 1, sistema: {id: 'copia', nombre: 'Copia de prueba', que: 'Un repositorio de prueba.', fuente: {ruta: copia}},
-  capas: [{id: 'c', nombre: 'Todo'}], piezas: [{id: 'p', nombre: 'Léeme', tipo: 'modulo', capa: 'c', que: 'Un fichero.'}],
+  version: 1, sistema: {id: 'copia', nombre: 'Copia de prueba', que: 'Un repositorio de prueba.', fuente: {ruta: copia, commit: A}},
+  capas: [{id: 'c', nombre: 'Todo'}], piezas: [{id: 'p', nombre: 'Léeme', tipo: 'modulo', capa: 'c', que: 'Un fichero.', codigo: [{ruta: 'leeme.txt', linea: 1}], origen: 'lectura'}],
   conexiones: [], datos: [], promesas: [], roles: [], recorridos: [], cambios: [], hallazgos: [], alertas: [], tareas: [], mediciones: [],
 }));
 
@@ -116,6 +118,30 @@ await ev(`document.querySelector('[data-act="copia-al-dia"]').click()`);
 t = await hasta(`!${AVISO} && document.getElementById('que')?.textContent.includes('Al día.')`, 15000);
 comprobar(!!t, '"Poner al día" sin commits nuevos también quita el aviso', t ? '' : await ev(`document.getElementById('que')?.textContent.slice(0, 300)`));
 comprobar(pedidasGH > antes, '"Poner al día" vuelve a pedir lo de GitHub aunque no traiga commits');
+
+// 4. "Poner al día" trae el commit B, que cambia un fichero citado: hay que repasar su pieza, y se pide una sola vez.
+const modelo = path.join(datos, 'modelos', 'copia.json');
+const boton = a => `!!document.querySelector('#que [data-act="${a}"]')`;
+const texto = () => ev(`document.getElementById('que')?.textContent.slice(0, 700)`);
+git(copia, 'reset', '-q', '--hard', A);
+comprobar(!!await hasta(boton('copia-al-dia'), 60000, 500), 'de nuevo por detrás, vuelve "Poner al día"');
+await ev(`document.querySelector('[data-act="copia-al-dia"]').click()`);
+comprobar(!!await hasta(boton('al-dia-repasar'), 15000), 'con un commit traído, ofrece repasar la pieza', await texto());
+comprobar(!!await hasta(`document.getElementById('que').textContent.includes('El mapa puede estar viejo')`, 15000), 'sale también el aviso del mapa viejo');
+comprobar(!await ev(boton('poner-al-dia')), 'el aviso del mapa viejo no ofrece un segundo botón para lo mismo');
+await ev(`document.querySelector('[data-act="al-dia-repasar"]').click()`);
+comprobar(!!await hasta(`S.peticiones?.some(p => p.ref?.startsWith('al-dia-repasar:') && p.estado === 'pendiente')`, 5000), 'el primer repaso sí se manda al agente');
+const pedida = await ev(`(() => { const p = S.peticiones.find(p => p.ref?.startsWith('al-dia-repasar:')); return {sis: p.sis, tipo: p.tipo, ref: p.ref, texto: p.texto}; })()`);
+// El agente lo repasa: marca el hallazgo y pone el commit de ahora.
+const m = JSON.parse(fs.readFileSync(modelo, 'utf8'));
+const h = m.hallazgos.find(x => x.frase.includes('Hay que repasarla'));
+comprobar(!!h, 'el hallazgo del repaso está en el modelo');
+if (h) h.estado = 'arreglado';
+m.sistema.fuente.commit = B;
+fs.writeFileSync(modelo, JSON.stringify(m));
+comprobar(!!await hasta(`document.getElementById('que').textContent.includes('Repasado:') && !${boton('al-dia-repasar')}`, 60000, 500), 'ya repasado, lo dice y quita el botón', await texto());
+const otra2 = await (await fetch(U + '/api/peticion', {method: 'POST', headers: {'Content-Type': 'application/json', Origin: U}, body: JSON.stringify(pedida)})).json().catch(e => ({error: String(e)}));
+comprobar(!!otra2.ya?.includes('Ya está repasado'), 'si se vuelve a pedir, el servidor contesta sin gastar agente', JSON.stringify(otra2));
 
 comprobar(!errores.length, 'sin errores de JavaScript', errores.join(' | ').slice(0, 300));
 console.log(fallos ? `\n${fallos} comprobaciones fallan` : '\nEl aviso de la copia pasa');
