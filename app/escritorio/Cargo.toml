@@ -25,6 +25,8 @@ rustls-native-certs = "0.8"
 mail-parser = "1.0.6"
 keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
 
-# El explorador de carpetas del sistema, por el portal de escritorio (elegir.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
+# El explorador de carpetas del sistema, por el portal de escritorio (elegir.rs).
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "file_chooser"] }
+# La misma que usa tauri: para dejar que la página abra sus ventanas al arrancar (main.rs).
+webkit2gtk = "3"

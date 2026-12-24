@@ -226,6 +226,12 @@ for (let i = 0; i < 40 && !nueva; i++) { const l = await paginas(); if (l.length
 const hashP = await P.ev(`location.hash`);
 comprobar(!!nueva && hashP.startsWith('#uno') && nueva.url.endsWith(hashP), '«Nueva ventana» abre otra PactoCode en el mismo proyecto', `${nueva?.url} frente a ${hashP}`);
 
+// 8. Al arrancar con la franja sacada, si no la dejan abrirse sola, vuelve abajo y el aviso no dice que falte actualizar.
+await P.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `localStorage.setItem('pactocode.franja', 'fuera'); window.open = () => null;`});
+await P.cdp('Page.reload'); await espera(1000);
+comprobar(await P.hasta(`document.body.innerText.includes('no se ha podido abrir sola')`), 'si no se abre sola al arrancar, lo dice');
+comprobar(await P.ev(FRANJA_AQUI), 'y la franja vuelve abajo');
+
 comprobar(!errores.length, 'sin errores de JavaScript', errores.join(' | ').slice(0, 300));
 console.log(fallos ? `\n${fallos} comprobaciones fallan` : '\nLas ventanas pasan');
 cerrar(fallos ? 1 : 0);
