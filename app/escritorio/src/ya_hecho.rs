@@ -70,6 +70,21 @@ fn problema_hecho(m: &Value, frase: &str) -> Option<String> {
     arreglado_por(m, frase).map(|c| format!("lo arregla {}.", donde(c)))
 }
 
+/// "Pedir al agente que las repase" tras traer commits (plantilla.html, avisoAlDia): ya está hecho si el hallazgo de la
+/// copia al día, cuya frase va entre comillas al final del texto, figura como arreglado o aceptado. El otro botón,
+/// "Pedir al agente que lo ponga al día", no se mira aquí: su aviso también sale por cambios sin commit, con el mismo
+/// fuente.commit, y lo daríamos por hecho sin estarlo.
+fn estudio_hecho(m: &Value, r: &str, texto: &str) -> Option<String> {
+    if !r.starts_with("al-dia-repasar:") {
+        return None;
+    }
+    let frase = texto.split_once("el hallazgo \"")?.1.strip_suffix("\".")?;
+    match hallazgo(m, frase)?["estado"].as_str()? {
+        "arreglado" | "aceptado" => Some("Ya está repasado: el hallazgo de la copia al día figura como arreglado. No se lo he mandado al agente.".into()),
+        _ => None,
+    }
+}
+
 /// Lo que ya está hecho de esta petición, en una frase para la persona, o None si hay que mandarla al agente.
 pub fn mirar(e: &Estado, p: &Value) -> Option<String> {
     let sis = p["sis"].as_str()?;
@@ -95,6 +110,7 @@ pub fn mirar(e: &Estado, p: &Value) -> Option<String> {
             let frase = r.strip_prefix("arreglar:")?;
             problema_hecho(&m, frase).map(|t| format!("No hace falta arreglarlo: {t} No se lo he mandado al agente."))
         }
+        "estudiar" => estudio_hecho(&m, r, p["texto"].as_str().unwrap_or("")),
         "issue" => {
             let (_, frase) = r.split_once('|')?;
             problema_hecho(&m, frase).map(|t| format!("No abro la issue: {t} No se lo he mandado al agente."))
@@ -145,5 +161,19 @@ mod pruebas {
         assert_eq!(problema_hecho(&m, "Otro"), None);
         let m2 = json!({"hallazgos": [{"frase": "X", "estado": "aceptado"}]});
         assert!(problema_hecho(&m2, "X").unwrap().contains("aceptado"));
+    }
+
+    #[test]
+    fn repaso_de_la_copia_al_dia_ya_hecho() {
+        let frase = "La descripción de esta pieza es de antes de traer 2 commits (a..b): Uno. Hay que repasarla con el código nuevo.";
+        let texto = format!("He puesto al día la copia de X (a..b, 2 commits). Repasa… y marca como arreglado el hallazgo \"{frase}\".");
+        let con = |estado: &str| json!({"hallazgos": [{"frase": frase, "estado": estado}]});
+        assert!(estudio_hecho(&con("arreglado"), "al-dia-repasar:b", &texto).unwrap().contains("Ya está repasado"));
+        assert!(estudio_hecho(&con("aceptado"), "al-dia-repasar:", &texto).is_some());
+        assert_eq!(estudio_hecho(&con("abierto"), "al-dia-repasar:b", &texto), None);
+        assert_eq!(estudio_hecho(&json!({"hallazgos": []}), "al-dia-repasar:b", &texto), None);
+        // Otros estudios, y el botón del mapa viejo, siempre van al agente.
+        assert_eq!(estudio_hecho(&con("arreglado"), "poner-al-dia:b", &texto), None);
+        assert_eq!(estudio_hecho(&con("arreglado"), "", &texto), None);
     }
 }

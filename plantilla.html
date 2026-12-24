@@ -4673,8 +4673,10 @@ function avisoFrescura(m) {
     }).catch(() => { S.fresc[id] = {t: Date.now(), v: null}; });
   }
   const v = f?.v; if (!v?.aviso) return '';
+  // Tras "Poner al día" el aviso de la copia ya ofrece el repaso de las piezas: dos botones pedirían lo mismo dos veces.
+  const repaso = S.alDia?.[id]?.piezas?.length && !repasoHecho(m, S.alDia[id]);
   return `<span class="fresc"><b>El mapa puede estar viejo.</b> ${esc(v.aviso.replace(/^Ojo, el mapa puede estar viejo: /, ''))}
-    <button class="b" data-act="poner-al-dia">Pedir al agente que lo ponga al día</button></span>`;
+    ${repaso ? 'Lo pone al día el repaso de la copia, aquí al lado.' : `<button class="b" data-act="poner-al-dia" data-id="${esc(v.ahora || '')}">Pedir al agente que lo ponga al día</button>`}</span>`;
 }
 /* ¿Va la copia local por detrás de GitHub? Si faltan PR ya fusionados, el código que se analizó y que lee el agente es de
    antes, y el mapa también. Se dice con cuántos (de los 15 últimos) y desde cuándo. */
@@ -4691,6 +4693,8 @@ function avisoCopia(m) {
 /* El resultado de "Poner al día": lo que trajo y qué piezas hay que repasar, o por qué no se tocó la copia. Se queda
    hasta que se cierra (el aviso de la copia desaparece en cuanto está al día). */
 S.alDia = {};
+// El repaso ya está hecho cuando su hallazgo figura como arreglado (o aceptado) en el modelo.
+function repasoHecho(m, r) { return !r?.hallazgo || (m.hallazgos || []).some(h => h.frase === r.hallazgo && ['arreglado', 'aceptado'].includes(h.estado)); }
 setInterval(() => { if (S.vivo && S.sis && !S.inicio && MOD[S.sis]) avisoFrescura(MOD[S.sis]); }, 10000);
 function avisoAlDia(m) {
   const r = S.alDia[m.sistema.id]; if (!r || r.trabajando) return '';
@@ -4698,8 +4702,9 @@ function avisoAlDia(m) {
   if (r.error) return `<span class="fresc"><b>No he puesto al día la copia.</b> ${esc(r.error)} ${cerrar}</span>`;
   if (!r.commits) return `<span class="fresc"><b>Al día.</b> ${esc(r.texto)} ${cerrar}</span>`;
   const ps = r.piezas || [];
+  if (ps.length && repasoHecho(m, r)) return `<span class="fresc"><b>Copia al día.</b> ${esc(r.texto)} <b>Repasado:</b> ${ps.length === 1 ? 'la pieza que cambió ya está repasada' : `las ${ps.length} piezas que cambiaron ya están repasadas`}. ${cerrar}</span>`;
   return `<span class="fresc"><b>Copia al día.</b> ${esc(r.texto)}${ps.length ? ` Por repasar, porque sus ficheros cambiaron: ${ps.map(p => `<b>${esc(p.nombre)}</b>`).join(', ')}.
-    <button class="b prim" data-act="al-dia-repasar">Pedir al agente que ${ps.length === 1 ? 'la' : 'las'} repase</button>` : ' Ningún fichero cambiado sale en el mapa.'} ${cerrar}</span>`;
+    <button class="b prim" data-act="al-dia-repasar" data-id="${esc(r.despues || '')}">Pedir al agente que ${ps.length === 1 ? 'la' : 'las'} repase</button>` : ' Ningún fichero cambiado sale en el mapa.'} ${cerrar}</span>`;
 }
 async function copiaAlDia() {
   const m = M(), id = m.sistema.id; if (S.alDia[id]?.trabajando) return;
