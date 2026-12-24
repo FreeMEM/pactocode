@@ -495,7 +495,7 @@ pub fn cruzar_varios(raices: &[(&Path, &[PathBuf])], pieza_de: &dyn Fn(&str) -> 
     // aplicación): avisar de todas sería ruido.
     if llam.len() >= 10 && !sobran.is_empty() && usadas.len() * 2 >= rutas.len() {
         let nombres: Vec<&str> = sobran.iter().take(12).map(|r| r.patron.as_str()).collect();
-        let mut x = json!({"tipo": "muerto", "gravedad": "baja", "auto": true, "origen": "analisis", "verificado": false,
+        let mut x = json!({"tipo": "muerto", "gravedad": "baja", "auto": true, "origen": "analisis", "verificado": false, "id": "rutas-sin-llamar",
             "frase": format!("{} rutas del backend no las llama el frontend: {}{}.", sobran.len(), nombres.join(", "), if sobran.len() > 12 { "…" } else { "" }),
             "codigo": sobran.iter().take(12).map(|r| json!({"ruta": r.fichero, "linea": r.linea})).collect::<Vec<_>>(),
             "arreglo": "Mirar si las usa alguien de fuera (otra aplicación, el móvil, un proveedor). Si no, sobran: menos código y menos superficie de ataque."});

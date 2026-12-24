@@ -567,6 +567,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13.5px;min-height:32p
 .dos li{margin:3px 0}
 .dos li.nuevo{color:var(--nuevo);font-weight:600}
 textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:10px;background:var(--zona);padding:8px}
+.nota-hall{display:flex;flex-direction:column;gap:4px}.nota-hall textarea{min-height:48px}
 select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--zona);padding:0 10px;max-width:100%}
 .dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:14px}
 .dl dt{color:var(--mute)}
@@ -2279,8 +2280,8 @@ const NLENTE = {ficheros: 'Ficheros', recorridos: 'Recorridos', pantallas: 'Pant
 // aplicarlo (aunque se le olvide el estado). Lo mismo que ya_hecho::cambio_aplicado en el servidor.
 function cambioAplicado(ch) { return ch.estado === 'aplicado' || /\(ya aplicado\)\s*$/.test(ch.titulo || '') || (ch.estado !== 'rechazado' && typeof ch.aplicado === 'string' && !!ch.aplicado.trim()); }
 // El cambio aplicado que arregla un problema (lo nombra en sus hallazgos): con él, el problema ya no espera a nadie.
-const arregladoPor = (m, frase) => (m.cambios || []).find(c => cambioAplicado(c) && (c.hallazgos || []).includes(frase));
-const abiertos = m => m.hallazgos.filter(h => !['arreglado', 'aceptado'].includes(h.estado) && !arregladoPor(m, h.frase));
+const arregladoPor = (m, frase, id) => (m.cambios || []).find(c => cambioAplicado(c) && (c.hallazgos || []).some(f => f === frase || (id && f === id)));
+const abiertos = m => m.hallazgos.filter(h => !['arreglado', 'aceptado'].includes(h.estado) && !arregladoPor(m, h.frase, h.id));
 /* ---------- Proyectos: sistemas que van juntos ---------- */
 // Un proyecto junta los sistemas que dicen el mismo (`sistema.proyecto`), los que tienen el código en la misma carpeta
 // de primer nivel (~/Projects/<proyecto>/...) y los que se enlazan entre sí (un contenedor y la aplicación que lleva).
@@ -2747,7 +2748,7 @@ function cerradosAuditar(m) {
   const c = m.hallazgos.filter(h => ['arreglado', 'aceptado'].includes(h.estado));
   if (!c.length) return '';
   return `<details class="tarjeta"><summary>${pl(c.filter(h => h.estado === 'arreglado').length, 'arreglado', 'arreglados')}${c.some(h => h.estado === 'aceptado') ? ` y ${pl(c.filter(h => h.estado === 'aceptado').length, 'aceptado', 'aceptados')}` : ''}</summary>
-    <ul class="lista">${c.map(h => `<li><span class="calc">${h.estado === 'arreglado' ? 'Arreglado' : 'Aceptado así'}</span><br>${esc(h.frase)}${h.arreglo ? `<br><span class="calc">${esc(h.arreglo)}</span>` : ''}</li>`).join('')}</ul></details>`;
+    <ul class="lista">${c.map(h => `<li><span class="calc">${h.estado === 'arreglado' ? 'Arreglado' : 'Aceptado así'}</span><br>${esc(h.frase)}${h.nota || h.arreglo ? `<br><span class="calc" style="white-space:pre-wrap">${esc(h.nota || h.arreglo)}</span>` : ''}</li>`).join('')}</ul></details>`;
 }
 function panelAuditar(m) {
   const todos = abiertos(m);
@@ -2782,14 +2783,18 @@ function tarjetaHall(m, x, i, lineaFusion) {
     ${x.piezas?.length ? `<div class="pzs">${x.piezas.map(id => `<span class="chip">${esc(nom(id))}</span>`).join('')}</div>` : ''}
     ${x.issue ? `<a class="calc" href="${esc(x.issue)}" target="_blank" rel="noopener">Issue en GitHub</a>` : ''}
     ${lineaFusion(x)}
+    ${x.nota ? `<p class="ayuda" style="margin:0;white-space:pre-wrap"><b>Nota:</b> ${esc(x.nota)}</p>` : ''}
     <span class="calc">${x.origen === 'firma' ? 'Lo dice el comprobador de Pacto: es seguro' : (x.verificado ? 'Comprobado a mano' : 'Sin comprobar a mano') + (x.origen ? ' · ' + esc(ORIGEN[x.origen] || x.origen) : '')}${vistoHall(x)}</span>
     ${porComprobar(m, x) ? `<span class="calc" style="color:var(--cambia)" title="El código que cita ha cambiado desde la última vez que alguien vio este problema: puede que ya no pase, o que haya cambiado.">Por comprobar: su código ha cambiado desde que se vio</span>` : ''}
     ${enc}
     <div class="fila acciones-hall">${pedir}<button class="b" data-hall-det="${i}" aria-expanded="${abierto}">${abierto ? 'Menos' : 'Detalles y más acciones'}</button></div>
     ${abierto ? refs(x.codigo, 'Código') + (x.arreglo ? `<p class="ayuda" style="margin:0"><b>Cómo arreglarlo:</b> ${esc(x.arreglo)}</p>` : '')
-      + (S.vivo ? `<div class="fila" style="flex-wrap:wrap;gap:6px"><button class="b" data-hest="arreglado" data-id="${i}" title="Ya no pasa: sale de la lista y queda en Arreglados.">Ya está arreglado</button><button class="b" data-hest="aceptado" data-id="${i}" title="Es así a propósito o no compensa: deja de contar como abierto.">Lo acepto así</button>${m.sistema.fuente?.ruta && !x.issue ? `<button class="b" data-act="hall-issue" data-id="${i}">Crear una issue</button>` : ''}</div>` + issueHallazgo(m, x, i) : '') : ''}
+      + (S.vivo ? `<label class="nota-hall"><span class="calc">Nota: por qué lo aceptas, por qué es un falso aviso o cómo se arregló. Se guarda con el problema y el análisis no la borra.</span><textarea data-nota-hall="${i}" rows="2" maxlength="4000">${esc(notaHall(x, i))}</textarea></label>
+        <div class="fila" style="flex-wrap:wrap;gap:6px"><button class="b" data-hest="" data-id="${i}" title="Guarda la nota sin cambiar el estado.">Guardar la nota</button><button class="b" data-hest="arreglado" data-id="${i}" title="Ya no pasa: sale de la lista y queda en Arreglados.">Ya está arreglado</button><button class="b" data-hest="aceptado" data-id="${i}" title="Es así a propósito o no compensa: deja de contar como abierto.">Lo acepto así</button>${m.sistema.fuente?.ruta && !x.issue ? `<button class="b" data-act="hall-issue" data-id="${i}">Crear una issue</button>` : ''}</div>` + issueHallazgo(m, x, i) : '') : ''}
   </div>`;
 }
+/* Lo escrito en la nota de un problema y aún no guardado sobrevive a que la pantalla se repinte. */
+const notaHall = (x, i) => S.notaHall?.[i + '|' + x.frase] ?? x.nota ?? '';
 /* Cuántas veces se ha visto un problema y cuándo fue la última (sus pruebas: analizar, un agente o la persona). */
 const QUIEN_VIO = {analizar: 'el análisis automático', agente: 'un agente', persona: 'tú'};
 function vistoHall(x) {
@@ -3519,14 +3524,15 @@ function panelPronto(m) {
     agentes: 'Las sesiones de Claude como piezas: qué hace cada una, quién manda a quién, qué gastan y con qué límites.'}[S.lente];
   return `<div><h2>${esc(md.t)}</h2><p class="ayuda">${esc(md.d)}</p></div><div class="tarjeta"><h3>Aún no está</h3><p style="margin:0">${esc(que)}</p></div>`;
 }
+$('#panel').addEventListener('input', e => { const t = e.target.closest?.('[data-nota-hall]'); if (!t) return; const i = +t.dataset.notaHall, x = M().hallazgos[i]; if (x) (S.notaHall ||= {})[i + '|' + x.frase] = t.value; });
 $('#panel').addEventListener('toggle', e => { if (e.target.classList?.contains('dis-mano')) S.disMano = e.target.open; }, true);
 $('#panel').addEventListener('click', e => {
   const he = e.target.closest('[data-hest]');
-  if (he) { const x = M().hallazgos[+he.dataset.id]; marcarHallazgo(x, he.dataset.hest); return; }
+  if (he) { const i = +he.dataset.id, x = M().hallazgos[i]; marcarHallazgo(x, he.dataset.hest, i); return; }
   const t = e.target.closest('[data-tipoh]'); if (t) { S.tipoHall = t.dataset.tipoh || null; S.hall = null; pintar(); return; }
   const det = e.target.closest('[data-hall-det]'); if (det) { const i = +det.dataset.hallDet; S.hall = S.hall === i ? null : i; pintar(); return; }
   const irc = e.target.closest('[data-ircambio]'); if (irc) { parar(); S.lente = 'cambios'; S.cambio = {id: irc.dataset.ircambio, vista: 'despues'}; pintar(); $('#panel').scrollTop = 0; return; }
-  const h = e.target.closest('[data-hall]'); if (h && !e.target.closest('details, [data-act], button, form, a')) { const i = +h.dataset.hall; S.hall = S.hall === i ? null : i; pintar(); }
+  const h = e.target.closest('[data-hall]'); if (h && !e.target.closest('details, [data-act], button, form, a, label, textarea')) { const i = +h.dataset.hall; S.hall = S.hall === i ? null : i; pintar(); }
 });
 
 /* ---------- zoom ---------- */
@@ -3894,7 +3900,13 @@ function enchufar(t) {
   if (TERMS[t.id]) return TERMS[t.id];
   const el = document.createElement('div'); el.dataset.term = t.id; $('#cons-area').appendChild(el);
   const term = new Terminal({fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", "Symbols Nerd Font Mono", "JetBrains Mono", ui-monospace, monospace', fontSize: 13, cursorBlink: true, scrollback: 5000,
-    theme: temaConsola()});
+    theme: temaConsola(),
+    // Los enlaces de la consola (OSC 8, como los que escribe Claude Code). El de xterm pregunta con confirm() y abre
+    // window.open() vacío, que la ventana nativa niega (about:); así van directos: la ventana los pasa al navegador
+    // del sistema y, en un navegador, abren pestaña.
+    linkHandler: {allowNonHttpProtocols: false, activate: (e, uri) => {
+      if (/^https?:\/\//i.test(uri)) window.open(uri, '_blank', 'noopener');
+    }}});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const c0 = t.tam || tamArea; if (c0) term.resize(c0[0], c0[1]);
   const x = {term, fit, ws: null, el, tam: null};
@@ -4443,10 +4455,13 @@ $('#form-pet').addEventListener('submit', async e => {
 });
 
 /* ---------- abrir proyectos y peticiones ---------- */
-async function marcarHallazgo(x, est) {
+async function marcarHallazgo(x, est, i) {
+  const k = i + '|' + x.frase, nota = (S.notaHall?.[k] ?? x.nota ?? '').trim();
   try {
-    const r = await fetch('/api/hallazgo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, frase: x.frase, estado: est})});
-    const v = await r.json(); S.hall = null; toast(v.error || (est === 'arreglado' ? 'Marcado como arreglado.' : 'Aceptado: deja de contar como abierto.'));
+    const r = await fetch('/api/hallazgo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: S.sis, frase: x.frase, i, id: x.id, estado: est, nota})});
+    const v = await r.json();
+    if (!v.error) { delete S.notaHall?.[k]; if (est) S.hall = null; }
+    toast(v.error || ({arreglado: 'Marcado como arreglado.', aceptado: 'Aceptado: deja de contar como abierto.'}[est] || 'Nota guardada.'));
   } catch { toast('No se pudo guardar.'); }
 }
 async function analizarDeNuevo() {

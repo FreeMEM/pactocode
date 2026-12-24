@@ -38,7 +38,8 @@ Cada hecho dice de dónde sale, en el campo `origen`, para que la interfaz disti
   "cambios": [{"id": "", "titulo": "", "estado": "propuesto | aplicado | rechazado", "hallazgos": ["frase del problema que arregla"],
                "commit": "", "piezas": {}, "conexiones": {}, "datos": {}, "promesas": {}, "recorridos": {}}],
   "hallazgos": [{"tipo": "seguridad | flujo | muerto | rendimiento | fiabilidad | documentacion | otro", "gravedad": "alta | media | baja",
-                 "frase": "", "piezas": [], "codigo": [], "verificado": false, "arreglo": "", "estado": "abierto | arreglado | aceptado", "auto": false,
+                 "id": "", "frase": "", "piezas": [], "codigo": [], "verificado": false, "arreglo": "", "nota": "",
+                 "estado": "abierto | arreglado | aceptado", "auto": false,
                  "pruebas": [{"donde": "ruta:línea", "commit": "", "fecha": "AAAA-MM-DD", "quien": "analizar | agente | persona"}]}],
   "mediciones": [{"de": "", "a": "", "pieza": "", "recorrido": "", "p50_ms": 0, "p95_ms": 0, "max_ms": 0, "muestras": 0,
                   "fuente": "prueba | traza | registro | estimacion", "cuando": "", "como": "", "trafico": 0, "commit": "",
@@ -85,6 +86,15 @@ Reglas:
 - Un cambio lleva `estado`: `propuesto` mientras espera la decisión de la persona en Revisar, `aplicado` cuando ya está en
   el código y `rechazado` si lo descartó. Si arregla problemas apuntados, `hallazgos` lleva sus frases exactas: Auditar
   enseña la propuesta junto a cada problema y, al aplicarla, esos problemas se marcan como arreglados.
+- En un hallazgo, `arreglo` es el consejo de cómo arreglarlo y `nota` es el porqué de lo que se decidió: por qué se
+  aceptó, por qué es un falso aviso o cómo se arregló. La nota la escribe quien decide (la persona en Auditar o el agente
+  con `cambiar_modelo`) y `analizar` no la toca; el consejo de un aviso automático sí lo reescribe en cada pasada. De un
+  aviso automático, `analizar` conserva `estado`, `nota`, `verificado`, `pruebas` e `issue`. Lo reconoce por su `id`
+  (los que cuentan, como "8 consultas…", lo llevan: la cifra cambia con el código) o, sin id, por la frase y las piezas.
+  Si su frase cambia y cita ficheros que antes no, uno aceptado se reabre con la frase de antes en la nota. Un aviso
+  viejo con el porqué escrito en `arreglo` (estado puesto o verificado) lo pasa a `nota` la primera vez.
+- `cambiar_modelo` busca un hallazgo por su `id` si lo lleva y, si no, por la frase; si varios tienen la misma frase,
+  por sus `piezas`, y si aun así no sabe cuál, no elige: lo dice. Un cambio puede nombrar en `hallazgos` frases o ids.
 - Un hallazgo lleva en `pruebas` cada vez que alguien lo vio: dónde, en qué commit, qué día y quién (`analizar`, un
   agente o la persona). No se escribe a mano: `cambiar_modelo` y `analizar` la añaden al poner un problema que ya estaba
   (la misma frase, o una cita a tres líneas o menos y la mitad de las palabras en común) en vez de repetirlo; si quien y
