@@ -1215,15 +1215,30 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
         }
         "/api/hallazgo" => {
             let (sis, frase, est) = (v["sis"].as_str().unwrap_or(""), v["frase"].as_str().unwrap_or(""), v["estado"].as_str().unwrap_or(""));
-            if !matches!(est, "arreglado" | "aceptado" | "abierto") {
+            // Sin estado, solo se guarda la nota. La nota vacía la quita.
+            let nota = v["nota"].as_str().map(str::trim);
+            if !matches!(est, "arreglado" | "aceptado" | "abierto") && !(est.is_empty() && nota.is_some()) {
                 return StatusCode::BAD_REQUEST.into_response();
+            }
+            if nota.is_some_and(|n| n.chars().count() > 4000) {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error": "La nota es demasiado larga."}))).into_response();
             }
             let r = crate::mcp::fuente(&e, sis).and_then(|f| {
                 let mut m = nucleo::leer(&f)?;
-                let h = m["hallazgos"].as_array_mut().and_then(|l| l.iter_mut().find(|h| h["frase"] == frase)).ok_or("No encuentro ese problema.")?;
-                h["estado"] = json!(est);
-                if let Some(nota) = v["nota"].as_str().filter(|n| !n.is_empty()) {
-                    h["nota"] = json!(nota);
+                let l = m["hallazgos"].as_array_mut().ok_or("No encuentro ese problema.")?;
+                // El de la posición que se ve en la pantalla, si sigue teniendo esa frase; si no, por su id o su frase.
+                // La frase sola no basta: el análisis da la misma a avisos de piezas distintas.
+                let pos = v["i"].as_u64().map(|i| i as usize).filter(|&i| l.get(i).is_some_and(|h| h["frase"] == frase))
+                    .or_else(|| v["id"].as_str().and_then(|id| l.iter().position(|h| h["id"].as_str() == Some(id))))
+                    .or_else(|| { let t: Vec<usize> = (0..l.len()).filter(|&i| l[i]["frase"] == frase).collect(); (t.len() == 1).then(|| t[0]) });
+                let h = pos.and_then(|i| l.get_mut(i)).ok_or("No encuentro ese problema (o hay varios con esa frase): recarga y vuelve a probar.")?;
+                if !est.is_empty() {
+                    h["estado"] = json!(est);
+                }
+                match nota {
+                    Some("") => { h.as_object_mut().map(|o| o.remove("nota")); }
+                    Some(n) => h["nota"] = json!(n),
+                    None => {}
                 }
                 crate::mcp::guardar(&e, &f, &m)
             });

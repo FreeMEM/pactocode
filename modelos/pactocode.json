@@ -2946,6 +2946,32 @@
    "origen": "lectura",
    "estado": "arreglado",
    "arreglo": "Al guardar un cambio, si todas sus citas están en la carpeta de otro sistema abierto más concreto, avisar y proponer guardarlo allí; y mover a pactocode los cambios de PactoCode que hoy están en el modelo pacto."
+  },
+  {
+   "tipo": "flujo",
+   "gravedad": "baja",
+   "frase": "Tras \"Poner al día\" la pantalla deja pedir el mismo repaso varias veces: dos botones a la vez (el de la copia al día y el del modelo viejo) y el de repasar sigue ahí cuando ya está hecho.",
+   "piezas": [],
+   "codigo": [
+    "plantilla.html:1682",
+    "plantilla.html:4603",
+    "plantilla.html:4627",
+    "plantilla.html:4636",
+    "plantilla.html:4533",
+    "app/escritorio/src/ya_hecho.rs:74",
+    "app/escritorio/src/proyectos.rs:282"
+   ],
+   "verificado": true,
+   "estado": "abierto",
+   "arreglo": "1) ya_hecho::mirar: para tipo estudiar con ref al-dia-repasar, si el hallazgo de la copia al día ya está arreglado, contestar \"ya hecho\" sin gastar agente (que el ref lleve la frase, como arreglar:). Para ref poner-al-dia, lo mismo si sistema.fuente.commit ya es el commit de la copia. 2) avisoAlDia: con el hallazgo arreglado, enseñar \"Repasado\" en vez del botón. 3) Mientras haya aviso de copia al día con piezas, no ofrecer a la vez el botón \"Pedir al agente que lo ponga al día\" de avisoFrescura, o tratar los dos como la misma petición pendiente.",
+   "nota": "Visto el 2026-12-22 con las peticiones 102, 103 y 104 de pacto. Arreglo hecho y probado en la rama local repaso-sin-repetir (sin commit ni PR todavía): un solo botón, \"Repasado\" cuando el hallazgo está arreglado, y ya_hecho.rs contesta sin mandar al agente. El botón del mapa viejo no se mira en el servidor a propósito: su aviso también sale por cambios sin commit, con el mismo fuente.commit. Sigue abierto hasta que se fusione.",
+   "pruebas": [
+    {
+     "fecha": "2026-12-22",
+     "quien": "agente",
+     "commit": "8beaadb"
+    }
+   ]
   }
  ],
  "mediciones": [

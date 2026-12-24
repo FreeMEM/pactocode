@@ -236,7 +236,7 @@ pub fn revisar(raiz: &Path, ficheros: &[PathBuf], pieza_de: &dyn Fn(&str) -> Opt
         let mut ps: Vec<String> = resto.iter().filter_map(|v| pieza_de(&v.fichero)).collect();
         ps.sort();
         ps.dedup();
-        h.push(json!({"tipo": "seguridad", "gravedad": "baja", "auto": true, "origen": "analisis", "verificado": false,
+        h.push(json!({"tipo": "seguridad", "gravedad": "baja", "auto": true, "origen": "analisis", "verificado": false, "id": "vistas-sin-sesion",
             "frase": format!("{} vistas se pueden usar sin sesión (AllowAny), públicas a propósito por su nombre, de solo lectura o con su propia llave (token de máquina, API key): {}.", resto.len(),
                 resto.iter().take(8).map(|v| v.nombre.as_str()).collect::<Vec<_>>().join(", ") + if resto.len() > 8 { "…" } else { "" }),
             "codigo": resto.iter().take(20).map(|v| json!({"ruta": v.fichero, "linea": v.linea})).collect::<Vec<_>>(), "piezas": ps,

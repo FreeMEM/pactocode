@@ -72,7 +72,15 @@ pub fn resumen(h: &Value) -> Option<String> {
 pub fn poner(lista: &mut Vec<Value>, mut nuevo: Value, commit: Option<&str>, hoy: &str) -> String {
     let quien = nuevo["quien"].as_str().unwrap_or("agente").to_string();
     if let Some(o) = nuevo.as_object_mut() { o.remove("quien"); }
-    if let Some(i) = lista.iter().position(|h| mismo(h, &nuevo)) {
+    // Con id, el suyo. Si no, el mismo problema; si hay varios (el análisis da la misma frase a piezas distintas), el de
+    // sus mismas piezas.
+    let por_id = nuevo["id"].as_str().and_then(|id| lista.iter().position(|h| h["id"].as_str() == Some(id)));
+    let iguales: Vec<usize> = (0..lista.len())
+        .filter(|&i| nuevo["id"].is_null() || lista[i]["id"].is_null() || lista[i]["id"] == nuevo["id"])
+        .filter(|&i| mismo(&lista[i], &nuevo)).collect();
+    let elegido = por_id.or_else(|| iguales.iter().copied().find(|&i| nuevo.get("piezas").is_some() && lista[i]["piezas"] == nuevo["piezas"]))
+        .or_else(|| iguales.first().copied());
+    if let Some(i) = elegido {
         let h = &mut lista[i];
         let estado = h["estado"].clone();
         let pruebas = h["pruebas"].clone();
