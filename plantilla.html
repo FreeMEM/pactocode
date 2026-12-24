@@ -2702,7 +2702,7 @@ $('#inicio').addEventListener('click', e => {
   if (t) { verConsola(t.id); return; }
   S.inicio = false; cambiarSistema('agentes'); S.lente = 'agentes'; S.sel = s2.dataset.iniSesion; pintar();
 }, true);
-$('#inicio').addEventListener('toggle', e => { if (e.target.id === 'org-proys') S.orgAbierto = e.target.open; if (e.target.id === 'ajustes-cuentas') S.ajCuentas = e.target.open; }, true);
+$('#inicio').addEventListener('toggle', e => { if (e.target.id === 'org-proys') S.orgAbierto = e.target.open; if (e.target.id === 'ajustes-cuentas') S.ajCuentas = e.target.open; if (e.target.id === 'prs-borradores') S.prsBorradores = e.target.open; }, true);
 async function guardarProyecto(id, v) {
   try { const r = await fetch('/api/proyecto', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sis: id, proyecto: v})});
     const x = await r.json(); if (x.error) return toast(x.error);
@@ -4401,7 +4401,8 @@ $('#form-tarea').addEventListener('submit', async e => {
 /* PR por fusionar: todos los PR abiertos de los repositorios de todos los proyectos, del más viejo al más nuevo. Se
    trabaja con PR en vez de subir a la rama principal, y esta es la lista de lo que falta por fusionar. Un PR sale una vez
    aunque dos sistemas compartan repositorio: en el que más ficheros toca y, si empatan, en el más concreto. Revisar lo
-   abre en la lente GitHub de su sistema (lo que toca en el mapa y "Aprobar"); fusionar siempre lo decide la persona. */
+   abre en la lente GitHub de su sistema (lo que toca en el mapa y "Aprobar"); fusionar siempre lo decide la persona.
+   Los borradores van plegados y se cuentan aparte: aún no esperan a la persona, y un trabajo en bucle deja decenas. */
 function comoVaPR(x) {
   if (x.borrador) return ['borrador', ''];
   if (x.checks === 'fallan') return ['las pruebas fallan', 'mal'];
@@ -4425,12 +4426,15 @@ function prsPorFusionar(sis) {
 function tarjetaPRs(sis) {
   if (!S.vivo || S.puerta === 'aparato') return '';
   const l = prsPorFusionar(sis), leyendo = S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : '';
-  const vivos = l.filter(v => !v.x.borrador).length;
+  const vivos = l.filter(v => !v.x.borrador), borr = l.filter(v => v.x.borrador), nBorr = pl(borr.length, 'borrador', 'borradores');
+  const porRepo = {}; for (const v of borr) { const r = v.x.repo.split('/').pop(); porRepo[r] = (porRepo[r] || 0) + 1; }
   const fila = ({x, id, choca}) => { const [va, k] = comoVaPR(x);
     return `<span>${chipSis(id)}<b>${esc(x.repo.split('/').pop())}#${x.numero}</b> ${esc(x.titulo)}<br><span class="va ${k}">${esc(va)}</span> <span class="calc">abierto ${esc(cuandoGH(x.creado || x.actualizado))}${x.autor ? ` por ${esc(x.autor)}` : ''} · ${pl(x.ficheros, 'fichero', 'ficheros')}${choca.length ? ` · comparte ficheros con ${choca.map(n => '#' + n).join(', ')}: el segundo en fusionarse puede chocar` : ''}</span></span>` +
       `<span class="bs"><button class="b" data-ir-sis="${esc(id)}" data-ir-lente="github" data-ir-gh="${esc(ghId(x))}" title="Lo abre en la lente GitHub: qué toca en el mapa, pedir a Claude que lo revise y aprobarlo">Revisar</button><a class="b" href="${esc(x.url)}" target="_blank" rel="noopener">GitHub</a></span>`; };
-  return `<div class="tarjeta"><h3>PR por fusionar <span class="calc">${vivos}</span></h3>${leyendo}` +
-    (l.length ? `<div class="ini-prs">${l.map(fila).join('')}</div>` : `<p class="calc" style="margin:0">${S.ghTodos ? '' : 'Ningún PR abierto en los repositorios de tus proyectos.'}</p>`) +
+  return `<div class="tarjeta"><h3>PR por fusionar <span class="calc">${vivos.length}${borr.length ? ` · ${nBorr}` : ''}</span></h3>${leyendo}` +
+    (vivos.length ? `<div class="ini-prs">${vivos.map(fila).join('')}</div>`
+      : `<p class="calc" style="margin:0">${S.ghTodos ? '' : borr.length ? 'Ninguno espera: solo hay borradores.' : 'Ningún PR abierto en los repositorios de tus proyectos.'}</p>`) +
+    (borr.length ? `<details class="ini-mas" id="prs-borradores"${S.prsBorradores ? ' open' : ''}><summary>${borr.length === 1 ? 'Ver el borrador' : `Ver los ${nBorr}`} (${Object.entries(porRepo).map(([r, n]) => `${esc(r)} ${n}`).join(', ')})</summary><div class="ini-prs">${borr.map(fila).join('')}</div></details>` : '') +
     `<p class="calc" style="margin:8px 0 0">Del más viejo al más nuevo. Fusionar lo decides tú: Revisar lo abre en su lente GitHub, y si lo apruebas allí, PactoCode lo fusiona.</p></div>`;
 }
 function tarjetaTareas() {
