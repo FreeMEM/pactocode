@@ -74,9 +74,8 @@ impl Agente for Codex {
     }
 }
 
-/// Los ganchos de PactoCode en `hooks.json`. En PermissionRequest va uno solo, el de permiso: decide con la lista blanca
-/// del modo desatendido y, si no decide, avisa a "Te necesita". El de espera que se ponía antes ahí se quita, porque
-/// avisaba aunque la lista blanca ya hubiera decidido.
+/// Los ganchos de PactoCode en `hooks.json`. En PermissionRequest va uno solo, el de permiso, que avisa a "Te necesita"
+/// (Codex no tiene Notification). El de espera que se ponía antes ahí se quita, para no avisar dos veces.
 fn ganchos(mut v: Value, a: &str) -> Value {
     if let Some(l) = v["hooks"]["PermissionRequest"].as_array_mut() {
         for g in l.iter_mut() {
@@ -90,7 +89,6 @@ fn ganchos(mut v: Value, a: &str) -> Value {
         ("UserPromptSubmit", format!("bash {a} sigue")),
         ("Stop", format!("bash {a} termina")),
         ("PermissionRequest", format!("bash {a} permiso codex")),
-        ("PreToolUse", format!("bash {a} antes codex")),
     ])
 }
 
@@ -100,8 +98,8 @@ mod pruebas {
 
     #[test]
     fn conectar_deja_un_solo_gancho_de_permiso() {
-        // Antes se ponían dos en PermissionRequest (espera y permiso): el de espera avisaba aunque la lista blanca ya
-        // hubiera decidido. Ahora el de permiso avisa él mismo si nadie decide, y el viejo se quita.
+        // Antes se ponían dos en PermissionRequest (espera y permiso) y avisaban los dos. Ahora solo el de permiso, y el
+        // viejo se quita.
         let antes = json!({"hooks": {"PermissionRequest": [{"hooks": [{"type": "command", "command": "bash /x/pactocode-aviso.sh espera"}]},
             {"hooks": [{"type": "command", "command": "otro"}]}]}});
         let v = ganchos(antes, "/d/pactocode-aviso.sh");

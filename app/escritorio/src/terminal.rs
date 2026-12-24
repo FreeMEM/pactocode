@@ -255,27 +255,17 @@ fn repartir(e: &Estado, consolas: &Value) {
     }
     let pacto = Some(e.carpeta_propia());
     let mut usadas = std::collections::HashSet::new();
-    // En desatendido, solo a consolas cuya cuenta tiene margen (desatendido.rs); lo demás espera en la cola.
-    let des = e.desatendido.activo(e);
-    let (uso, tope) = if des { (crate::agentes::uso_cuentas(), e.desatendido.tope(e)) } else { (Value::Null, 0.0) };
     for p in pend {
         let Some(id) = p["id"].as_u64() else { continue };
         // La carpeta, del modelo de ahora (las peticiones viejas no la llevan).
         let carpeta = p["sis"].as_str().and_then(|s| e.modelos.lock().unwrap().get(s)?["sistema"]["fuente"]["ruta"].as_str().map(String::from))
             .or_else(|| p["carpeta"].as_str().map(String::from));
-        let mut candidatas = consolas.as_array().into_iter().flatten().filter(|t| {
+        let libre = consolas.as_array().into_iter().flatten().find(|t| {
             t["orden"] != "shell" && t["viva"] == true && !usadas.contains(&t["id"].as_u64())
                 && toca(carpeta.as_deref(), Path::new(t["cwd"].as_str().unwrap_or("")), pacto.as_deref())
                 && estado_consola(e, t).as_deref() == Some("esperando")
-        }).peekable();
-        let habia = candidatas.peek().is_some();
-        let libre = candidatas.find(|t| !des || crate::desatendido::sin_margen(&uso, t["cuenta"].as_str().unwrap_or("desarrollo"), tope).is_none());
-        let Some(t) = libre else {
-            if des && habia {
-                e.desatendido.retener(id);
-            }
-            continue;
-        };
+        });
+        let Some(t) = libre else { continue };
         usadas.insert(t["id"].as_u64());
         let texto = format!("Petición {id} desde la pantalla de PactoCode ({}): {}\n\nCuando acabes, ciérrala con la herramienta resolver_peticion de PactoCode (id {id}) con una respuesta corta para la persona.",
             p["sis"].as_str().unwrap_or(""), p["texto"].as_str().unwrap_or(""));
@@ -285,38 +275,6 @@ fn repartir(e: &Estado, consolas: &Value) {
             std::thread::sleep(Duration::from_millis(300));
             let _ = hablar(&e.datos, &json!({"op": "escribir", "id": t["id"], "texto": "\r"}));
             e.recogida(&[id], t["pid"].as_u64().unwrap_or(0) as u32);
-        }
-    }
-}
-
-/// La consola abierta de algo que esperaba el sí de la persona: la que tiene su sesión (puede haber cambiado de número
-/// tras reabrirse) o, si no, la del mismo número, proyecto y título.
-pub fn consola_de_espera(e: &Estado, x: &Value) -> Option<Value> {
-    let lista = e.terminales.lista();
-    let por = |id: u64| lista.as_array()?.iter().find(|t| t["id"].as_u64() == Some(id) && t["viva"] == true).cloned();
-    x["sesion"].as_str().filter(|s| !s.is_empty())
-        .and_then(|s| leer_abiertas(e).iter().find(|a| a["sesion"] == s).and_then(|a| a["id"].as_u64())).and_then(por)
-        .or_else(|| por(x["consola"].as_u64()?).filter(|t| t["sis"] == x["sis"] && t["titulo"] == x["titulo"]))
-}
-
-/// Le dice a cada agente lo que la persona ha aprobado de lo que el modo desatendido le negó, en cuanto esté esperando.
-pub fn decir_aprobadas(e: &Estado) {
-    // Una vuelta a la vez: la del hilo y la del botón podrían decirlo dos veces.
-    static TURNO: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _t = TURNO.lock().unwrap_or_else(|x| x.into_inner());
-    let mut usadas = std::collections::HashSet::new();
-    for x in e.desatendido.aprobadas(e) {
-        let (Some(id), Some(t)) = (x["id"].as_u64(), consola_de_espera(e, &x)) else { continue };
-        if usadas.contains(&t["id"].as_u64()) || estado_consola(e, &t).as_deref() != Some("esperando") {
-            continue;
-        }
-        usadas.insert(t["id"].as_u64());
-        let orden: String = x["orden"].as_str().unwrap_or("").chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').collect();
-        let texto = format!("Apruebo esto, que el modo desatendido te negó. Hazlo ahora, solo esto, si sigue haciendo falta; si la situación ha cambiado, dímelo antes.\n\n{orden}");
-        if hablar(&e.datos, &json!({"op": "escribir", "id": t["id"], "texto": format!("\x1b[200~{texto}\x1b[201~")})).is_ok() {
-            std::thread::sleep(Duration::from_millis(300));
-            let _ = hablar(&e.datos, &json!({"op": "escribir", "id": t["id"], "texto": "\r"}));
-            e.desatendido.decidir_espera(e, id, false);
         }
     }
 }
@@ -518,7 +476,7 @@ pub fn script_aviso(e: &Estado) -> Result<PathBuf, String> {
 /// pasar al lanzarlo, el MCP de PactoCode. Sin `aplicar`, solo dice qué fichero cambiaría y cómo quedaría, para
 /// enseñarlo antes; con `aplicar`, lo escribe (con una copia `.antes-pactocode` del que había).
 /// Los agentes instalados en esta máquina, cada uno con sus cuentas: su correo y si ya tiene los ganchos de PactoCode
-/// (Te necesita y la lista blanca del modo desatendido). [{id, nombre, cuentas: [{cuenta, correo, conectado}]}]
+/// (Te necesita). [{id, nombre, cuentas: [{cuenta, correo, conectado}]}]
 pub fn conexiones(e: &Estado) -> Value {
     let (aviso, exe) = (script_aviso(e).ok(), ejecutable().ok());
     json!(crate::agente::todos().iter().filter(|a| a.programa().is_some()).map(|a| json!({"id": a.id(), "nombre": a.nombre(),
