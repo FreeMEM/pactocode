@@ -1,4 +1,4 @@
-//! La vista "Abierto" de Inicio (nucleo::abierto): por proyecto, una fila por trabajo con su rama, su carpeta, su PR y
+//! La página "Abierto" (nucleo::abierto): por proyecto, una fila por trabajo con su rama, su carpeta, su PR y
 //! quién está en ella. Aquí se junta con GitHub, con las consolas y con lo que la persona apunta (aparcado, a quién
 //! espera, dejar siempre, dar por terminado), y se cierra lo terminado cuando ella lo pide o, si lo enciende, solo.
 //!
@@ -264,7 +264,7 @@ fn pasada(e: &Arc<Estado>) {
         let hechas: Vec<&str> = r["cerradas"].as_array().into_iter().flatten().filter_map(|f| f["clave"].as_str()).collect();
         if hechas.is_empty() { continue }
         let nombres = hechas.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
-        e.senal(json!({"sis": p["sistema"], "texto": format!("He cerrado {}: {nombres}{}. Se pueden recuperar desde Abierto, en Inicio.",
+        e.senal(json!({"sis": p["sistema"], "texto": format!("He cerrado {}: {nombres}{}. Se pueden recuperar desde Abierto.",
             if hechas.len() == 1 { "un trabajo terminado".into() } else { format!("{} trabajos terminados", hechas.len()) },
             if hechas.len() > 5 { format!(" y {} más", hechas.len() - 5) } else { String::new() })}), None);
     }
@@ -280,14 +280,14 @@ pub fn vigilar(e: Arc<Estado>) {
 
 /// Lo mismo, como texto para la IA. Con un sistema, fila a fila; sin él, una línea por proyecto.
 pub fn texto(v: &Value, sis: Option<&str>) -> String {
-    let mut o = String::from("# Lo abierto, por proyecto (como \"Abierto\" en Inicio)\n");
+    let mut o = String::from("# Lo abierto, por proyecto (como en la página Abierto)\n");
     let l: Vec<&Value> = v["proyectos"].as_array().into_iter().flatten().filter(|p| sis.is_none_or(|s| p["sistema"] == s)).collect();
     if l.is_empty() { return o + "Nada abierto.\n" }
     for p in l {
         o += &nucleo::abierto::frase(p, sis.is_some());
         if p["sin_github"] == true { o += "  (Sin los datos de GitHub: aún se leen o no contesta. Puede faltar lo fusionado aplastado.)\n"; }
     }
-    o + "\nCerrar lo terminado lo hace la persona desde Inicio: no borres tú ramas ni carpetas. Si sabes por qué está parado un trabajo tuyo, apúntalo con apuntar_abierto."
+    o + "\nCerrar lo terminado lo hace la persona desde Abierto: no borres tú ramas ni carpetas. Si sabes por qué está parado un trabajo tuyo, apúntalo con apuntar_abierto."
 }
 
 #[cfg(test)]

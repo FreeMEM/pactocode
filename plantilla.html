@@ -62,8 +62,8 @@ body.arrastrando-y,body.arrastrando-y *{cursor:row-resize!important;user-select:
 @media (prefers-reduced-motion:reduce){.giro,#btn-pets.con-cola .n::after{animation-duration:3s}#lista-pets li.en-cola::before{animation:none}}
 .b.pedido,.b.pedido:disabled{opacity:1;cursor:default;color:var(--ink);background:color-mix(in srgb,var(--on) 16%,var(--card));border:1px dashed var(--on)}
 /* Inicio, fuera del selector de proyectos. */
-#btn-inicio{text-decoration:none}
-#btn-inicio[aria-current=page],#btn-agentes[aria-current=page]{background:color-mix(in srgb,var(--on) 18%,var(--card));border-color:var(--on);color:var(--ink);font-weight:600}
+#btn-inicio,#btn-abierto{text-decoration:none;color:var(--ink)}
+#btn-inicio[aria-current=page],#btn-abierto[aria-current=page],#btn-agentes[aria-current=page]{background:color-mix(in srgb,var(--on) 18%,var(--card));border-color:var(--on);color:var(--ink);font-weight:600}
 /* Cada proyecto, con su color: en las pestañas de las consolas y en las peticiones. Lleva a su mapa. */
 .sis-chip{display:inline-flex;align-items:center;gap:6px;padding:1px 9px 1px 7px;border-radius:999px;font-size:12.5px;font-weight:600;line-height:20px;
   color:var(--ink);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);text-decoration:none;white-space:nowrap}
@@ -307,7 +307,7 @@ body.con-franja{padding-bottom:var(--alto-franja,56px)}
 body.en-inicio .cuerpo,body.en-inicio #lentes,body.en-inicio #niveles{display:none}
 /* Agentes es una página de PactoCode, como Inicio: sin pestañas de modo ni niveles. */
 body.en-agentes #lentes,body.en-agentes #niveles{display:none}
-#btn-agentes .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;font-size:12px;line-height:20px;background:var(--zona);color:var(--ink)}
+#btn-agentes .n,#btn-abierto .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;font-size:12px;line-height:20px;background:var(--zona);color:var(--ink)}
 #btn-agentes .n.alta{background:var(--sens);color:#fff}
 #btn-avisos .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;font-size:12px;line-height:20px;background:var(--claude);color:#fff}
 #dlg-avisos .sen-grupo{border-top:1px solid var(--line);padding-top:10px}
@@ -406,8 +406,9 @@ button.chip:hover{border-color:var(--on)}
 /* Si no caben, los botones pasan a otra fila: encoger, no (con el min-width:0 de *, el texto se saldría). */
 .proy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 600px}
 @media(min-width:840px){.proy{justify-content:flex-end}}
-.proy select{min-width:220px;font-weight:600}
-.ini-tablero>.abierto{grid-column:1/-1}
+.proy select{min-width:220px;max-width:270px;font-weight:600}
+.ini-cab+.abierto{margin-top:14px}
+.ini-tablero>.ab-res{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;text-align:left;gap:6px 12px;flex-wrap:wrap}
 .ab-p{border-top:1px solid var(--line);padding:8px 0}
 .ab-p>summary{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;cursor:pointer;min-height:44px}
 .ab-p>summary::before{content:"▸";color:var(--mute);width:12px;flex:none}.ab-p[open]>summary::before{content:"▾"}
@@ -435,7 +436,7 @@ button.chip:hover{border-color:var(--on)}
 .proy select{min-height:44px}
 #btn-inicio{font-weight:600;padding:0 16px}
 /* Pantalla estrecha: el proyecto ocupa su fila, los dos botones la siguiente y los niveles a todo lo ancho. */
-@media(max-width:600px){.top{gap:8px}.proy{flex:1 1 100%}.proy select{flex:1 1 100%;min-width:0}.proy .b{flex:1 0 auto}#niveles{width:100%}#niveles button{flex:1}.lentes button{padding:0 10px}}
+@media(max-width:600px){.top{gap:8px}.proy{flex:1 1 100%}.proy select{flex:1 1 100%;min-width:0;max-width:none}.proy .b{flex:1 0 auto}#niveles{width:100%}#niveles button{flex:1}.lentes button{padding:0 10px}}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:0;width:min(720px,94vw);max-height:86vh}
 dialog::backdrop{background:#0008}
 /* Correo: cuentas y carpetas | mensajes | el mensaje o los ajustes de la cuenta. */
@@ -717,7 +718,7 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 <body>
 <header class="top">
   <div class="marca"><h1><a href="#inicio" id="ir-inicio" title="Inicio: lo que te espera en todos los sistemas">Pacto<span>Code</span></a></h1><span id="vivo" class="vivo" hidden></span></div>
-  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><button class="b" id="btn-avisos" hidden title="Lo que te han señalado los agentes, de todos los proyectos. Cerrar un aviso es marcarlo leído: no se borra.">Avisos</button><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden title="Elige la carpeta con el explorador del sistema. Con Mayúsculas, escribe la ruta (también la de un .pacto)">Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button><a class="b" id="btn-ajustes" href="#ajustes" title="Todos los ajustes de PactoCode, y qué versión es">Ajustes</a></div>
+  <div class="proy"><a class="b" id="btn-inicio" href="#inicio" title="Lo que te espera en todos los proyectos, y todas sus consolas">Inicio</a><a class="b" id="btn-abierto" href="#abierto" hidden title="Las ramas, carpetas y PR que hay a medias en cada proyecto, y lo terminado que se puede cerrar">Abierto</a><button class="b" id="btn-avisos" hidden title="Lo que te han señalado los agentes, de todos los proyectos. Cerrar un aviso es marcarlo leído: no se borra.">Avisos</button><button class="b" id="btn-agentes" title="Las sesiones de Claude de esta máquina: qué hace cada una, quién manda a quién y lo que gasta cada cuenta">Agentes</button><select id="sistemas" aria-label="Proyecto"></select><button class="b" id="btn-abrir" hidden title="Elige la carpeta con el explorador del sistema. Con Mayúsculas, escribe la ruta (también la de un .pacto)">Abrir proyecto…</button><button class="b" id="btn-mapa" hidden title="El sistema en texto compacto, para dárselo a una IA">Mapa para la IA</button><button class="b" id="btn-correo" hidden title="Todas tus cuentas de correo, sin Thunderbird">Correo</button><button class="b" id="btn-ventana" title="Abre otra PactoCode entera, en este proyecto y modo, para ponerla en otro monitor">Nueva ventana</button><a class="b" id="btn-ajustes" href="#ajustes" title="Todos los ajustes de PactoCode, y qué versión es">Ajustes</a></div>
   <div class="seg" id="niveles" role="group" aria-label="Nivel de detalle">
     <button data-nivel="s">Simple</button><button data-nivel="m">Medio</button><button data-nivel="a">Avanzado</button>
   </div>
@@ -1734,8 +1735,8 @@ function pintarCabecera() {
   // Agentes no es un proyecto: tiene su botón junto a Inicio y no sale en el selector. Mientras se mira, el selector
   // queda sin elegir, como en Inicio.
   const enAgentes = S.sis === 'agentes' && !S.inicio;
-  if (S.inicio) $('#btn-inicio').setAttribute('aria-current', 'page'); else $('#btn-inicio').removeAttribute('aria-current');
-  $('#btn-agentes').hidden = !MOD.agentes;
+  if (S.inicio && !S.abPag) $('#btn-inicio').setAttribute('aria-current', 'page'); else $('#btn-inicio').removeAttribute('aria-current');
+  $('#btn-agentes').hidden = !MOD.agentes; pintarAbiertoFuera();
   if (enAgentes) $('#btn-agentes').setAttribute('aria-current', 'page'); else $('#btn-agentes').removeAttribute('aria-current');
   const na = MODOS.find(x => x.id === 'agentes').cuenta();
   $('#btn-agentes').innerHTML = 'Agentes' + (na.n || na.alta ? `<span class="n ${na.alta ? 'alta' : ''}" title="${pl(na.n, 'sesión trabajando', 'sesiones trabajando')}${na.alta ? '; una cuenta en rojo' : ''}">${na.n}</span>` : '');
@@ -1753,7 +1754,7 @@ function pintarCabecera() {
   [...m.piezas, ...m.conexiones, ...m.datos].forEach(x => { cuenta[x.origen || 'sin dato'] = (cuenta[x.origen || 'sin dato'] || 0) + 1; });
   const total = Object.values(cuenta).reduce((a, b) => a + b, 0);
   $('#que').innerHTML = `<b>${esc(m.sistema.nombre)}.</b> ${esc(m.sistema.que || '')} <span class="calc">${m.piezas.length} piezas, ${m.conexiones.length} conexiones, ${m.recorridos.length} recorridos. De ${total} hechos: ${Object.entries(cuenta).map(([k, v]) => `${v} ${esc(ORIGEN[k] || k)}`).join('; ')}.</span>`;
-  $('#que').innerHTML += avisoFrescura(m) + avisoCopia(m) + avisoAlDia(m);
+  $('#que').innerHTML += avisoFrescura(m) + avisoCopia(m) + avisoAlDia(m) + '<span id="que-ab"></span>'; pintarAbiertoFuera();
   $('#leyenda').innerHTML = `<span><i style="background:var(--cli)"></i>quien lo usa</span><span><i style="background:var(--srv)"></i>servidor</span><span><i style="background:var(--dat)"></i>datos</span><span><i style="background:var(--ext)"></i>fuera</span><span><s></s>llamada</span><span><s style="border-top-style:dashed"></s>cola</span><span>"N dentro": piezas agrupadas; pulsa + para abrirlas o − para plegarlas. Busca con /</span>`;
 }
 
@@ -2602,13 +2603,12 @@ function consolasInicio() {
 }
 function pintarInicio() {
   if (S.ajustes) return pintarAjustes();
+  if (S.abPag) return pintarAbierto();
   setTimeout(leerGHTodos, 0);
   // Mientras se escribe el proyecto de un sistema, no se repinta (se perdería lo escrito); al salir del campo, sí.
   if (document.activeElement?.closest?.('#org-proys')) { S.inicioPend = true; return; }
   // Trabajo sin cerrar (cambios sin commit, commits sin subir, ramas solo locales, git stash): solo lee git, cada 30 s.
   if (S.vivo && S.puerta !== 'aparato' && (!S.pendT || Date.now() - S.pendT > 30000)) { S.pendT = Date.now(); fetch('/api/pendiente').then(r => r.ok ? r.json() : null).then(v => { if (!v) return; const antes = JSON.stringify(S.pend); S.pend = v; if (S.inicio && JSON.stringify(v) !== antes) pintarInicio(); }).catch(() => {}); }
-  // Lo abierto por proyecto: solo lee git; lo de GitHub llega detrás, con el aviso "abierto".
-  if (S.vivo && S.puerta !== 'aparato' && (!S.abiertoT || Date.now() - S.abiertoT > 60000)) leerAbierto();
   if (S.vivo && (!S.usoT || Date.now() - S.usoT > 30000)) { S.usoT = Date.now(); fetch('/api/uso').then(r => r.json()).then(v => { S.uso = v; if (S.inicio) pintarInicio(); }).catch(() => {}); }
   const sis = Object.values(MOD).filter(m => m.sistema.id !== 'agentes');
   const P = Object.fromEntries(sis.map(m => [m.sistema.id, pendientesDe(m)]));
@@ -2688,6 +2688,7 @@ function pintarInicio() {
   const cu = MOD.agentes?.cuota?.cuentas || [];
   let h = `<div class="ini-cab"><h2>Inicio</h2><p class="ayuda">Lo que te espera en todos los sistemas. Toca un sistema para abrir su mapa.</p></div>`;
   h += '<div class="ini-tablero">';
+  h += resumenAbierto();
   h += tarjetaNecesita();
   h += tarjetaNovedades(sis);
   h += `<div class="tarjeta"><h3>Te espera <span class="calc">${items.length}</span></h3>${S.ghTodos ? `<p class="calc" style="margin:0 0 6px">Leyendo GitHub: ${S.ghTodos.hechos} de ${S.ghTodos.total} sistemas…</p>` : ''}${items.length ? (() => { const fila = ([, b, t, e]) => `<li class="ini-i"><span class="ini-e e-${e}">${esc(e)}</span><span>${t}</span>${b}</li>`; const o = items.sort((a, b) => a[0] - b[0]);
@@ -2698,7 +2699,6 @@ function pintarInicio() {
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
       ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${c.comparte?.length ? `<span class="cu-aviso">misma sesión que ${esc(c.comparte.join(' y '))}</span> · ` : ''}${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div>`;
-  h += tarjetaAbierto();
   h += tarjetaPRs(sis);
   h += tarjetaClaude();
   h += tarjetaTareas();
@@ -4288,7 +4288,34 @@ const AB_ESTADOS = [['te_espera', 'Te espera a ti', n => `${n} te ${n === 1 ? 'e
 async function leerAbierto() {
   S.abiertoT = Date.now();
   try { const r = await fetch('/api/abierto'); if (!r.ok) return; const v = await r.json(), antes = JSON.stringify(S.abierto);
-    S.abierto = v; if (S.inicio && JSON.stringify(v) !== antes) pintarInicio(); } catch {}
+    S.abierto = v; if (JSON.stringify(v) === antes) return; pintarAbiertoFuera(); if (S.inicio) pintarInicio(); } catch {}
+}
+const abHay = () => S.vivo && S.puerta !== 'aparato';
+const abVivos = p => p.filas.filter(f => f.estado !== 'terminado' && f.estado !== 'fija').length;
+/* El proyecto de Abierto (un repositorio) al que pertenece un sistema: el suyo o el que contiene su carpeta. */
+function abiertoDe(sis) {
+  const ruta = MOD[sis]?.sistema.fuente?.ruta || '', ps = S.abierto?.proyectos || [];
+  return ps.filter(p => ruta === p.raiz || ruta.startsWith(p.raiz + '/')).sort((a, b) => b.raiz.length - a.raiz.length)[0] || ps.find(p => p.sistema === sis || abRepo(p) === sis);
+}
+const abCuentas = (n, c) => [n && `${pl(n, 'trabajo', 'trabajos')} sin terminar`, c && `${c} ${c === 1 ? 'terminado que se puede' : 'terminados que se pueden'} cerrar`].filter(Boolean).join(' y ');
+/* Abierto se ve desde cualquier sitio: su botón de arriba, con cuántos trabajos hay a medias, y una línea en el mapa de
+   cada proyecto con los suyos. Leer cuesta un par de segundos de git: fuera de su página, cada 5 minutos como mucho. */
+function pintarAbiertoFuera() {
+  const b = $('#btn-abierto'); b.hidden = !abHay(); if (b.hidden) return;
+  if (!S.abiertoT || Date.now() - S.abiertoT > (S.inicio ? 60000 : 300000)) leerAbierto();
+  if (S.inicio && S.abPag) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  const n = (S.abierto?.proyectos || []).reduce((t, p) => t + abVivos(p), 0);
+  b.innerHTML = 'Abierto' + (n ? `<span class="n" title="${pl(n, 'trabajo', 'trabajos')} sin terminar en todos los proyectos">${n}</span>` : '');
+  const q = $('#que-ab'), p = q && abiertoDe(S.sis), t = p && abCuentas(abVivos(p), p.cerrables);
+  if (q) q.innerHTML = t ? ` <a href="#abierto"><b>${t}</b></a>` : '';
+}
+function resumenAbierto() {
+  if (!abHay()) return '';
+  const ps = S.abierto?.proyectos, t = ps && abCuentas(ps.reduce((t, p) => t + abVivos(p), 0), ps.reduce((t, p) => t + p.cerrables, 0));
+  return `<div class="tarjeta ab-res"><h3 style="margin:0">Abierto</h3><span>${ps ? t || 'Nada sin terminar' : 'Mirando las ramas y las carpetas de cada proyecto…'}</span><a class="b" href="#abierto" style="margin-left:auto;align-content:center">Ver por proyecto</a></div>`;
+}
+function pintarAbierto() {
+  $('#inicio').innerHTML = `<div class="ini-cab"><h2>Abierto</h2><p class="ayuda">Lo que hay a medias en cada proyecto: sus ramas, sus carpetas y sus PR. Despliega uno para ver sus trabajos.</p></div>${tarjetaAbierto()}`;
 }
 const abFila = (raiz, clave) => S.abierto?.proyectos.find(p => p.raiz === raiz)?.filas.find(f => f.clave === clave);
 const abRepo = p => p.raiz.split('/').pop();
@@ -4312,11 +4339,11 @@ function filaAbierto(p, f) {
   return `<li><span><b>${esc(f.pr?.titulo || f.asunto || abNombre(f))}</b><br><span class="calc"><code>${esc(abNombre(f))}</code>${f.carpeta && !f.principal ? ` · carpeta ${esc(f.carpeta.split('/').pop())}` : ''} · ${esc(datos.join(' · '))}</span>${pega}</span><span class="bs">${bs}</span></li>`;
 }
 function tarjetaAbierto() {
-  if (!S.vivo || S.puerta === 'aparato') return '';
-  const v = S.abierto; if (!v) return '<div class="tarjeta abierto"><h3>Abierto</h3><p class="calc" style="margin:0">Mirando las ramas y las carpetas de cada proyecto…</p></div>';
-  if (v.error) return `<div class="tarjeta abierto"><h3>Abierto</h3><p style="margin:0">${esc(v.error)}</p></div>`;
+  if (!abHay()) return '<p>Abierto solo se ve en el ordenador donde está PactoCode.</p>';
+  const v = S.abierto; if (!v) return '<div class="tarjeta abierto"><p class="calc" style="margin:0">Mirando las ramas y las carpetas de cada proyecto…</p></div>';
+  if (v.error) return `<div class="tarjeta abierto"><p style="margin:0">${esc(v.error)}</p></div>`;
   const ps = v.proyectos || []; S.abOpen ||= {};
-  const vivos = p => p.filas.filter(f => f.estado !== 'terminado' && f.estado !== 'fija').length;
+  const mio = abiertoDe(S.abDe), vivos = abVivos;
   const urge = p => (p.cuenta.te_espera || 0) * 3 + (p.cuenta.olvidado || 0) + p.cerrables / 100;
   const n = ps.reduce((t, p) => t + vivos(p), 0), c = ps.reduce((t, p) => t + p.cerrables, 0);
   const proy = p => { const abierto = S.abOpen[p.raiz];
@@ -4329,8 +4356,8 @@ function tarjetaAbierto() {
     return `<details class="ab-p" data-ab-det="${esc(p.raiz)}"${abierto ? ' open' : ''}><summary><span class="sis-chip" style="--c:${colorSis(p.sistema)}">${esc(p.nombre)}</span>${abRepo(p) !== p.nombre ? `<b class="ab-r">${esc(abRepo(p))}</b>` : ''}${chips}${p.leyendo ? '<span class="calc">leyendo GitHub…</span>' : p.sin_github ? '<span class="calc">sin datos de GitHub</span>' : ''}
       ${p.cerrables ? `<button class="b" type="button" data-ab="cerrar-todo" data-raiz="${esc(p.raiz)}">${p.cerrables === 1 ? 'Cerrar el terminado…' : `Cerrar ${p.cerrables} terminados…`}</button>` : ''}</summary>${abierto ? AB_ESTADOS.map(grupo).join('') : ''}</details>`; };
   const cer = v.cerradas || [];
-  return `<div class="tarjeta abierto"><div class="fila"><h3 style="margin:0">Abierto <span class="calc">${n ? `${pl(n, 'trabajo', 'trabajos')} sin terminar` : 'nada sin terminar'}${c ? ` · ${c} ${c === 1 ? 'terminado que se puede' : 'terminados que se pueden'} cerrar` : ''}</span></h3><button class="b" type="button" data-ab="fresco" style="margin-left:auto">Volver a leer</button></div>
-    ${ps.length ? `<div>${[...ps].sort((a, b) => urge(b) - urge(a) || a.nombre.localeCompare(b.nombre)).map(proy).join('')}</div>` : '<p class="calc" style="margin:0">Ninguna rama ni carpeta abierta en tus proyectos.</p>'}
+  return `<div class="tarjeta abierto"><div class="fila"><h3 style="margin:0"><span class="calc">${n ? `${pl(n, 'trabajo', 'trabajos')} sin terminar` : 'nada sin terminar'}${c ? ` · ${c} ${c === 1 ? 'terminado que se puede' : 'terminados que se pueden'} cerrar` : ''}</span></h3><button class="b" type="button" data-ab="fresco" style="margin-left:auto">Volver a leer</button></div>
+    ${ps.length ? `<div>${[...ps].sort((a, b) => (b === mio) - (a === mio) || urge(b) - urge(a) || a.nombre.localeCompare(b.nombre)).map(proy).join('')}</div>` : '<p class="calc" style="margin:0">Ninguna rama ni carpeta abierta en tus proyectos.</p>'}
     ${cer.length ? `<details class="ini-mas" data-ab-det="cerradas"${S.abOpen.cerradas ? ' open' : ''}><summary>Cerrado hace poco (${cer.length})</summary><ul class="ab-l">${cer.map(x => `<li><span><b>${esc(x.asunto || x.rama || '')}</b><br><span class="calc">${chipSis(x.sistema)} <code>${esc(x.rama || 'carpeta sin rama')}</code> · cerrado ${esc(cuandoGH(new Date(x.ts * 1000).toISOString()))}${x.por === 'solo' ? ', solo' : ''}</span></span><span class="bs">${x.rama ? `<button class="b" type="button" data-ab="recuperar" data-raiz="${esc(x.raiz)}" data-rama="${esc(x.rama)}" data-sha="${esc(x.sha)}">Recuperar la rama</button>` : ''}</span></li>`).join('')}</ul></details>` : ''}
     <label class="fila" style="gap:8px"><input type="checkbox" data-ab-auto ${v.auto ? 'checked' : ''}><span>Cerrar solo lo terminado <span class="calc">cuando lleve un día quieto y no se pierda nada. Te lo cuento en los avisos.</span></span></label></div>`;
 }
@@ -5161,7 +5188,7 @@ $('#sug-abrir').addEventListener('click', e => { const dd = e.target.closest('[d
 $('#form-abrir').addEventListener('submit', e => { if (e.submitter?.value === 'abrir') { e.preventDefault(); abrirRuta($('#ruta-abrir').value); } });
 
 /* ---------- enlace (#sistema/lente/nivel) ---------- */
-function guardarHash() { const h = S.ajustes ? `#ajustes/${S.ajustes}` : S.inicio ? '#inicio' : `#${S.sis}/${S.lente}/${S.nivel}`; if (location.hash !== h) { const de = location.hash.split('/')[0]; history.replaceState(null, '', h);
+function guardarHash() { const h = S.ajustes ? `#ajustes/${S.ajustes}` : S.inicio && S.abPag ? '#abierto' : S.inicio ? '#inicio' : `#${S.sis}/${S.lente}/${S.nivel}`; if (location.hash !== h) { const de = location.hash.split('/')[0]; history.replaceState(null, '', h);
     // replaceState no lanza hashchange: la ventana de las consolas se entera por aquí de que se ha cambiado de proyecto.
     if (de !== h.split('/')[0]) S.alMoverse?.(h); }
   // Lo elegido (el problema, el cambio, el recorrido) sobrevive a recargar la pestaña; cada pestaña, lo suyo.
@@ -5178,7 +5205,10 @@ function leerHash() {
   // Ajustes es una vista de Inicio: #ajustes/<apartado>.
   // Se guarda el pedido aunque aún no se vea: al abrir la página todavía no se sabe si hay servidor.
   S.ajustes = sis === 'ajustes' ? (APARTADOS.some(([x]) => x === lente) ? lente : APARTADOS[0][0]) : null;
+  const antes = !S.inicio && S.sis; S.abPag = sis === 'abierto';
   if (S.ajustes) { S.inicio = true; return; }
+  // Abierto también es una vista de Inicio. Si se viene de un proyecto, el suyo sale el primero y desplegado.
+  if (S.abPag) { S.inicio = true; S.abDe = antes && antes !== 'agentes' ? antes : null; const p = abiertoDe(S.abDe); if (p) (S.abOpen ||= {})[p.raiz] = true; return; }
   S.inicio = sis === 'inicio' || !location.hash;
   if (MOD[sis] && sis !== S.sis && MOD[S.sis]) cambiarSistema(sis);   // limpia lo elegido en el sistema anterior
   else if (MOD[sis]) S.sis = sis;

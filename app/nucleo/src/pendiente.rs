@@ -147,25 +147,45 @@ pub(crate) fn carpetas_de(m: &Value) -> Vec<PathBuf> {
         .map(PathBuf::from).filter(|p| p.is_dir()).collect()
 }
 
+/// Las carpetas de un sistema con lo lejos que queda de cada una, para saber de quién es un repositorio que usan varios:
+/// gana quien lo tiene como fuente, y entre ellos el de carpeta menos honda; citarlo en "junto" solo cuenta si nadie más
+/// lo tiene.
+pub(crate) fn cercania(m: &Value) -> Vec<(PathBuf, usize)> {
+    let ruta = m["sistema"]["fuente"]["ruta"].as_str().map(PathBuf::from);
+    carpetas_de(m).into_iter().map(|c| { let n = c.as_os_str().len() + if Some(&c) == ruta.as_ref() { 0 } else { 1 << 20 }; (c, n) }).collect()
+}
+
+/// El sistema que se llama como el repositorio y no dice dónde está su código (id y nombre): es suyo aunque otros lo usen.
+pub(crate) fn tocayo<'a>(modelos: &[&'a Value], raiz: &Path) -> Option<(&'a str, &'a str)> {
+    let n = crate::detectar::slug(raiz.file_name()?.to_str()?);
+    modelos.iter().map(|m| &m["sistema"]).find(|s| s["id"] == n.as_str() && s["fuente"]["ruta"].as_str().is_none_or(str::is_empty))
+        .and_then(|s| { let id = s["id"].as_str()?; Some((id, s["nombre"].as_str().unwrap_or(id))) })
+}
+
 /// Lo pendiente de todos los repositorios de unos sistemas. Cada repositorio sale una vez, con el sistema más cercano a
-/// su raíz (el de carpeta menos honda) y los demás que lo comparten. De más viejo a más nuevo.
+/// su raíz (ver cercania) y los demás que lo comparten. De más viejo a más nuevo.
 pub fn todos<'a>(modelos: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
-    // raíz -> (hondura de la carpeta del sistema, id, nombre), y los sistemas que la comparten
+    let modelos: Vec<&Value> = modelos.into_iter().collect();
+    // raíz -> (cercanía del sistema, id, nombre), y los sistemas que la comparten
     let mut duenos: BTreeMap<String, ((usize, String, String), Vec<String>)> = BTreeMap::new();
-    for m in modelos {
+    for m in &modelos {
         let id = m["sistema"]["id"].as_str().unwrap_or("").to_string();
         if id.is_empty() || id == "agentes" { continue }
         let nombre = m["sistema"]["nombre"].as_str().unwrap_or(&id).to_string();
-        for c in carpetas_de(m) {
+        for (c, lejos) in cercania(m) {
             let Some(raiz) = git(&c, &["rev-parse", "--show-toplevel"]) else { continue };
-            let d = (c.as_os_str().len(), id.clone(), nombre.clone());
+            let d = (lejos, id.clone(), nombre.clone());
             let e = duenos.entry(raiz).or_insert_with(|| (d.clone(), Vec::new()));
             if d.0 < e.0 .0 { e.0 = d; }
             if !e.1.contains(&id) { e.1.push(id.clone()); }
         }
     }
-    let mut v: Vec<Value> = duenos.into_iter().filter_map(|(raiz, ((_, id, nombre), sistemas))| {
+    let mut v: Vec<Value> = duenos.into_iter().filter_map(|(raiz, ((lejos, mut id, mut nombre), mut sistemas))| {
         let mut p = repo(Path::new(&raiz))?;
+        if let Some((i, n)) = tocayo(&modelos, Path::new(&raiz)).filter(|_| lejos != raiz.len()) {
+            (id, nombre) = (i.to_string(), n.to_string());
+            sistemas.push(id.clone());
+        }
         p["sistema"] = json!(id);
         p["nombre"] = json!(nombre);
         p["sistemas"] = json!(sistemas);

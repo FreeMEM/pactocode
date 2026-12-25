@@ -45,15 +45,15 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1938
+     "linea": 1939
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2134
+     "linea": 2135
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2231
+     "linea": 2232
     }
    ]
   },
@@ -103,7 +103,7 @@
     },
     {
      "ruta": "plantilla.html",
-     "linea": 668
+     "linea": 669
     }
    ],
    "origen": "lectura"
@@ -726,7 +726,7 @@
     },
     {
      "ruta": "app/nucleo/src/pendiente.rs",
-     "linea": 152
+     "linea": 167
     }
    ],
    "origen": "lectura"
@@ -737,7 +737,7 @@
    "tipo": "modulo",
    "capa": "app",
    "nivel": 2,
-   "que": "Por proyecto, una fila por trabajo: cada rama con su carpeta (git worktree), su PR y quién está en ella, y si está en marcha, te espera, espera a otro, aparcado, olvidado o terminado. Lo terminado se cierra (rama y carpeta locales, nunca las de GitHub) solo si no se pierde nada: lo comprueba otra vez y apunta el commit para recuperarlo. Lo apuntado y lo cerrado, en abierto.json. Lo usan la tarjeta Abierto de Inicio y las herramientas abierto y apuntar_abierto.",
+   "que": "Por proyecto, una fila por trabajo: cada rama con su carpeta (git worktree), su PR y quién está en ella, y si está en marcha, te espera, espera a otro, aparcado, olvidado o terminado. Lo terminado se cierra (rama y carpeta locales, nunca las de GitHub) solo si no se pierde nada: lo comprueba otra vez y apunta el commit para recuperarlo. Lo apuntado y lo cerrado, en abierto.json. Lo usan la página Abierto (su botón de arriba dice cuántos hay) y las herramientas abierto y apuntar_abierto.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/abierto.rs",
@@ -910,15 +910,15 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 2338
+     "linea": 2339
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2342
+     "linea": 2343
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2379
+     "linea": 2380
     },
     {
      "ruta": "plantilla.html",
@@ -926,7 +926,7 @@
     },
     {
      "ruta": "plantilla.html",
-     "linea": 4807
+     "linea": 4834
     }
    ],
    "origen": "lectura"
@@ -1169,23 +1169,23 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1938
+     "linea": 1939
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2098
+     "linea": 2099
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2134
+     "linea": 2135
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2215
+     "linea": 2216
     },
     {
      "ruta": "plantilla.html",
-     "linea": 2231
+     "linea": 2232
     }
    ]
   },
@@ -1212,7 +1212,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 836
+     "linea": 837
     }
    ],
    "origen": "lectura"
@@ -1226,7 +1226,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 4941
+     "linea": 4968
     }
    ],
    "origen": "lectura"
@@ -1613,7 +1613,7 @@
    "de": "servidor",
    "a": "abierto",
    "efecto": "usa",
-   "lleva": "la tarjeta Abierto de Inicio",
+   "lleva": "la página Abierto",
    "codigo": [
     {
      "ruta": "app/escritorio/src/servidor.rs",
@@ -1930,7 +1930,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 2362
+     "linea": 2363
     },
     {
      "ruta": "app/escritorio/src/servidor.rs",
@@ -2152,7 +2152,7 @@
      "lleva": "cita",
      "codigo": {
       "ruta": "plantilla.html",
-      "linea": 836
+      "linea": 837
      }
     },
     {
@@ -2401,7 +2401,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 1959
+       "linea": 1960
       }
      ]
     }
@@ -2531,7 +2531,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 4388
+       "linea": 4415
       }
      ]
     }
@@ -2848,7 +2848,7 @@
      "codigo": [
       {
        "ruta": "plantilla.html",
-       "linea": 4490
+       "linea": 4517
       }
      ]
     }
@@ -2965,7 +2965,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1505
+     "linea": 1506
     },
     {
      "ruta": "plantilla.html",
@@ -2986,7 +2986,7 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 4388
+     "linea": 4415
     },
     {
      "ruta": "app/escritorio/src/mcp.rs",
@@ -3008,11 +3008,11 @@
    "codigo": [
     {
      "ruta": "plantilla.html",
-     "linea": 1555
+     "linea": 1556
     },
     {
      "ruta": "plantilla.html",
-     "linea": 1917
+     "linea": 1918
     }
    ],
    "verificado": true,

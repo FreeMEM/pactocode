@@ -117,7 +117,7 @@ const pulsa = sel => ev(`(() => { const b = document.querySelector(${JSON.string
 const boton = (ab, clave) => `[data-ab="${ab}"][data-raiz="${repo}"][data-clave="${clave}"]`, TODO = `[data-ab="cerrar-todo"][data-raiz="${repo}"]`;
 
 await cdp('Emulation.setDeviceMetricsOverride', {width: 1280, height: 1500, deviceScaleFactor: 1, mobile: false});
-await cdp('Page.navigate', {url: U + '/'});
+await cdp('Page.navigate', {url: U + '/#abierto'});
 // Lo aplastado solo se sabe terminado cuando llega GitHub, que se lee detrás.
 const e1 = await hasta(`${MIO}?.filas.some(f => f.clave === 'aplastado' && f.estado === 'terminado') && ${estados}`, 20000);
 comprobar(JSON.stringify(e1 && [e1['hecho-uno'], e1.aplastado, e1['por-fusionar'], e1.olvidada, e1['pr:3']]) === JSON.stringify(['terminado', 'terminado', 'te_espera', 'olvidado', 'te_espera']), 'cada trabajo sale como está', JSON.stringify(e1));
@@ -167,7 +167,7 @@ comprobar(!existe('con-secreto') && !rama('con-secreto'), 'y, aceptado, lo cierr
 await pulsa(boton('retomar', 'olvidada'));
 let donde; for (let i = 0; i < 80 && !donde; i++) { await espera(100); try { donde = JSON.parse(fs.readFileSync(path.join(tmp, 'abierto-en.json'), 'utf8')); } catch {} }
 comprobar(donde?.[0] === fs.realpathSync(carpeta('olvidada')) && /Retoma este trabajo: la rama olvidada/.test(donde[1]), 'Retomar abre el agente en su carpeta, con su encargo', donde ? donde[0] : 'no se abrió');
-await ev(`location.hash = '#inicio'`); await espera(300);
+await ev(`location.hash = '#abierto'`); await espera(300);
 
 // La orden de fuera no se salta nada: una rama viva o una carpeta que PactoCode no conoce.
 const post = (que, c) => ev(`fetch('/api/abierto/${que}', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: ${JSON.stringify(JSON.stringify(c))}}).then(async r => [r.status, await r.json()])`);
@@ -177,6 +177,15 @@ comprobar(await ev(`document.querySelector('[data-ab-auto]').checked`) === false
 // Al abrir otra tarea, avisa de lo que hay a medias.
 await ev(`pedirTarea('prueba')`);
 comprobar(await ev(`!$('#tarea-abiertos').hidden && /ya tiene \\d+ trabajos? sin terminar/.test($('#tarea-abiertos').textContent)`), 'al abrir una tarea, dice lo que ya hay a medias', await ev(`$('#tarea-abiertos').textContent.slice(0, 70)`));
+
+// Se encuentra desde cualquier sitio: el botón de arriba y la línea del mapa de cada proyecto, que abren el suyo desplegado.
+await ev(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
+await ev(`location.hash = '#inicio'`);
+comprobar(await hasta(`/sin terminar/.test(document.querySelector('#inicio .ab-res')?.textContent) && !${T}`, 3000), 'Inicio lo resume arriba, con su enlace');
+await ev(`S.abOpen = {}; location.hash = '#prueba/recorridos/m'`);
+comprobar(await hasta(`$('#btn-abierto').offsetHeight > 0 && +$('#btn-abierto .n')?.textContent > 0 && /trabajos? sin terminar/.test($('#que-ab')?.textContent)`, 3000), 'desde el mapa de un proyecto se ve cuánto hay abierto', await ev(`$('#btn-abierto').textContent + ' / ' + $('#que-ab')?.textContent`));
+await ev(`$('#que-ab a').click()`);
+comprobar(await hasta(`location.hash === '#abierto' && $('#btn-abierto').getAttribute('aria-current') === 'page' && document.querySelector('#inicio .ab-p')?.dataset.abDet === ${JSON.stringify(repo)} && ${PT}.open`, 3000), 'y lleva a su proyecto, el primero y desplegado');
 
 comprobar(!errores.length, 'sin errores de JavaScript', errores.join(' | ').slice(0, 300));
 console.log(fallos ? `\n${fallos} comprobaciones fallan` : '\nAbierto pasa');

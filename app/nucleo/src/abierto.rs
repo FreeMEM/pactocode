@@ -401,19 +401,23 @@ pub fn recuperar(raiz: &Path, rama: &str, sha: &str) -> Result<(), String> {
 }
 
 /// Los repositorios de unos sistemas, cada uno una vez aunque varios lo compartan o apunten a otra carpeta suya:
-/// carpeta principal, y el sistema más cercano a ella (id y nombre).
+/// carpeta principal, y el sistema al que pertenece (id y nombre).
 pub fn repositorios<'a>(modelos: impl IntoIterator<Item = &'a Value>) -> Vec<(PathBuf, String, String)> {
+    let modelos: Vec<&Value> = modelos.into_iter().collect();
     let mut v: BTreeMap<PathBuf, (usize, String, String)> = BTreeMap::new();
-    for m in modelos {
+    for m in &modelos {
         let id = m["sistema"]["id"].as_str().unwrap_or("");
         if id.is_empty() || id == "agentes" { continue }
-        for c in crate::pendiente::carpetas_de(m) {
+        for (c, lejos) in crate::pendiente::cercania(m) {
             let Some(raiz) = principal_de(&c) else { continue };
-            let d = (c.as_os_str().len(), id.to_string(), m["sistema"]["nombre"].as_str().unwrap_or(id).to_string());
+            let d = (lejos, id.to_string(), m["sistema"]["nombre"].as_str().unwrap_or(id).to_string());
             match v.get_mut(&raiz) { Some(x) if x.0 <= d.0 => {} Some(x) => *x = d, None => { v.insert(raiz, d); } }
         }
     }
-    v.into_iter().map(|(r, (_, i, n))| (r, i, n)).collect()
+    v.into_iter().map(|(r, (n, i, nom))| match crate::pendiente::tocayo(&modelos, &r) {
+        Some((i, nom)) if n != r.as_os_str().len() => (r, i.to_string(), nom.to_string()),
+        _ => (r, i, nom),
+    }).collect()
 }
 
 /// Dónde hay programas abiertos: el directorio de cada proceso de esta persona y las carpetas que un contenedor en
@@ -590,6 +594,27 @@ mod pruebas {
         let pide = |p: &str| [Pedido { clave: "con-env".into(), sha: sha.clone(), perder: vec![p.into()] }];
         assert!(cerrar(&c.local, &pide("otro"), &cx, |_| Ok(())).unwrap()["cerradas"].as_array().unwrap().is_empty());
         assert_eq!(cerrar(&c.local, &pide(".env"), &cx, |_| Ok(())).unwrap()["cerradas"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn cada_repositorio_es_de_su_proyecto_y_no_de_quien_lo_cita() {
+        let c = caso("duenos");
+        let sub = c.local.join("docker");
+        std::fs::create_dir_all(&sub).unwrap();
+        let nombre = crate::detectar::slug(c.local.file_name().unwrap().to_str().unwrap());
+        // "ajeno" va antes por orden y lo cita; "propio" lo tiene como fuente; "dentro", una carpeta suya.
+        let ajeno = json!({"sistema": {"id": "ajeno", "nombre": "Ajeno", "fuente": {"ruta": "/no-esta", "junto": [c.local]}}});
+        let dentro = json!({"sistema": {"id": "dentro", "nombre": "Dentro", "fuente": {"ruta": sub}}});
+        let propio = json!({"sistema": {"id": "propio", "nombre": "Propio", "fuente": {"ruta": c.local}}});
+        let tocayo = json!({"sistema": {"id": nombre, "nombre": "Tocayo", "fuente": {"commit": "x"}}});
+        let de = |l: &[&Value]| repositorios(l.iter().copied()).into_iter().map(|r| r.2).collect::<Vec<_>>();
+        assert_eq!(de(&[&ajeno]), ["Ajeno"]);
+        assert_eq!(de(&[&ajeno, &dentro]), ["Dentro"]);
+        assert_eq!(de(&[&ajeno, &dentro, &tocayo]), ["Tocayo"]);
+        assert_eq!(de(&[&ajeno, &dentro, &tocayo, &propio]), ["Propio"]);
+        std::fs::write(c.local.join("a-medias.txt"), "x").unwrap();
+        let p = crate::pendiente::todos([&ajeno, &dentro, &tocayo]);
+        assert_eq!((p.len(), p[0]["nombre"].as_str()), (1, Some("Tocayo")));
     }
 
     #[test]
