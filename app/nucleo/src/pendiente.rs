@@ -141,7 +141,7 @@ pub fn recontar(p: &mut Value) -> bool {
 }
 
 /// Las carpetas de código de un sistema: su fuente y las que van junto a ella.
-fn carpetas_de(m: &Value) -> Vec<PathBuf> {
+pub(crate) fn carpetas_de(m: &Value) -> Vec<PathBuf> {
     let f = &m["sistema"]["fuente"];
     f["ruta"].as_str().into_iter().chain(f["junto"].as_array().into_iter().flatten().filter_map(Value::as_str))
         .map(PathBuf::from).filter(|p| p.is_dir()).collect()

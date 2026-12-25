@@ -10,6 +10,7 @@ pub mod consultas;
 pub mod detectar;
 pub mod trabajo;
 pub mod frescura;
+pub mod abierto;
 pub mod aldia;
 pub mod pendiente;
 pub mod registro;

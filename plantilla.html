@@ -407,6 +407,29 @@ button.chip:hover{border-color:var(--on)}
 .proy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 600px}
 @media(min-width:840px){.proy{justify-content:flex-end}}
 .proy select{min-width:220px;font-weight:600}
+.ini-tablero>.abierto{grid-column:1/-1}
+.ab-p{border-top:1px solid var(--line);padding:8px 0}
+.ab-p>summary{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;cursor:pointer;min-height:44px}
+.ab-p>summary::before{content:"▸";color:var(--mute);width:12px;flex:none}.ab-p[open]>summary::before{content:"▾"}
+.ab-p>summary::-webkit-details-marker{display:none}
+.ab-p>summary .b{margin-left:auto}
+.ab-n{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;border:1px solid var(--line);background:var(--zona)}
+.ab-n.te_espera{background:var(--cambia);color:#111;border-color:transparent}
+.ab-n.olvidado{border-color:var(--sens);color:var(--sens)}
+.ab-n.marcha{border-color:var(--claude)}
+.ab-r{font-size:13.5px}
+.ab-g{margin:10px 0 2px;font-size:14px}
+.ab-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;list-style:none;margin:0;padding:0}
+.ab-l li{display:contents}
+.ab-l li>*{padding:7px 0;border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.ab-l .bs{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.ab-l .b{min-height:36px;font-size:13.5px}
+.ab-lista{max-height:34vh;overflow:auto;margin:0;padding:8px 12px 8px 28px;background:var(--zona);border-radius:10px;font-size:13.5px}
+#form-ab [hidden]{display:none!important}
+#form-ab fieldset{border:0;margin:0;padding:0;display:grid;gap:4px}
+#form-ab fieldset label{display:flex;gap:8px;align-items:flex-start;padding:6px 0}
+#form-ab input[type=text]{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:0 12px;width:100%;box-sizing:border-box}
+@media(max-width:600px){.ab-l{grid-template-columns:1fr}.ab-l li>span:first-child{border-bottom:0;padding-bottom:0}.ab-l .bs{justify-content:flex-start}.ab-p>summary .b{margin-left:0}}
 .ini-mas summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--on);font-weight:600}
 .proy .b{flex:none;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
 .proy select{min-height:44px}
@@ -741,9 +764,28 @@ kbd{font:600 12px/1 var(--mono,monospace);padding:3px 6px;border:1px solid var(-
 <dialog id="dlg-tarea" aria-labelledby="dlg-tt"><form class="dlg" method="dialog" id="form-tarea">
   <div class="fila"><h2 id="dlg-tt">Tarea nueva</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
   <p class="ayuda" style="margin:0">La tarea trabaja en su propia carpeta y su propia rama (<code>tarea/nombre</code>), sacadas de la punta de <span id="tarea-desde">la rama de ahora</span>: varias tareas a la vez no se pisan los ficheros. El agente del proyecto se abre allí con el encargo; la primera vez puede preguntarte si te fías de la carpeta (contéstale en su consola). Fusionar lo decides tú.</p>
+  <div id="tarea-abiertos" hidden></div>
   <label><span class="calc">Nombre (minúsculas y guiones)</span><input name="nombre" pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]" required autocomplete="off" placeholder="proyectos-a-mano"></label>
   <label><span class="calc">Encargo: qué tiene que hacer y cuándo ha terminado</span><textarea name="encargo" rows="4" required style="width:100%;border:1px solid var(--line);border-radius:10px;background:var(--zona);color:var(--ink);padding:8px 12px"></textarea></label>
   <div class="fila"><button class="b prim" value="crear" id="ok-tarea">Crear y abrir el agente</button><span class="calc" id="msg-tarea"></span></div>
+</form></dialog>
+<dialog id="dlg-ab" aria-labelledby="dlg-abt"><form class="dlg" method="dialog" id="form-ab">
+  <div class="fila"><h2 id="dlg-abt">Cómo está</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
+  <p class="ayuda" style="margin:0" id="ab-que"></p>
+  <fieldset id="ab-tipos"><legend class="calc">Cómo está este trabajo</legend>
+    <label><input type="radio" name="tipo" value=""><span><b>En curso</b><br><span class="calc">PactoCode dice cómo va por lo que ve en git y en GitHub.</span></span></label>
+    <label><input type="radio" name="tipo" value="espera"><span><b>Espera a otro</b><br><span class="calc">Falta algo de otra persona: probarlo, contestar, corregir.</span></span></label>
+    <label><input type="radio" name="tipo" value="aparcado"><span><b>Aparcado</b><br><span class="calc">Está parado a propósito.</span></span></label>
+    <label data-solo-local><input type="radio" name="tipo" value="fija"><span><b>Dejar siempre</b><br><span class="calc">Una rama o carpeta que nunca se cierra.</span></span></label>
+    <label data-solo-local><input type="radio" name="tipo" value="descartado"><span><b>Dar por terminado</b><br><span class="calc" id="ab-desc"></span></span></label></fieldset>
+  <label id="ab-quien"><span class="calc">A quién espera</span><input type="text" name="quien" maxlength="200" autocomplete="off"></label>
+  <label id="ab-motivo"><span class="calc">Por qué, en pocas palabras</span><input type="text" name="motivo" maxlength="200" autocomplete="off"></label>
+  <div class="fila"><button class="b prim" value="guardar">Guardar</button><span class="calc" id="msg-ab" role="alert"></span></div>
+</form></dialog>
+<dialog id="dlg-abc" aria-labelledby="dlg-abct"><form class="dlg" method="dialog" id="form-abc">
+  <div class="fila"><h2 id="dlg-abct">Cerrar lo terminado</h2><button class="cerrar" value="cancelar" aria-label="Cerrar">×</button></div>
+  <div id="abc-que" style="display:grid;gap:10px"></div>
+  <div class="fila"><button class="b prim" value="cerrar" id="ok-abc">Cerrar</button><span class="calc" id="msg-abc" role="alert"></span></div>
 </form></dialog>
 <dialog id="dlg-imagen" aria-label="Imagen de la consola"><div class="dlg">
   <div class="fila"><code id="img-ruta"></code><span id="img-nav" class="fila" hidden><button class="b" id="img-ant" aria-label="Captura anterior" title="Anterior (flecha izquierda)">‹</button><span id="img-cuenta" role="status"></span><button class="b" id="img-sig" aria-label="Captura siguiente" title="Siguiente (flecha derecha)">›</button></span><button class="b" id="img-copiar">Copiar ruta</button><button class="cerrar" id="img-cerrar" aria-label="Cerrar">×</button></div>
@@ -2565,6 +2607,8 @@ function pintarInicio() {
   if (document.activeElement?.closest?.('#org-proys')) { S.inicioPend = true; return; }
   // Trabajo sin cerrar (cambios sin commit, commits sin subir, ramas solo locales, git stash): solo lee git, cada 30 s.
   if (S.vivo && S.puerta !== 'aparato' && (!S.pendT || Date.now() - S.pendT > 30000)) { S.pendT = Date.now(); fetch('/api/pendiente').then(r => r.ok ? r.json() : null).then(v => { if (!v) return; const antes = JSON.stringify(S.pend); S.pend = v; if (S.inicio && JSON.stringify(v) !== antes) pintarInicio(); }).catch(() => {}); }
+  // Lo abierto por proyecto: solo lee git; lo de GitHub llega detrás, con el aviso "abierto".
+  if (S.vivo && S.puerta !== 'aparato' && (!S.abiertoT || Date.now() - S.abiertoT > 60000)) leerAbierto();
   if (S.vivo && (!S.usoT || Date.now() - S.usoT > 30000)) { S.usoT = Date.now(); fetch('/api/uso').then(r => r.json()).then(v => { S.uso = v; if (S.inicio) pintarInicio(); }).catch(() => {}); }
   const sis = Object.values(MOD).filter(m => m.sistema.id !== 'agentes');
   const P = Object.fromEntries(sis.map(m => [m.sistema.id, pendientesDe(m)]));
@@ -2654,6 +2698,7 @@ function pintarInicio() {
       ${pend.length ? `<p style="margin:0">${pl(pend.length, 'petición tuya sin atender', 'peticiones tuyas sin atender')}.</p>` : ''}
       ${resp.length ? `<ul class="lista">${resp.map(x => `<li><span class="calc">${esc(x.resuelta ? cuandoT(x.ts_resuelta, x.resuelta) : cuandoT(x.ts, x.hora))} · ${esc(MOD[x.sis]?.sistema.nombre || x.sis || '')}</span><br><b>${esc((x.texto || '').slice(0, 90))}${(x.texto || '').length > 90 ? '…' : ''}</b><br>${enlazarCitas((x.respuesta || '').slice(0, 220), x.sis)}</li>`).join('')}</ul>` : '<p class="calc" style="margin:0">Aún no le has pedido nada desde aquí.</p>'}
       ${cu.length ? `<h3 style="margin-top:10px">Cuota</h3>${cu.map(c => `<div class="fila"><b>Cuenta ${esc(c.cuenta)}</b>${estado(c.nivel)}<span class="calc">${c.comparte?.length ? `<span class="cu-aviso">misma sesión que ${esc(c.comparte.join(' y '))}</span> · ` : ''}${esc(c.motivo || '')}</span></div>`).join('')}<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver los agentes</button>` : ''}</div>`;
+  h += tarjetaAbierto();
   h += tarjetaPRs(sis);
   h += tarjetaClaude();
   h += tarjetaTareas();
@@ -4233,11 +4278,126 @@ function tarjetaNecesita() {
       <span><b>${esc(a.titulo || 'Consola ' + a.id)}</b> ${esc(a.que)} <span class="calc">· ${esc(cuandoT(a.t, a.hora))}</span></span>
       <button class="b prim" data-ir-consola="${a.id}">Ir a su consola</button></li>`).join('')}</ul></div>`;
 }
+/* ---------- Abierto: por proyecto, una fila por trabajo (rama, carpeta, PR y quién está en ella) ----------
+   Con muchos proyectos a la vez, casi todas las ramas y carpetas son restos de algo ya fusionado: tapan lo que sí espera.
+   Aquí se separa lo que te espera, lo que espera a otro, lo aparcado y lo olvidado de lo terminado, que se cierra con un
+   botón. El servidor vuelve a comprobarlo todo antes de borrar, y lo cerrado se puede recuperar. */
+const AB_ESTADOS = [['te_espera', 'Te espera a ti', n => `${n} te ${n === 1 ? 'espera' : 'esperan'}`], ['olvidado', 'Olvidado', n => pl(n, 'olvidado', 'olvidados')], ['marcha', 'En marcha', n => `${n} en marcha`],
+  ['espera', 'Espera a otro', n => `${n} ${n === 1 ? 'espera' : 'esperan'} a otro`], ['aparcado', 'Aparcado', n => pl(n, 'aparcado', 'aparcados')], ['fija', 'Se queda siempre', n => pl(n, 'fijo', 'fijos')],
+  ['terminado', 'Terminado', n => pl(n, 'terminado', 'terminados')]];
+async function leerAbierto() {
+  S.abiertoT = Date.now();
+  try { const r = await fetch('/api/abierto'); if (!r.ok) return; const v = await r.json(), antes = JSON.stringify(S.abierto);
+    S.abierto = v; if (S.inicio && JSON.stringify(v) !== antes) pintarInicio(); } catch {}
+}
+const abFila = (raiz, clave) => S.abierto?.proyectos.find(p => p.raiz === raiz)?.filas.find(f => f.clave === clave);
+const abRepo = p => p.raiz.split('/').pop();
+const abNombre = f => f.rama || (f.carpeta || '').split('/').pop();
+const abCuando = seg => cuandoGH(new Date(Date.now() - seg * 1000).toISOString());
+async function abPedir(que, cuerpo) {
+  const r = await fetch('/api/abierto/' + que, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)}).catch(() => null);
+  return r ? await r.json().catch(() => ({error: 'PactoCode no contesta.'})) : {error: 'PactoCode no contesta.'};
+}
+function filaAbierto(p, f) {
+  const d = `data-raiz="${esc(p.raiz)}" data-clave="${esc(f.clave)}"`, n = f.nota || {};
+  const cons = f.carpeta && !f.principal && (S.cons || []).find(t => t.viva && t.orden !== 'shell' && (t.cwd === f.carpeta || (t.cwd || '').startsWith(f.carpeta + '/')));
+  const datos = [f.porque, n.tipo === 'espera' && `espera a ${n.quien}`, n.tipo !== 'descartado' && n.motivo, f.ficheros && pl(f.ficheros, 'fichero sin guardar', 'ficheros sin guardar'),
+    f.sin_subir && `${pl(f.sin_subir, 'commit', 'commits')} solo en esta máquina`, f.edad != null && `última actividad ${abCuando(f.edad)}`].filter(Boolean);
+  const pega = f.estado === 'terminado' && !f.cerrable ? `<br><span class="calc"><b>No se cierra solo:</b> ${esc(f.impide.join('; '))}.</span>` : '';
+  const bs = [cons && `<button class="b" type="button" data-ir-consola="${cons.id}">Ir a su consola</button>`,
+    f.estado === 'terminado' && (f.cerrable || f.perderia?.length) && `<button class="b" type="button" data-ab="cerrar" ${d}>${f.cerrable ? 'Cerrar' : 'Cerrar igualmente…'}</button>`,
+    !cons && !f.clave.startsWith('pr:') && !f.cerrable && `<button class="b" type="button" data-ab="retomar" ${d} title="Abre el agente en su carpeta: te cuenta qué es y qué le falta">Retomar</button>`,
+    f.pr && `<a class="b" href="${esc(f.pr.url)}" target="_blank" rel="noopener">PR #${f.pr.numero}</a>`,
+    !f.principal && !f.cerrable && `<button class="b" type="button" data-ab="apuntar" ${d} title="Apuntar a quién espera, aparcarlo o darlo por terminado">Apuntar…</button>`].filter(Boolean).join('');
+  return `<li><span><b>${esc(f.pr?.titulo || f.asunto || abNombre(f))}</b><br><span class="calc"><code>${esc(abNombre(f))}</code>${f.carpeta && !f.principal ? ` · carpeta ${esc(f.carpeta.split('/').pop())}` : ''} · ${esc(datos.join(' · '))}</span>${pega}</span><span class="bs">${bs}</span></li>`;
+}
+function tarjetaAbierto() {
+  if (!S.vivo || S.puerta === 'aparato') return '';
+  const v = S.abierto; if (!v) return '<div class="tarjeta abierto"><h3>Abierto</h3><p class="calc" style="margin:0">Mirando las ramas y las carpetas de cada proyecto…</p></div>';
+  if (v.error) return `<div class="tarjeta abierto"><h3>Abierto</h3><p style="margin:0">${esc(v.error)}</p></div>`;
+  const ps = v.proyectos || []; S.abOpen ||= {};
+  const vivos = p => p.filas.filter(f => f.estado !== 'terminado' && f.estado !== 'fija').length;
+  const urge = p => (p.cuenta.te_espera || 0) * 3 + (p.cuenta.olvidado || 0) + p.cerrables / 100;
+  const n = ps.reduce((t, p) => t + vivos(p), 0), c = ps.reduce((t, p) => t + p.cerrables, 0);
+  const proy = p => { const abierto = S.abOpen[p.raiz];
+    const chips = AB_ESTADOS.filter(([e]) => p.cuenta[e]).map(([e, , t]) => `<span class="ab-n ${e}">${esc(t(p.cuenta[e]))}</span>`).join('');
+    // Lo de dentro solo se pinta si está desplegado: puede haber cientos de filas.
+    const grupo = ([e, t]) => { const l = p.filas.filter(f => f.estado === e); if (!l.length) return '';
+      const ul = `<ul class="ab-l">${l.map(f => filaAbierto(p, f)).join('')}</ul>`, k = p.raiz + '|' + e;
+      return e === 'terminado' ? `<details class="ini-mas" data-ab-det="${esc(k)}"${S.abOpen[k] ? ' open' : ''}><summary>${l.length === 1 ? 'Ver el terminado' : `Ver los ${l.length} terminados`}</summary>${S.abOpen[k] ? ul : ''}</details>`
+        : `<h4 class="ab-g">${t} <span class="calc">${l.length}</span></h4>${ul}`; };
+    return `<details class="ab-p" data-ab-det="${esc(p.raiz)}"${abierto ? ' open' : ''}><summary><span class="sis-chip" style="--c:${colorSis(p.sistema)}">${esc(p.nombre)}</span>${abRepo(p) !== p.nombre ? `<b class="ab-r">${esc(abRepo(p))}</b>` : ''}${chips}${p.leyendo ? '<span class="calc">leyendo GitHub…</span>' : p.sin_github ? '<span class="calc">sin datos de GitHub</span>' : ''}
+      ${p.cerrables ? `<button class="b" type="button" data-ab="cerrar-todo" data-raiz="${esc(p.raiz)}">${p.cerrables === 1 ? 'Cerrar el terminado…' : `Cerrar ${p.cerrables} terminados…`}</button>` : ''}</summary>${abierto ? AB_ESTADOS.map(grupo).join('') : ''}</details>`; };
+  const cer = v.cerradas || [];
+  return `<div class="tarjeta abierto"><div class="fila"><h3 style="margin:0">Abierto <span class="calc">${n ? `${pl(n, 'trabajo', 'trabajos')} sin terminar` : 'nada sin terminar'}${c ? ` · ${c} ${c === 1 ? 'terminado que se puede' : 'terminados que se pueden'} cerrar` : ''}</span></h3><button class="b" type="button" data-ab="fresco" style="margin-left:auto">Volver a leer</button></div>
+    ${ps.length ? `<div>${[...ps].sort((a, b) => urge(b) - urge(a) || a.nombre.localeCompare(b.nombre)).map(proy).join('')}</div>` : '<p class="calc" style="margin:0">Ninguna rama ni carpeta abierta en tus proyectos.</p>'}
+    ${cer.length ? `<details class="ini-mas" data-ab-det="cerradas"${S.abOpen.cerradas ? ' open' : ''}><summary>Cerrado hace poco (${cer.length})</summary><ul class="ab-l">${cer.map(x => `<li><span><b>${esc(x.asunto || x.rama || '')}</b><br><span class="calc">${chipSis(x.sistema)} <code>${esc(x.rama || 'carpeta sin rama')}</code> · cerrado ${esc(cuandoGH(new Date(x.ts * 1000).toISOString()))}${x.por === 'solo' ? ', solo' : ''}</span></span><span class="bs">${x.rama ? `<button class="b" type="button" data-ab="recuperar" data-raiz="${esc(x.raiz)}" data-rama="${esc(x.rama)}" data-sha="${esc(x.sha)}">Recuperar la rama</button>` : ''}</span></li>`).join('')}</ul></details>` : ''}
+    <label class="fila" style="gap:8px"><input type="checkbox" data-ab-auto ${v.auto ? 'checked' : ''}><span>Cerrar solo lo terminado <span class="calc">cuando lleve un día quieto y no se pierda nada. Te lo cuento en los avisos.</span></span></label></div>`;
+}
+/* Lo que se va a cerrar, antes de hacerlo: cuántas ramas y carpetas, cuáles, y qué se pierde si se pierde algo. */
+function pedirCierre(p, filas) {
+  S.abCierre = {raiz: p.raiz, claves: filas.map(f => ({clave: f.clave, sha: f.sha, perder: f.perderia || []}))};
+  const ra = filas.filter(f => f.rama).length, ca = filas.filter(f => f.carpeta).length, pierde = filas.flatMap(f => f.perderia || []), solo = filas.filter(f => f.nota?.tipo === 'descartado');
+  $('#dlg-abct').textContent = filas.length === 1 ? `Cerrar ${abNombre(filas[0])}` : `Cerrar ${filas.length} trabajos terminados de ${abRepo(p)}`;
+  $('#abc-que').innerHTML = `<p style="margin:0">Se ${ra + ca === 1 ? 'quita' : 'quitan'} de esta máquina ${[ra && pl(ra, 'rama', 'ramas'), ca && pl(ca, 'carpeta', 'carpetas')].filter(Boolean).join(' y ')}. En GitHub no se toca nada, y las ramas se pueden recuperar desde "Cerrado hace poco".</p>
+    ${solo.length ? `<p style="margin:0"><b>${solo.length === 1 ? 'Uno lo diste' : `${solo.length} los diste`} por terminado</b>: su trabajo puede no estar en ${esc(p.base)}.</p>` : ''}
+    ${pierde.length ? `<p style="margin:0"><b>Esto se pierde y no se puede recuperar</b>, porque git lo ignora: ${pierde.slice(0, 12).map(x => `<code>${esc(x)}</code>`).join(', ')}${pierde.length > 12 ? ` y ${pierde.length - 12} más` : ''}.</p>` : ''}
+    <ul class="ab-lista">${filas.map(f => `<li><b>${esc(abNombre(f))}</b> <span class="calc">${esc(f.porque)}</span></li>`).join('')}</ul>`;
+  $('#ok-abc').textContent = filas.length === 1 ? 'Cerrar' : `Cerrar los ${filas.length}`; $('#msg-abc').textContent = ''; $('#ok-abc').disabled = false; $('#dlg-abc').showModal();
+}
+$('#form-abc').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'cerrar') return; e.preventDefault();
+  $('#ok-abc').disabled = true; $('#msg-abc').textContent = 'Comprobando otra vez y cerrando…';
+  const v = await abPedir('cerrar', S.abCierre); $('#ok-abc').disabled = false;
+  if (v.error) { $('#msg-abc').textContent = v.error; return; }
+  await leerAbierto(); if (S.inicio) pintarInicio();
+  const hechas = v.cerradas.length, no = v.no || [];
+  if (!no.length) { $('#dlg-abc').close(); toast(hechas === 1 ? 'Cerrado. Puedes recuperarlo en "Cerrado hace poco".' : `${hechas} trabajos cerrados. Puedes recuperarlos en "Cerrado hace poco".`); return; }
+  $('#msg-abc').textContent = ''; $('#ok-abc').disabled = true;
+  $('#abc-que').innerHTML = `<p style="margin:0">${hechas ? `${pl(hechas, 'cerrado', 'cerrados')}. ` : ''}${no.length === 1 ? 'Uno no se ha cerrado' : `${no.length} no se han cerrado`}:</p><ul class="ab-lista">${no.map(x => `<li><b>${esc(x.clave)}</b>: ${esc(x.motivo)}</li>`).join('')}</ul>`;
+});
+function abCampos() { const t = $('#form-ab').tipo.value; $('#ab-quien').hidden = t !== 'espera'; $('#ab-motivo').hidden = t !== 'espera' && t !== 'aparcado'; }
+$('#form-ab').addEventListener('change', abCampos);
+$('#form-ab').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'guardar') return; e.preventDefault();
+  const f = e.target, x = S.abApunta, v = await abPedir('apuntar', {...x, tipo: f.tipo.value, quien: f.quien.value, motivo: f.motivo.value});
+  if (v.error) { $('#msg-ab').textContent = v.error; return; }
+  $('#dlg-ab').close(); await leerAbierto();
+});
+$('#inicio').addEventListener('click', async e => {
+  const b = e.target.closest('[data-ab]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const {ab, raiz, clave} = b.dataset, p = S.abierto?.proyectos.find(p => p.raiz === raiz), f = clave && abFila(raiz, clave);
+  if (ab === 'fresco') { b.disabled = true; await fetch('/api/abierto?fresco').then(r => r.json()).then(v => { S.abierto = v; }).catch(() => {}); if (S.inicio) pintarInicio(); return; }
+  if (ab === 'cerrar-todo' && p) return pedirCierre(p, p.filas.filter(f => f.cerrable));
+  if (ab === 'cerrar' && f) return pedirCierre(p, [f]);
+  if (ab === 'recuperar') { b.disabled = true; const v = await abPedir('recuperar', {raiz, rama: b.dataset.rama, sha: b.dataset.sha}); b.disabled = false;
+    toast(v.error || `La rama ${v.rama} está otra vez en tu máquina.`); return leerAbierto(); }
+  if (ab === 'retomar' && f) { b.disabled = true; const v = await abPedir('consola', {raiz, clave}); b.disabled = false; if (v.error) return toast(v.error);
+    S.cons = await (await fetch('/api/terminales')).json(); verConsola(v.id); return; }
+  if (ab === 'apuntar' && f) {
+    const g = $('#form-ab'), n = f.nota || {}, lejos = f.clave.startsWith('pr:'); g.reset(); $('#msg-ab').textContent = '';
+    S.abApunta = {raiz, clave, sha: f.sha}; $('#ab-que').textContent = `${f.pr?.titulo || f.asunto || ''} (${abNombre(f)})`;
+    g.querySelectorAll('[data-solo-local]').forEach(x => x.hidden = lejos);
+    $('#ab-desc').textContent = (f.commits ? `Ya no lo quieres: tiene ${pl(f.commits, 'commit que no está', 'commits que no están')} en ${p.base}. ` : 'Ya no lo quieres. ') + 'No borra nada: pasa a Terminado y lo cierras desde allí.';
+    g.tipo.value = n.tipo || ''; g.quien.value = n.quien || ''; g.motivo.value = n.motivo || ''; abCampos(); $('#dlg-ab').showModal(); }
+}, true);
+$('#inicio').addEventListener('change', async e => {
+  if (!e.target.matches('[data-ab-auto]')) return; const si = e.target.checked, v = await abPedir('auto', {auto: si});
+  if (v.error) { e.target.checked = !si; return toast(v.error); }
+  if (S.abierto) S.abierto.auto = si; });
+$('#inicio').addEventListener('toggle', e => { const k = e.target.dataset?.abDet; if (!k || !!(S.abOpen ||= {})[k] === e.target.open) return;
+  S.abOpen[k] = e.target.open; pintarInicio(); document.querySelector(`[data-ab-det="${CSS.escape(k)}"]>summary`)?.focus({preventScroll: true}); }, true);
+/* Al ir a abrir otra tarea, lo que ese proyecto ya tiene a medias. Avisa; no impide nada. */
+function pintarTareaAbiertos(sis) {
+  const el = $('#tarea-abiertos'), p = S.abierto?.proyectos.find(p => p.sistema === sis), l = (p?.filas || []).filter(f => ['te_espera', 'olvidado', 'marcha'].includes(f.estado) && !f.principal);
+  el.hidden = !l.length; if (!l.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<p style="margin:0"><b>Este proyecto ya tiene ${pl(l.length, 'trabajo', 'trabajos')} sin terminar.</b>${l.length >= 5 ? ' Quizá convenga cerrar alguno antes de abrir otro.' : ''}</p><details class="ini-mas"><summary>Ver cuáles</summary><ul class="ab-lista">${l.map(f => `<li><b>${esc(f.pr?.titulo || f.asunto || abNombre(f))}</b> <span class="calc"><code>${esc(abNombre(f))}</code> · ${esc(f.porque)}</span></li>`).join('')}</ul></details>`;
+}
 /* ---------- Tareas: cada encargo en su carpeta y su rama (git worktree) ---------- */
 function pedirTarea(sis) {
   const m = MOD[sis]; if (!m?.sistema.fuente?.ruta) return toast('Este proyecto no dice dónde está su código.');
   S.tareaSis = sis; $('#form-tarea').reset(); $('#msg-tarea').textContent = '';
-  $('#dlg-tt').textContent = `Tarea nueva en ${m.sistema.nombre}`; $('#dlg-tarea').showModal(); $('#form-tarea').nombre.focus();
+  $('#dlg-tt').textContent = `Tarea nueva en ${m.sistema.nombre}`; pintarTareaAbiertos(sis); $('#dlg-tarea').showModal(); $('#form-tarea').nombre.focus();
 }
 $('#form-tarea').addEventListener('submit', async e => {
   if (e.submitter?.value !== 'crear') return; e.preventDefault();
@@ -4298,7 +4458,7 @@ function tarjetaTareas() {
       <span class="calc">${esc(t.rama)} (de ${esc(t.desde)})<br>${t.commits ? pl(t.commits, 'commit', 'commits') + ' · ' : ''}${t.cambios ? esc(t.cambios) : (t.ficheros?.length ? pl(t.ficheros.length, 'fichero nuevo', 'ficheros nuevos') : 'sin cambios aún')}${t.sin_commit ? ' · con cambios sin commit' : ''}</span>
       <span>${est(t)}</span>
       <span>${t.consola != null ? `<button class="b" data-ir-consola="${t.consola}">Ir a su consola</button>` : `<button class="b" data-tarea-consola="${esc(t.sis)}|${esc(t.nombre)}">Abrir su consola</button>`}</span></li>`).join('')}</ul>
-    <p class="calc" style="margin:8px 0 0">Revisar, fusionar y descartar una tarea llegan en la fase 2; mientras, su rama se fusiona a mano con git.</p></div>`;
+    <p class="calc" style="margin:8px 0 0">Cuando su rama esté en la principal, sale como terminada en Abierto y se cierra desde allí.</p></div>`;
 }
 $('#inicio').addEventListener('click', async e => {
   const c = e.target.closest('[data-ir-consola]'); if (c) { e.stopPropagation(); verConsola(Number(c.dataset.irConsola)); return; }
@@ -5094,6 +5254,7 @@ async function conectar() {
   es.addEventListener('conectadas', ev => { S.conectadas = JSON.parse(ev.data); pintarActividad(); pintarFranja(); if (!$('#cons').hidden) pintarConsProys(consSis()); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('avisos', ev => { S.avisos = JSON.parse(ev.data); pintarAvisos(); });
   es.addEventListener('senales', ev => ponerSenales(JSON.parse(ev.data)));
+  es.addEventListener('abierto', () => { clearTimeout(S.abiertoP); S.abiertoP = setTimeout(leerAbierto, 600); });
   es.addEventListener('tareas', ev => { S.tareas = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });
   es.addEventListener('terminales', ev => { S.cons = JSON.parse(ev.data); Object.keys(TERMS).forEach(aTamReal); pintarCons(); pintarActividad(); pintarFranja(); if (S.inicio && $('#ini-cons')) $('#ini-cons').innerHTML = consolasInicio(); });
   es.addEventListener('aparatos', ev => { S.aparatos = JSON.parse(ev.data); if (S.inicio) pintarInicio(); });

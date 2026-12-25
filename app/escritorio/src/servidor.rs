@@ -767,6 +767,15 @@ async fn pendiente(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     sin_cache(Json(tokio::task::spawn_blocking(move || json!(crate::github::sin_pr(nucleo::pendiente::todos(&modelos)))).await.unwrap_or_default()))
 }
 
+/// Lo abierto en cada proyecto (abierto.rs): cada rama con su carpeta, su PR y quién trabaja en ella.
+async fn abierto(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extract::Query<HashMap<String, String>>) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let fresco = q.contains_key("fresco");
+    sin_cache(Json(tokio::task::spawn_blocking(move || crate::abierto::lista(&e, fresco)).await.unwrap_or_default()))
+}
+
 async fn terminales(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
     if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
         return StatusCode::FORBIDDEN.into_response();
@@ -1452,6 +1461,24 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        p if p.starts_with("/api/abierto/") => {
+            if h.contains_key("x-pactocode-aparato") {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let (e2, p) = (e.clone(), p.to_string());
+            let r = tokio::task::spawn_blocking(move || match p.as_str() {
+                "/api/abierto/apuntar" => crate::abierto::apuntar(&e2, &v),
+                "/api/abierto/cerrar" => crate::abierto::cerrar(&e2, v["raiz"].as_str().unwrap_or(""), &v["claves"], "persona"),
+                "/api/abierto/recuperar" => crate::abierto::recuperar(&e2, &v),
+                "/api/abierto/auto" => crate::abierto::poner_auto(&e2, v["auto"] == true),
+                "/api/abierto/consola" => crate::abierto::abrir_consola(&e2, &v),
+                _ => Err("No hay esa ruta.".into()),
+            }).await.unwrap_or_else(|_| Err("Falló al mirar lo abierto.".into()));
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/pendiente/cerrar" => {
             if h.contains_key("x-pactocode-aparato") {
                 return StatusCode::FORBIDDEN.into_response();
@@ -1597,6 +1624,8 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/correo/quitar", post(recibir))
         .route("/api/aviso", post(recibir))
         .route("/api/tareas", get(tareas))
+        .route("/api/abierto", get(abierto))
+        .route("/api/abierto/{que}", post(recibir))
         .route("/api/pendiente", get(pendiente))
         .route("/api/pendiente/cerrar", post(recibir))
         .route("/api/tareas/crear", post(recibir))
@@ -1676,6 +1705,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
     // El gancho de los agentes, al día desde el arranque: el de antes aún miraba el modo desatendido, que ya no existe.
     let _ = crate::terminal::script_aviso(&e);
     vigilar_pacto(e.clone());
+    crate::abierto::vigilar(e.clone());
     vigilar(e);
     true
 }

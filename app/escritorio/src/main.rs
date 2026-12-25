@@ -23,6 +23,7 @@ mod vivo;
 mod aparatos;
 mod terminal;
 mod tareas;
+mod abierto;
 mod correo;
 mod editor;
 mod elegir;

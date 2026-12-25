@@ -732,6 +732,33 @@
    "origen": "lectura"
   },
   {
+   "id": "abierto",
+   "nombre": "Abierto",
+   "tipo": "modulo",
+   "capa": "app",
+   "nivel": 2,
+   "que": "Por proyecto, una fila por trabajo: cada rama con su carpeta (git worktree), su PR y quién está en ella, y si está en marcha, te espera, espera a otro, aparcado, olvidado o terminado. Lo terminado se cierra (rama y carpeta locales, nunca las de GitHub) solo si no se pierde nada: lo comprueba otra vez y apunta el commit para recuperarlo. Lo apuntado y lo cerrado, en abierto.json. Lo usan la tarjeta Abierto de Inicio y las herramientas abierto y apuntar_abierto.",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/abierto.rs",
+     "linea": 107
+    },
+    {
+     "ruta": "app/escritorio/src/abierto.rs",
+     "linea": 180
+    },
+    {
+     "ruta": "app/nucleo/src/abierto.rs",
+     "linea": 173
+    },
+    {
+     "ruta": "app/nucleo/src/abierto.rs",
+     "linea": 359
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
    "id": "aldia",
    "nombre": "Poner al día",
    "tipo": "modulo",
@@ -1578,6 +1605,71 @@
     {
      "ruta": "app/nucleo/src/pendiente.rs",
      "linea": 36
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "servidor",
+   "a": "abierto",
+   "efecto": "usa",
+   "lleva": "la tarjeta Abierto de Inicio",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/servidor.rs",
+     "linea": 776
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "mcp",
+   "a": "abierto",
+   "efecto": "usa",
+   "lleva": "herramientas abierto y apuntar_abierto",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/mcp.rs",
+     "linea": 597
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "abierto",
+   "a": "repos",
+   "efecto": "fs.read",
+   "lleva": "git: ramas, carpetas y lo que falta por guardar",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/abierto.rs",
+     "linea": 125
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "abierto",
+   "a": "repos",
+   "efecto": "fs.write",
+   "lleva": "quita la rama y la carpeta locales de lo terminado",
+   "codigo": [
+    {
+     "ruta": "app/nucleo/src/abierto.rs",
+     "linea": 389
+    }
+   ],
+   "origen": "lectura"
+  },
+  {
+   "de": "abierto",
+   "a": "github",
+   "efecto": "usa",
+   "lleva": "todos los PR de cada repositorio",
+   "codigo": [
+    {
+     "ruta": "app/escritorio/src/abierto.rs",
+     "linea": 57
     }
    ],
    "origen": "lectura"

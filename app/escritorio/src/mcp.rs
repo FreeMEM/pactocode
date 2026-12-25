@@ -31,7 +31,8 @@ const TIPOS: [(&str, &str, &[&str]); 13] = [
 
 const INSTRUCCIONES: &str = "PactoCode enseña sistemas de software como mapas de piezas, datos y recorridos, sin código. \
 Al empezar una sesión: te_espera (lo que solo puede decidir la persona en todos sus sistemas) y novedades (lo que aún no \
-ha visto). \
+ha visto). Antes de crear una rama o una carpeta (git worktree), mira abierto: quizá ya hay una para eso; y si dejas un \
+trabajo a medias, apunta por qué con apuntar_abierto. \
 Antes de leer el código de un proyecto que esté en PactoCode, pide su mapa (herramienta mapa); usa buscar para saber \
 dónde está algo (sin sistema, busca en todos) e impacto antes de cambiar una pieza: cuesta una fracción de los tokens y \
 te lleva al fichero:línea justo. Si el mapa no basta, lee solo los ficheros que cita, y apunta en el modelo lo que \
@@ -592,6 +593,27 @@ fn que_mira(e: &Estado) -> R {
 /// Lo que solo puede decidir o mirar la persona, en todos los sistemas: lo mismo que "Te espera" en Inicio. Un PR que
 /// comparten dos sistemas va al que más ficheros toca (y, si empatan, al de carpeta más honda); un despliegue, al más
 /// cercano a la raíz del repositorio.
+/// Lo abierto por proyecto. Lo da el PactoCode que está en marcha: es quien sabe de consolas y tiene leído GitHub.
+fn abierto(e: &Estado, a: &Value) -> R {
+    if !e.remoto() { return Err("PactoCode no está abierto: ábrelo para ver lo abierto de cada proyecto.".into()) }
+    let v = http(e.puerto, "GET", "/api/abierto", None)?.unwrap_or(json!({}));
+    Ok(crate::abierto::texto(&v, a["sistema"].as_str()))
+}
+
+/// Un agente apunta por qué está parado un trabajo. Dar algo por terminado, dejarlo fijo y cerrar es cosa de la persona.
+fn apuntar_abierto(e: &Estado, a: &Value) -> R {
+    if !e.remoto() { return Err("PactoCode no está abierto.".into()) }
+    let tipo = a["estado"].as_str().unwrap_or("");
+    if !["", "aparcado", "espera"].contains(&tipo) { return Err("El estado: \"aparcado\", \"espera\" o vacío para quitarlo.".into()) }
+    let v = http(e.puerto, "GET", "/api/abierto", None)?.unwrap_or(json!({}));
+    let rama = a["rama"].as_str().unwrap_or("");
+    let p = v["proyectos"].as_array().into_iter().flatten().find(|p| p["sistema"] == a["sistema"]).ok_or("Ese sistema no tiene nada abierto.")?;
+    let f = p["filas"].as_array().into_iter().flatten().find(|f| f["clave"] == rama).ok_or("No veo ese trabajo: usa su nombre tal como sale en abierto.")?;
+    if ["fija", "descartado"].contains(&f["nota"]["tipo"].as_str().unwrap_or("")) { return Err("La persona ya decidió sobre este trabajo: no lo cambies.".into()) }
+    http(e.puerto, "POST", "/api/abierto/apuntar", Some(&json!({"raiz": p["raiz"], "clave": rama, "tipo": tipo, "quien": a["quien"], "motivo": a["motivo"]})))?;
+    Ok(format!("Apuntado en {rama}."))
+}
+
 fn te_espera(e: &Estado, a: &Value) -> R {
     let est = if e.remoto() { http(e.puerto, "GET", "/api/estado", None)?.unwrap_or(json!({})) } else { e.estado() };
     let dec = est["decisiones"].clone();
@@ -859,6 +881,11 @@ fn herramientas() -> Value {
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fichero": {"type": "string"}, "guardar": {"type": "boolean"}}, "required": ["sistema"]}},
         {"name": "importar_trazas", "description": "Tiempos entre piezas desde trazas (OpenTelemetry en JSON o Jaeger): cada tramo se asigna a una pieza (db.system, code.filepath, peer.service, service.name) y cada salto entre piezas distintas queda medido (p50, p95, máximo). Con guardar (por defecto) lo deja como mediciones de conexión; Medir enseña dónde se va el tiempo.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "fichero": {"type": "string"}, "guardar": {"type": "boolean"}}, "required": ["sistema", "fichero"]}},
+        {"name": "abierto", "description": "Lo que hay abierto en cada proyecto: cada rama con su carpeta (git worktree), su PR y cómo está (en marcha, te espera, espera a otro, aparcado, olvidado o terminado). Sin sistema, una línea por proyecto; con él, trabajo a trabajo. Míralo antes de abrir otra rama o carpeta: quizá ya hay una para eso. Cerrar lo terminado lo hace la persona en Inicio.",
+         "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}}}},
+        {"name": "apuntar_abierto", "description": "Apunta por qué está parado un trabajo de \"abierto\", para que no parezca olvidado: \"espera\" (con quien: a quién y con motivo: qué falta) o \"aparcado\" (con motivo). Con estado vacío, lo quita. Úsalo al dejar a medias un trabajo tuyo.",
+         "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "rama": {"type": "string", "description": "Como sale en abierto."},
+             "estado": {"type": "string", "enum": ["espera", "aparcado", ""]}, "quien": {"type": "string"}, "motivo": {"type": "string"}}, "required": ["sistema", "rama", "estado"]}},
         {"name": "te_espera", "description": "Lo que solo puede decidir o mirar la persona, en todos sus sistemas: problemas graves, alertas, piezas caídas, cambios sin decidir, despliegues parados esperando aprobación o fallidos, PR abiertos sin fusionar (con cómo va cada uno) y trabajo sin cerrar en sus repositorios: cambios sin commit, commits sin subir, ramas que no están en GitHub, ramas subidas sin PR y git stash (lo mismo que 'Te espera' en Inicio). Úsalo al empezar una sesión. Con github: false no consulta GitHub (más rápido).",
          "inputSchema": {"type": "object", "properties": {"github": {"type": "boolean"}}}},
         {"name": "novedades", "description": "Qué ha cambiado en cada sistema (o en uno) desde la última vez que el usuario lo miró en PactoCode: piezas nuevas y quitadas, problemas nuevos y cambios por decidir. Úsalo al volver el usuario para contarle o señalarle lo nuevo.",
@@ -967,6 +994,8 @@ pub fn bucle(e: Arc<Estado>) {
                     "estado_vivo" => crate::vivo::actualizar(&e, a["sistema"].as_str().unwrap_or("")),
                     "github" => github(&e, &a),
                     "te_espera" => te_espera(&e, &a),
+                    "abierto" => abierto(&e, &a),
+                    "apuntar_abierto" => apuntar_abierto(&e, &a),
                     "ejecutar_pacto" => ejecutar_pacto(&e, &a),
                     "guardar_captura" => guardar_captura(&e, &a),
                     "buscar" => buscar(&e, &a),
