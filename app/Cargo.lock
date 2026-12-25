@@ -2726,7 +2726,7 @@ dependencies = [
 
 [[package]]
 name = "pactocode"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "ashpd",
  "axum",
@@ -2750,7 +2750,7 @@ dependencies = [
 
 [[package]]
 name = "pactocode-nucleo"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "regex",
  "serde",

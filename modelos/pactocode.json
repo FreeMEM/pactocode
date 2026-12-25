@@ -8,7 +8,7 @@
   "fuente": {
    "ruta": "/home/freemem/Projects/pacto/pactocode",
    "repo": "pacto/pactocode",
-   "commit": "485d2ad"
+   "commit": "c31795c"
   }
  },
  "capas": [
@@ -2105,7 +2105,7 @@
    "titulo": "La release como repositorio de pacman (PR #1)",
    "estado": "aplicado",
    "pr": "FreeMEM/pactocode#1",
-   "ref": "FreeMEM/pactocode#1 · rama release-repo-pacman · 9e7c0c6",
+   "ref": "FreeMEM/pactocode#1 · rama release-repo-pacman · 5817888",
    "tamano": "1 fichero (.github/workflows/release.yml), +25 −3",
    "resumen": "Antes: cada release trae el .deb, el AppImage y el .pkg.tar.zst con su SHA256SUMS; en Arch se instala a mano (en shiva, pactocode-actualizar: baja, comprueba el SHA-256 y hace pacman -U). Después: la release trae además pactocode.db y pactocode.files (repo-add), y las notas explican cómo añadir [pactocode] a /etc/pacman.conf con Server = releases/latest/download, para que pacman -Syu lo ponga al día con el resto del sistema. Qué probar: (1) sacar una etiqueta y ver que la release lleva pactocode.db, pactocode.files y el paquete; (2) en una máquina Arch de prueba, con el bloque en pacman.conf, pacman -Sy y pacman -Si pactocode dan la versión nueva; (3) pacman -Syu pasa de la versión anterior a la nueva; (4) con GitHub sin red, ver qué hace pacman -Syu del sistema entero; (5) que pactocode-actualizar en shiva sigue funcionando igual. Sin conflictos con main, aunque la rama va 30 commits por detrás.",
    "poder": [
@@ -2168,7 +2168,7 @@
     {
      "frase": "Cada release trae pactocode.db, pactocode.files y el paquete de pacman.",
      "estado": "sin prueba",
-     "detalle": "Fusionado en main (bee2ed4) el 2026-12-18. Comprobado en el artefacto arch del run 49862947561: pactocode.db es un índice válido que apunta a pactocode-0.1.0-1-x86_64.pkg.tar.zst con su SHA-256 exacto. Falta verlo en una release de verdad (la próxima etiqueta, v0.1.8).",
+     "detalle": "Fusionado en main (eef7151) el 2026-12-18. Comprobado en el artefacto arch del run 49862947561: pactocode.db es un índice válido que apunta a pactocode-0.1.0-1-x86_64.pkg.tar.zst con su SHA-256 exacto. Falta verlo en una release de verdad (la próxima etiqueta, v0.1.8).",
      "codigo": [
       {
        "ruta": ".github/workflows/release.yml",
@@ -2199,9 +2199,9 @@
    "titulo": "Cuentas de Claude: la sesión de verdad y aviso si dos comparten una (PR #4)",
    "estado": "aplicado",
    "pr": "FreeMEM/pactocode#4",
-   "ref": "FreeMEM/pactocode#4 · fusionado en main el 2026-12-19 (6b1ac4e), a petición de Francisco por la consola",
+   "ref": "FreeMEM/pactocode#4 · fusionado en main el 2026-12-19 (a7fed72), a petición de Francisco por la consola",
    "tamano": "4 ficheros: agentes.rs +22, terminal.rs +31 −2, plantilla.html +21 −8, probar-agentes.mjs +2 −2",
-   "resumen": "Hecho lo sugerido: la rama del PR #4 ya está al día con main y se puede fusionar sin choques (3a928b8). Las dos partes que chocaban se han rehecho sobre el agente de cada proyecto. La sesión se lee con ag.correo(t) y el correo escrito a mano con clave_correo, así que funciona igual con Claude Code, Codex y Gemini. La orden de /login sale de la carpeta real de cada cuenta. El botón dice «+ {agente} · cuenta». Arreglado el aviso confuso: la cuenta dueña de una sesión compartida dice «⚠ misma sesión que desarrollo», no «entra como» ella misma. Antes: el selector enseñaba el correo escrito a mano aunque la sesión real fuera otra, y en shiva elegir desarrollo abría la consola como personal sin avisar. Después: el selector, el botón, Agentes, Inicio y Ajustes avisan cuando una cuenta entra como otra o dos comparten sesión. Probado: cargo test (27 + 57), probar-agentes.mjs (ajustado: el botón lleva ahora la cuenta detrás) y probar-consolas.mjs pasan. Además, un servidor de prueba con una carpeta personal falsa (desarrollo y personal en la misma sesión, y el correo de desarrollo escrito a mano): desarrollo dice «⚠ desarrollo entra como personal» con el /login, personal dice «⚠ misma sesión que desarrollo» y otra no dice nada, sin errores de JavaScript. Falta probarlo en shiva con las cuentas de verdad (tras fusionar y actualizar) y ver que el aviso se va tras hacer /login. Fusionar lo decides tú.",
+   "resumen": "Hecho lo sugerido: la rama del PR #4 ya está al día con main y se puede fusionar sin choques (c06b2e6). Las dos partes que chocaban se han rehecho sobre el agente de cada proyecto. La sesión se lee con ag.correo(t) y el correo escrito a mano con clave_correo, así que funciona igual con Claude Code, Codex y Gemini. La orden de /login sale de la carpeta real de cada cuenta. El botón dice «+ {agente} · cuenta». Arreglado el aviso confuso: la cuenta dueña de una sesión compartida dice «⚠ misma sesión que desarrollo», no «entra como» ella misma. Antes: el selector enseñaba el correo escrito a mano aunque la sesión real fuera otra, y en shiva elegir desarrollo abría la consola como personal sin avisar. Después: el selector, el botón, Agentes, Inicio y Ajustes avisan cuando una cuenta entra como otra o dos comparten sesión. Probado: cargo test (27 + 57), probar-agentes.mjs (ajustado: el botón lleva ahora la cuenta detrás) y probar-consolas.mjs pasan. Además, un servidor de prueba con una carpeta personal falsa (desarrollo y personal en la misma sesión, y el correo de desarrollo escrito a mano): desarrollo dice «⚠ desarrollo entra como personal» con el /login, personal dice «⚠ misma sesión que desarrollo» y otra no dice nada, sin errores de JavaScript. Falta probarlo en shiva con las cuentas de verdad (tras fusionar y actualizar) y ver que el aviso se va tras hacer /login. Fusionar lo decides tú.",
    "poder": [
     "Ninguno nuevo: solo lee el .claude.json de cada cuenta, que PactoCode ya leía (agentes::correo_de), y lo enseña en pantalla."
    ],
@@ -2264,7 +2264,7 @@
      "detalle": "probar-agentes.mjs pasa con el Codex de mentira; no probado con un Codex o Gemini de verdad."
     }
    ],
-   "revision": "Revisión del 2026-12-19 (petición 69), hecha cuando el PR ya estaba fusionado (6b1ac4e, 16:05): no queda nada que decidir sobre la fusión, solo lo que conviene arreglar después.\n\nAntes: el selector de cuenta de las consolas enseñaba el correo escrito a mano en Ajustes, aunque la cuenta tuviera iniciada otra sesión. En shiva, elegir «desarrollo» abría la consola como personal sin avisar, y Agentes contaba dos cuotas que son la misma.\nDespués: cada cuenta enseña la sesión iniciada de verdad (oauthAccount de su .claude.json). El selector, el botón «+ Claude Code · cuenta», Agentes, Inicio y Ajustes avisan cuando una cuenta entra como otra o dos comparten sesión, con el /login que lo arregla. Lo escrito a mano sigue contando para las reglas.\n\nPiezas: Agentes (agentes.rs: sesion y comparte en cada cuota, y un problema por sesión compartida), Consolas (terminal.rs: sesion, distinta y avisos_cuentas en /api/cuenta, y como_login) y Página (plantilla.html). La Ventana de escritorio no cambia: solo carga la página. impacto: de Agentes depende el servidor, y de él la página, la ventana y el MCP. Por la Página pasan los recorridos cambio-claude, abrir y ver-codigo, que este PR no toca.\n\nLeído en el diff:\n- Las cuotas y las sesiones se emparejan por posición (sesiones[i] con cuotas[i]). Es correcto, porque hay una cuota por cuenta y en el mismo orden (agentes.rs:589).\n- Todo lo que sale en pantalla pasa por esc().\n- Dos cuentas sin sesión no se agrupan como si compartieran una.\n- El problema de Agentes se rehace en cada lectura, así que se va solo cuando las sesiones se separan.",
+   "revision": "Revisión del 2026-12-19 (petición 69), hecha cuando el PR ya estaba fusionado (a7fed72, 16:05): no queda nada que decidir sobre la fusión, solo lo que conviene arreglar después.\n\nAntes: el selector de cuenta de las consolas enseñaba el correo escrito a mano en Ajustes, aunque la cuenta tuviera iniciada otra sesión. En shiva, elegir «desarrollo» abría la consola como personal sin avisar, y Agentes contaba dos cuotas que son la misma.\nDespués: cada cuenta enseña la sesión iniciada de verdad (oauthAccount de su .claude.json). El selector, el botón «+ Claude Code · cuenta», Agentes, Inicio y Ajustes avisan cuando una cuenta entra como otra o dos comparten sesión, con el /login que lo arregla. Lo escrito a mano sigue contando para las reglas.\n\nPiezas: Agentes (agentes.rs: sesion y comparte en cada cuota, y un problema por sesión compartida), Consolas (terminal.rs: sesion, distinta y avisos_cuentas en /api/cuenta, y como_login) y Página (plantilla.html). La Ventana de escritorio no cambia: solo carga la página. impacto: de Agentes depende el servidor, y de él la página, la ventana y el MCP. Por la Página pasan los recorridos cambio-claude, abrir y ver-codigo, que este PR no toca.\n\nLeído en el diff:\n- Las cuotas y las sesiones se emparejan por posición (sesiones[i] con cuotas[i]). Es correcto, porque hay una cuota por cuenta y en el mismo orden (agentes.rs:589).\n- Todo lo que sale en pantalla pasa por esc().\n- Dos cuentas sin sesión no se agrupan como si compartieran una.\n- El problema de Agentes se rehace en cada lectura, así que se va solo cuando las sesiones se separan.",
    "probar": [
     "En shiva, tras actualizar: el selector de un proyecto con «desarrollo» dice «⚠ desarrollo entra como personal», y personal dice «⚠ misma sesión que desarrollo».",
     "Agentes: las dos cuotas llevan «Misma sesión que …» y sale el problema con el /login. Inicio → Claude lo marca también.",
@@ -2405,7 +2405,7 @@
     }
    ],
    "pr": "FreeMEM/pactocode#15",
-   "ref": "71a5bb7 (merge del PR #15 en main)",
+   "ref": "4a7d0c3 (merge del PR #15 en main)",
    "tamano": "5 ficheros: github.rs +87, servidor.rs +64, plantilla.html +71 −27, aparatos.rs +2 −1, probar-fusionar.mjs (nuevo)"
   },
   {
@@ -2465,14 +2465,14 @@
     }
    ],
    "pr": "FreeMEM/pactocode#18",
-   "ref": "FreeMEM/pactocode#18 · fusionado en main el 2026-12-20 (5b37a5e)"
+   "ref": "FreeMEM/pactocode#18 · fusionado en main el 2026-12-20 (efd41bb)"
   },
   {
    "id": "ficheros-explorador",
    "titulo": "Ficheros: el árbol del proyecto, cada fichero entero y los .md formateados (PR #16)",
    "estado": "aplicado",
    "pr": "FreeMEM/pactocode#16",
-   "ref": "FreeMEM/pactocode#16 · fusionado en main el 2026-12-20 (9aea7a9), tras unirlo con la bandeja de avisos",
+   "ref": "FreeMEM/pactocode#16 · fusionado en main el 2026-12-20 (99534f6), tras unirlo con la bandeja de avisos",
    "tamano": "Núcleo (ficheros.rs), escritorio (editor.rs, rutas en servidor.rs, aparatos.rs), página y una prueba en Chrome",
    "resumen": "Antes: el código de un proyecto solo se veía a trozos, en las líneas que cita el mapa, y no había forma de leer un .md o un fichero entero ni de abrirlo en un editor desde PactoCode. Después: un modo «Ficheros» con el árbol del proyecto, un filtro y el fichero entero, de solo lectura y con los secretos tapados. Los .md salen formateados y las imágenes se ven. El panel dice qué piezas lo citan y en qué líneas. «Abrir en el editor» lanza el editor elegido sin shell, y «Abrir entero», desde cada cita, lleva allí con la línea marcada. Qué probar: abrir un proyecto con docs/ y ver un .md; abrir un .env (tapado); pulsar «Abrir en el editor» (ojo: se abre en la máquina del servidor, así que desde shiva por el túnel se abriría en pegaso); «Abrir entero» desde una cita en nivel avanzado. Pruebas: cargo test 32+67, probar-ficheros 26 comprobaciones, y probar-agentes, probar-consolas, probar-copia y probar-fusionar pasan con main ya fusionado. Un revisor aparte no encontró nada crítico, y los cinco puntos importantes están arreglados con su prueba.",
    "poder": [
@@ -2518,9 +2518,9 @@
    "titulo": "Los .pacto se abren y ejecutan con el binario pacto en Rust (PR #12)",
    "estado": "aplicado",
    "pr": "FreeMEM/pactocode#12",
-   "ref": "FreeMEM/pactocode#12 · fusionado en main el 2026-12-19 (302b5dc); su arreglo llegó con el PR #17 (71c8551)",
+   "ref": "FreeMEM/pactocode#12 · fusionado en main el 2026-12-19 (4f033c6); su arreglo llegó con el PR #17 (973dcf6)",
    "tamano": "3 ficheros: pacto.rs +175 −45, main.rs +9 −1, preparar.sh +10 −1",
-   "resumen": "Antes: para abrir y ejecutar un .pacto, PactoCode lanzaba siempre python3 -m pacto (el prototipo). Después: si encuentra el binario pacto del compilador en Rust, lo usa en su lugar, y si no, sigue con Python. Lo busca en PACTOCODE_PACTO, después en compilador/target/release/pacto del repositorio de Pacto y después en el PATH. preparar.sh lo compila y lo mete en los paquetes si el repositorio de Pacto trae compilador/. Se fusionó en GitHub (cuenta FreeMEM, 23:49) en su commit 5d565d2, minutos antes de que llegara el arreglo pedido en la revisión. El arreglo (si el binario no puede arrancar, sigue el prototipo) va aparte, en el PR #17.",
+   "resumen": "Antes: para abrir y ejecutar un .pacto, PactoCode lanzaba siempre python3 -m pacto (el prototipo). Después: si encuentra el binario pacto del compilador en Rust, lo usa en su lugar, y si no, sigue con Python. Lo busca en PACTOCODE_PACTO, después en compilador/target/release/pacto del repositorio de Pacto y después en el PATH. preparar.sh lo compila y lo mete en los paquetes si el repositorio de Pacto trae compilador/. Se fusionó en GitHub (cuenta FreeMEM, 23:49) en su commit a00f3e5, minutos antes de que llegara el arreglo pedido en la revisión. El arreglo (si el binario no puede arrancar, sigue el prototipo) va aparte, en el PR #17.",
    "poder": [
     "Ninguno nuevo para la persona. PactoCode ejecuta otro programa (el binario pacto) donde antes ejecutaba python3, con los mismos argumentos y la misma carpeta."
    ],
@@ -2563,9 +2563,9 @@
    "titulo": "Un PR ya revisado no vuelve a ofrecer «Pedir al agente que lo revise» (PR #13)",
    "estado": "aplicado",
    "pr": "FreeMEM/pactocode#13",
-   "ref": "FreeMEM/pactocode#13 · fusionado en main el 2026-12-20 (cee4d56)",
+   "ref": "FreeMEM/pactocode#13 · fusionado en main el 2026-12-20 (bec93e2)",
    "tamano": "2 ficheros: plantilla.html +23 −3, github.rs +2 −2",
-   "resumen": "Antes: la tarjeta de un PR en la pestaña GitHub ofrecía siempre «Pedir al agente que lo revise», y así se pidió tres veces la revisión del PR #4. Después: si ya hay un cambio con ese pr, dice «Ya lo ha revisado el agente» y su botón principal es «Ver la revisión». Si el PR tiene commits nuevos desde la revisión (compara su último commit con el que lleva el ref del cambio), el principal pasa a «Revisarlo de nuevo», y la petición pide rehacer el mismo cambio en vez de crear otro. Arreglado lo que pedías (30736d2): la rama está al día con main y usa cabeza, el nombre que ya da main al último commit de cada PR; GitHub dice que se puede fusionar. probar-fusionar.mjs comprueba ahora también esto, y pasa entero (18 comprobaciones), igual que cargo test (28 + 58) y probar-agentes.mjs.",
+   "resumen": "Antes: la tarjeta de un PR en la pestaña GitHub ofrecía siempre «Pedir al agente que lo revise», y así se pidió tres veces la revisión del PR #4. Después: si ya hay un cambio con ese pr, dice «Ya lo ha revisado el agente» y su botón principal es «Ver la revisión». Si el PR tiene commits nuevos desde la revisión (compara su último commit con el que lleva el ref del cambio), el principal pasa a «Revisarlo de nuevo», y la petición pide rehacer el mismo cambio en vez de crear otro. Arreglado lo que pedías (d8f158c): la rama está al día con main y usa cabeza, el nombre que ya da main al último commit de cada PR; GitHub dice que se puede fusionar. probar-fusionar.mjs comprueba ahora también esto, y pasa entero (18 comprobaciones), igual que cargo test (28 + 58) y probar-agentes.mjs.",
    "poder": [
     "Ninguno nuevo: solo cambia botones y textos de la página y lee un campo más de GitHub."
    ],
@@ -2599,7 +2599,7 @@
    "titulo": "Si el binario pacto no puede arrancar, sigue el prototipo (PR #17)",
    "estado": "aplicado",
    "pr": "FreeMEM/pactocode#17",
-   "ref": "FreeMEM/pactocode#17 · fusionado en main el 2026-12-20 (71c8551)",
+   "ref": "FreeMEM/pactocode#17 · fusionado en main el 2026-12-20 (973dcf6)",
    "tamano": "1 fichero: pacto.rs +81 −17",
    "resumen": "El arreglo pedido en la revisión del PR #12, que se fusionó sin él. Antes: si el binario pacto existía pero no se podía ejecutar (sin permiso de ejecución en un paquete, o de otra arquitectura), PactoCode daba error y el .pacto no se abría, aunque estuviera el prototipo. Después: un binario sin permiso de ejecución no cuenta al buscarlo, y si el que hay no arranca, se lanza el prototipo en su lugar. Probado sobre main: cargo test (28 + 59), con la prueba nueva sin_binario_que_arranque_sigue_el_respaldo.",
    "poder": [
@@ -2728,7 +2728,7 @@
    "titulo": "Sacar la franja a otra ventana y abrir más PactoCode",
    "estado": "propuesto",
    "pr": "FreeMEM/pactocode#21",
-   "ref": "1d77da3",
+   "ref": "d4dc62f",
    "tamano": "Página (plantilla.html), la aplicación (main.rs) y una prueba nueva (probar-ventanas.mjs)",
    "cambian": [
     "pagina",
@@ -2969,7 +2969,7 @@
     {
      "fecha": "2026-12-22",
      "quien": "agente",
-     "commit": "8beaadb"
+     "commit": "0d717ff"
     }
    ]
   }
@@ -3185,7 +3185,6 @@
    "nombre": "Abrir proyecto",
    "ruta": "/ (cuadro Abrir proyecto)",
    "pieza": "pagina",
-   "captura": "pactocode-abrir.png",
    "que": "Elegir una carpeta sin el explorador del sistema: sale si no lo hay, o con Mayúsculas al pulsar Abrir proyecto. PactoCode saca su esqueleto y lo enseña al momento.",
    "codigo": [
     {
