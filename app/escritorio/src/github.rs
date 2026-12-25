@@ -28,7 +28,7 @@ pub fn slug(url: &str) -> Option<String> {
     (partes.len() >= 2).then(|| format!("{}/{}", partes[partes.len() - 2], partes[partes.len() - 1]))
 }
 
-fn remoto(dir: &Path) -> Option<String> {
+pub fn remoto(dir: &Path) -> Option<String> {
     let o = nucleo::orden("git").arg("-C").arg(dir).args(["remote", "get-url", "origin"]).output().ok()?;
     slug(&String::from_utf8_lossy(&o.stdout))
 }
@@ -229,6 +229,13 @@ pub fn fusionar(ruta: &Path, repo: &str, numero: u64, cabeza: &str) -> Result<Va
 /// PR abiertos que se leen de cada repositorio. Con 30, un repositorio con muchos borradores nuevos (uno por bloque de un
 /// trabajo en bucle) dejaba fuera los más viejos, también los que esperan a la persona, sin decirlo.
 const TOPE_PRS: usize = 300;
+
+/// Todos los PR de un repositorio, también los fusionados y los cerrados: con lo justo para saber qué fue de cada rama.
+pub fn prs_todos(repo: &str) -> Result<Vec<Value>, String> {
+    gh(&["pr", "list", "-R", repo, "--state", "all", "--limit", "1000", "--json",
+         "number,title,headRefName,headRefOid,baseRefName,state,isDraft,isCrossRepository,url,author,reviewDecision"])
+        .and_then(|l| l.as_array().cloned().ok_or_else(|| "gh no devolvió una lista".into()))
+}
 
 /// Lee GitHub para un sistema. `fusionado` es su modelo completo (para unir ficheros y textos con piezas).
 pub fn leer(sis: &str, ruta: &Path, fusionado: &Value, fresco: bool) -> Value {
