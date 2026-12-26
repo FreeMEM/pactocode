@@ -1,5 +1,7 @@
 # PactoCode
 
+*[Read it in English](README.md)*
+
 Una interfaz para entender un sistema de software sin leer su código: mapa por capas, recorridos animados, datos, radio de daño de un cambio, preguntas exactas y revisión de cambios. Cada hecho cita su `fichero:línea`.
 
 Lee modelos de sistema en JSON (formato en [FORMATO.md](FORMATO.md)). Un programa en [Pacto](https://github.com/FreeMEM/pacto) da su mapa exacto; de otros lenguajes se saca analizando el código (hay un extractor de Django), observando trazas y registros, o lo escribe una persona o un agente.
