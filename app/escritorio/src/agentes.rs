@@ -205,14 +205,24 @@ pub fn uso_cuentas() -> Value {
     }).collect::<Vec<_>>())
 }
 
-struct Sesion {
-    pid: u64,
-    nombre: String,
-    estado: String,
-    carpeta: String,
-    cuenta: String,
-    id: String,
+pub(crate) struct Sesion {
+    pub pid: u64,
+    pub nombre: String,
+    /// Como lo dice Claude Code: busy, idle, shell…
+    pub estado: String,
+    pub carpeta: String,
+    pub cuenta: String,
+    pub id: String,
     desde: f64,
+    /// En una terminal, con alguien delante; no una en segundo plano ni una que lleva otro programa.
+    pub interactiva: bool,
+    /// Cuándo arrancó el proceso, como en `/proc/PID/stat`: si no es el mismo, el número es ya de otro.
+    pub arranque: Option<String>,
+}
+
+/// La sesión de Claude Code de ese proceso, si está viva.
+pub(crate) fn sesion_viva(pid: u64) -> Option<Sesion> {
+    sesiones().into_iter().find(|s| s.pid == pid)
 }
 
 fn sesiones() -> Vec<Sesion> {
@@ -239,6 +249,8 @@ fn sesiones() -> Vec<Sesion> {
                 cuenta: cuenta_de(pid),
                 id: d["sessionId"].as_str().unwrap_or("").to_string(),
                 desde: d["startedAt"].as_f64().map(|x| x / 1000.0).unwrap_or(0.0),
+                interactiva: d["kind"].as_str().is_none_or(|k| k == "interactive") && d["entrypoint"].as_str().is_none_or(|x| x == "cli"),
+                arranque: d["procStart"].as_str().map(String::from),
             });
         }
     }
@@ -685,7 +697,7 @@ pub fn modelo() -> Value {
         let mut p = json!({"id": id, "nombre": s.nombre, "tipo": "agente", "capa": capa,
             "que": format!("{}{}", carpeta, r.as_ref().map(|r| format!(" · rama {r}")).unwrap_or_default()),
             "agente": {"papel": papel, "estado": estado, "ultima": hace(quieta), "quieta_min": (quieta / 60.0).floor(), "cuenta": s.cuenta, "abierta": hace(t - s.desde),
-                       "carpeta": carpeta, "rama": r, "pide": pide},
+                       "carpeta": carpeta, "rama": r, "pide": pide, "interactiva": s.interactiva},
             "estado": {"salud": if s.estado == "busy" { "ok" } else if quieta > 86400.0 { "parada" } else { "quieta" },
                        "detalle": format!("{estado}, última actividad {}", hace(quieta)), "fuente": "sesiones"},
             "origen": "traza"});

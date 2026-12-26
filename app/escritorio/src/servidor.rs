@@ -1491,6 +1491,18 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
+        "/api/terminal/traer" => {
+            if h.contains_key("x-pactocode-aparato") {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let e2 = e.clone();
+            let r = tokio::task::spawn_blocking(move || crate::terminal::traer(&e2, v["pid"].as_u64().unwrap_or(0), v["aunque_trabaje"] == true))
+                .await.unwrap_or_else(|_| Err("Falló al traer la sesión.".into()));
+            return match r {
+                Ok(x) => sin_cache(Json(x)),
+                Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+            };
+        }
         "/api/terminal/abrir" | "/api/terminal/cerrar" => {
             if h.contains_key("x-pactocode-aparato") {
                 return StatusCode::FORBIDDEN.into_response();
@@ -1637,6 +1649,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminal/ws", get(terminal_ws))
         .route("/api/terminal/abrir", post(recibir))
         .route("/api/terminal/cerrar", post(recibir))
+        .route("/api/terminal/traer", post(recibir))
         .route("/api/terminal/imagen", get(terminal_ver_imagen).post(terminal_imagen).layer(axum::extract::DefaultBodyLimit::max(30 << 20)))
         .route("/api/terminal/pegadas", get(terminal_pegadas))
         .route("/xterm.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/xterm.js")) }))

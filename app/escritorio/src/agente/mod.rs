@@ -45,6 +45,8 @@ pub struct Lanzar<'a> {
     pub pactocode: &'a Path,
     /// Conversación que reanudar (ya comprobada con `guardada`).
     pub reanudar: Option<&'a str>,
+    /// Opciones con que ya corría la sesión que se trae o se reabre (`Agente::opciones`).
+    pub opciones: &'a [String],
     /// Primer mensaje.
     pub primer: Option<&'a str>,
 }
@@ -88,6 +90,10 @@ pub trait Agente: Send + Sync {
     /// Lo que el agente dice de la sesión de ese proceso, si lo dice.
     fn sesion(&self, _pid: u32, _cuenta: &str) -> Option<SesionViva> {
         None
+    }
+    /// De los argumentos de un proceso suyo, los que hay que repetir para que siga igual (permisos, modelo).
+    fn opciones(&self, _args: &[String]) -> Vec<String> {
+        vec![]
     }
     /// ¿Guardó el agente esa conversación, de modo que se pueda reanudar?
     fn guardada(&self, cuenta: &str, sesion: &str) -> bool;

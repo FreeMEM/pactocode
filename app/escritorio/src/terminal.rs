@@ -192,7 +192,11 @@ fn guardar_abiertas(e: &Estado, lista: &Value) {
             .find_map(|v| v.as_str().filter(|s| crate::agente::sesion_valida(s)).map(String::from));
         let nombre = [&nv, &barra["nombre"], previa.map(|p| &p["nombre"]).unwrap_or(&Value::Null)].into_iter()
             .find_map(|v| v.as_str().filter(|s| !s.is_empty()).map(String::from));
-        json!({"id": id, "sis": t["sis"], "orden": t["orden"], "titulo": t["titulo"], "cuenta": t["cuenta"], "cwd": t["cwd"], "sesion": sesion, "nombre": nombre})
+        // Las opciones de una sesión traída, para que siga igual (permisos, modelo) si hay que reabrirla.
+        let opciones = crate::agente::de(t["orden"].as_str().unwrap_or("")).zip(t["pid"].as_u64())
+            .map(|(a, pid)| a.opciones(&argumentos(pid))).unwrap_or_default();
+        json!({"id": id, "sis": t["sis"], "orden": t["orden"], "titulo": t["titulo"], "cuenta": t["cuenta"], "cwd": t["cwd"], "sesion": sesion, "nombre": nombre,
+            "opciones": opciones})
     }).collect();
     if l == antes {
         return;
@@ -607,7 +611,8 @@ fn abrir_con(e: &Arc<Estado>, sis: &str, que: &str, carpeta: Option<PathBuf>, ti
         // La conversación de antes del apagón, si el agente la guardó.
         let reanudar = vuelta.and_then(|v| v["sesion"].as_str()).filter(|s| ag.puede().reanudar && ag.guardada(&cu, s));
         let primer = primer.as_deref().filter(|_| ag.puede().primer_mensaje);
-        let args = ag.orden(&crate::agente::Lanzar { cwd: &cwd, nombre: &n, datos: &e.datos, pactocode: &exe, reanudar, primer })?;
+        let opciones: Vec<String> = vuelta.and_then(|v| v["opciones"].as_array()).into_iter().flatten().filter_map(|o| o.as_str().map(String::from)).collect();
+        let args = ag.orden(&crate::agente::Lanzar { cwd: &cwd, nombre: &n, datos: &e.datos, pactocode: &exe, reanudar, opciones: &opciones, primer })?;
         (programa.to_string_lossy().into_owned(), args)
     };
     asegurar(e)?;
@@ -759,6 +764,83 @@ pub fn imagen_de(ruta: &str) -> Option<(Vec<u8>, &'static str, u128)> {
 pub fn pegadas(e: &Estado, id: u64) -> Value {
     leer_abiertas(e).iter().find(|t| t["id"].as_u64() == Some(id) && t["orden"] == "claude").and_then(|t| t["sesion"].as_str())
         .map_or_else(|| json!({}), crate::agentes::pegadas_de)
+}
+
+fn argumentos(pid: u64) -> Vec<String> {
+    std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default()
+        .split(|b| *b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()
+}
+
+/// El estado, el padre y el arranque de un proceso (`/proc/PID/stat`). El nombre va entre paréntesis y puede llevar espacios.
+fn proceso(pid: u64) -> Option<(String, u64, String)> {
+    let t = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let c: Vec<&str> = t.rsplit_once(')')?.1.split_whitespace().collect();
+    Some((c.first()?.to_string(), c.get(1)?.parse().ok()?, c.get(19)?.to_string()))
+}
+
+/// El proyecto cuya carpeta contiene esta, el más de dentro; "" (Inicio) si ninguno.
+fn sistema_de(e: &Estado, carpeta: &Path) -> String {
+    e.modelos.lock().unwrap().iter()
+        .filter_map(|(id, m)| Some((Path::new(m["sistema"]["fuente"]["ruta"].as_str()?).canonicalize().ok()?, id.clone())))
+        .filter(|(r, _)| r.is_dir() && *r != casa() && carpeta.starts_with(r))
+        .max_by_key(|(r, id)| (r.components().count(), std::cmp::Reverse(id.clone()))).map(|(_, id)| id).unwrap_or_default()
+}
+
+/// Trae a una consola la sesión de Claude Code que corre en otra terminal. Un proceso no se puede cambiar de terminal:
+/// se cierra (SIGTERM, y nunca a la fuerza) y se reanuda aquí con su cuenta, su nombre, sus permisos y su modelo. Si
+/// está trabajando no se toca sin `aunque_trabaje`: se le cortaría lo que tenga a medias.
+pub fn traer(e: &Arc<Estado>, pid: u64, aunque_trabaje: bool) -> Result<Value, String> {
+    // Dos pulsaciones seguidas la abrirían dos veces.
+    static UNA: Mutex<()> = Mutex::new(());
+    let _una = UNA.lock().unwrap_or_else(|x| x.into_inner());
+    let s = crate::agentes::sesion_viva(pid).ok_or("Esa sesión ya no está abierta.")?;
+    // ¿Está ya en una consola de aquí, ella o la shell desde la que se lanzó? Se enseña esa.
+    let cons = refrescar(e);
+    let mut p = pid;
+    while p > 1 {
+        if let Some(t) = cons.as_array().into_iter().flatten().find(|t| t["viva"] == true && t["pid"].as_u64() == Some(p)) {
+            return Ok(json!({"id": t["id"], "ya": true}));
+        }
+        p = proceso(p).map_or(0, |x| x.1);
+    }
+    let ag = &crate::agente::Claude as &dyn crate::agente::Agente;
+    let args = argumentos(pid);
+    let es_claude = args.iter().take(2).any(|a| Path::new(a).file_name().is_some_and(|n| n == "claude"));
+    let arranque = proceso(pid).map(|x| x.2);
+    if !es_claude || (s.arranque.is_some() && s.arranque != arranque) {
+        return Err("Ese proceso ya no es la sesión de Claude Code que era.".into());
+    }
+    if !s.interactiva {
+        return Err("Esa sesión no está en una terminal (va en segundo plano o la lleva otro programa): no se puede traer.".into());
+    }
+    if !ag.guardada(&s.cuenta, &s.id) {
+        return Err("Esa sesión aún no tiene conversación guardada: si la cierro, se pierde.".into());
+    }
+    let cwd = Path::new(&s.carpeta).canonicalize().ok().filter(|c| c.is_dir() && c.starts_with(casa()))
+        .ok_or_else(|| format!("Su carpeta, {}, no está dentro de tu carpeta personal.", s.carpeta))?;
+    if ag.programa().is_none() {
+        return Err("No encuentro Claude Code en esta máquina.".into());
+    }
+    // Las consolas tienen que contestar antes de cerrar nada.
+    asegurar(e)?;
+    if s.estado != "idle" && !aunque_trabaje {
+        return Ok(json!({"trabaja": true, "aviso": format!("\"{}\" {}. Al traerla se corta. Pulsa otra vez para traerla igualmente.", s.nombre,
+            match s.estado.as_str() { "busy" => "está trabajando", "shell" => "tiene una orden en marcha", _ => "no está en reposo" })}));
+    }
+    let vuelta = json!({"cuenta": s.cuenta, "titulo": s.nombre, "nombre": s.nombre, "sesion": s.id, "opciones": ag.opciones(&args)});
+    if !nucleo::orden("kill").args(["-TERM", &pid.to_string()]).status().is_ok_and(|x| x.success()) {
+        return Err("No he podido cerrar la sesión donde estaba. Sigue abierta allí.".into());
+    }
+    let t0 = Instant::now();
+    // Muerta es que ya no está, que es otra con su número o que solo falta que su padre la recoja (Z).
+    while proceso(pid).is_some_and(|x| x.0 != "Z" && Some(&x.2) == arranque.as_ref()) {
+        if t0.elapsed() > Duration::from_secs(15) {
+            return Err(format!("\"{}\" no termina de cerrarse. No la abro aquí para no tenerla dos veces: ciérrala con /exit y vuelve a intentarlo.", s.nombre));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    abrir_con(e, &sistema_de(e, &cwd), "claude", Some(cwd), None, None, Some(&vuelta))
+        .map_err(|x| format!("La sesión se ha cerrado, pero no he podido abrirla aquí: {x} Su conversación está guardada: claude --resume {}", s.id))
 }
 
 pub fn cerrar(e: &Estado, id: u64) -> Result<Value, String> {

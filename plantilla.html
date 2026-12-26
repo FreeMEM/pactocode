@@ -554,7 +554,7 @@ body.en-ficheros #fich{display:grid;grid-template-columns:minmax(200px,280px) mi
 .uso-cuentas{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
 .uso-c{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
 .uso-c .fila{gap:8px}
-.ini-ses{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px 12px;align-items:center;margin:0;padding:0;list-style:none}
+.ini-ses{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;gap:4px 12px;align-items:center;margin:0;padding:0;list-style:none}
 .ini-ses li{display:contents;cursor:pointer}
 .ini-ses li>*{padding:4px 0;border-bottom:1px solid var(--line)}
 .ini-ses li:hover>*{color:var(--on)}
@@ -2249,6 +2249,7 @@ $('#panel').addEventListener('click', e => {
   else if (a === 'sesion-pregunta') { const p = MOD.agentes?.by[id]; pedir('agentes', `Pregunta a la sesión "${p?.nombre}" (con SendMessage; búscala con ListAgents) en qué está, qué le falta y si necesita algo de mí. Resúmemelo en dos líneas. No le des encargos nuevos.`); return; }
   else if (a === 'sesion-cerrar') { const p = MOD.agentes?.by[id]; pedir('agentes', `Mira si la sesión "${p?.nombre}" (${p?.agente?.carpeta}) se puede cerrar: que no tenga cambios sin guardar, commits sin subir ni trabajo a medias. Dime qué ves y no la cierres tú: la cierro yo con /exit si me parece bien.`); return; }
   else if (a === 'sesion-consola') { const t = consDeSesion(b.dataset.id); if (t) verConsola(t.id); return; }
+  else if (a === 'sesion-traer') { traerSesion(b); return; }
   else if (a === 'estado') { pedir('estado', `Mira el estado de ${M().sistema.nombre} sin cambiar nada (solo lectura: alertas que están saltando, contenedores parados, copias atrasadas). Ponlo en el modelo con cambiar_modelo: pieza.estado = {salud: ok|aviso|caida|parada, detalle, cuando, fuente: "claude"} y alerta.estado = disparada|ok con desde. No reinicies ni arregles nada sin mi aprobación.`); return; }
   else if (a === 'ver-alertas') { S.lente = 'alertas'; S.ultima.operar = 'alertas'; S.areaAl = id || null; S.alerta = null; pintar(); return; }
   else if (a === 'alerta-claude') { const x = M().alertas.find(y => y.id === id); pedir('alerta', `Revisa la alerta "${x.nombre}" de ${M().sistema.nombre} (${(x.codigo || []).map(c => c.ruta + ':' + c.linea).join(', ')}): ¿está saltando ahora?, ¿a qué piezas vigila de verdad? Une sus piezas en el modelo. Solo lectura.`); return; }
@@ -2401,7 +2402,7 @@ function tarjetaClaude() {
       <span class="calc">${c.leido ? `Leído ${esc(hace(Date.now() / 1000 - c.leido))}` : 'Ninguna sesión de esta cuenta ha pintado aún su barra de estado.'}</span></div>`).join('');
   const ses = (MOD.agentes?.piezas || []).filter(p => p.agente && p.tipo !== 'subagente').sort((x, y) => (y.agente.tokens?.dia || 0) - (x.agente.tokens?.dia || 0));
   const filas = ses.slice(0, 10).map(p => `<li data-ini-sesion="${esc(p.id)}" title="${consDeSesion(p.id) ? 'Abrir su consola' : 'Verla en el mapa de agentes'}"><span><b>${esc(nombreSesion(p))}</b> <span class="calc">${esc(p.agente.carpeta || '')}</span></span>
-      <span>${estado(p.agente.estado === 'trabajando' ? 'trabajando' : p.agente.estado)}</span><span class="calc">${esc(p.agente.cuenta)}</span><span class="calc">${p.agente.tokens ? tk(p.agente.tokens.dia) + ' / 24 h' : ''}</span></li>`).join('');
+      <span>${estado(p.agente.estado === 'trabajando' ? 'trabajando' : p.agente.estado)}</span><span class="calc">${esc(p.agente.cuenta)}</span><span class="calc">${p.agente.tokens ? tk(p.agente.tokens.dia) + ' / 24 h' : ''}</span><span>${botonTraer(p)}</span></li>`).join('');
   return `<div class="tarjeta" style="margin-top:18px"><div class="fila"><h3>Claude en esta máquina</h3>${MOD.agentes ? '<button class="b" data-ir-sis="agentes" data-ir-lente="agentes">Ver el mapa de agentes</button>' : ''}</div>
     ${us.length ? `<div class="uso-cuentas">${cuentas}</div>` : '<p class="calc" style="margin:0">Leyendo el uso de las cuentas…</p>'}
     <p class="calc" style="margin:0">Lo mismo que /usage en Claude Code, de la última vez que una sesión de esa cuenta pintó su barra de estado.</p>
@@ -2741,6 +2742,7 @@ $('#inicio').addEventListener('click', e => {
   pintar(); });
 $('#inicio').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (b && accionReglas(b.dataset.act, b.dataset.id)) { e.stopPropagation(); return; }
+  if (b?.dataset.act === 'sesion-traer') { e.stopPropagation(); traerSesion(b); return; }
   const s2 = e.target.closest('[data-ini-sesion]'); if (!s2) return; e.stopPropagation();
   const t = consDeSesion(s2.dataset.iniSesion);
   if (t) { verConsola(t.id); return; }
@@ -3463,8 +3465,8 @@ function panelAgentes(m) {
       ${p.agente.tokens ? `<span class="calc">Gasto: ${tk(p.agente.tokens.dia)} tokens en 24 h, ${tk(p.agente.tokens.hora)} en la última hora${p.agente.tokens.subagentes ? ` · ${pl(p.agente.tokens.subagentes, 'subagente', 'subagentes')}` : ''}</span>` : ''}
       ${p.agente.pide && S.nivel !== 's' ? `<span class="ayuda">Lo último que se le pidió: ${esc(p.agente.pide)}</span>` : ''}
       ${subsDe(a, p.id)}
-      ${consDeSesion(p.id) && !(S.sel === p.id && S.vivo) ? `<div class="botones"><button class="b" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button></div>` : ''}
-      ${S.sel === p.id && S.vivo ? `<div class="botones">${consDeSesion(p.id) ? `<button class="b prim" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button>` : ''}<button class="b" data-act="sesion-pregunta" data-id="${esc(p.id)}">Pedir al agente que le pregunte cómo va</button><button class="b" data-act="sesion-cerrar" data-id="${esc(p.id)}">Proponer cerrarla</button></div>` : ''}</li>`).join('')}</ul></div>`;
+      ${S.sel === p.id && S.vivo ? '' : consDeSesion(p.id) ? `<div class="botones"><button class="b" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button></div>` : botonTraer(p) && `<div class="botones">${botonTraer(p)}</div>`}
+      ${S.sel === p.id && S.vivo ? `<div class="botones">${consDeSesion(p.id) ? `<button class="b prim" data-act="sesion-consola" data-id="${esc(p.id)}">Ver su consola</button>` : botonTraer(p)}<button class="b" data-act="sesion-pregunta" data-id="${esc(p.id)}">Pedir al agente que le pregunte cómo va</button><button class="b" data-act="sesion-cerrar" data-id="${esc(p.id)}">Proponer cerrarla</button></div>` : ''}</li>`).join('')}</ul></div>`;
   }
   return h;
 }
@@ -3861,6 +3863,24 @@ function verConsola(id) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-ver-cons]'); if (b) { e.preventDefault(); verConsola(Number(b.dataset.verCons)); } });
 const consDe = sis => (S.cons || []).filter(t => (t.sis || '') === sis);
 const consDeSesion = id => (S.cons || []).find(t => t.viva && 's' + t.pid === id);
+// Una sesión abierta en otra terminal (Terminator, la que abrió un jefe de área…) se trae a una consola de aquí: se
+// cierra allí y se reanuda con la misma conversación. Si está trabajando, el servidor pide confirmarlo: otra pulsación.
+const botonTraer = p => S.vivo && S.puerta !== 'aparato' && p.agente.interactiva && !consDeSesion(p.id)
+  ? `<button class="b" type="button" data-act="sesion-traer" data-id="${esc(p.id)}" title="La cierra en su terminal y la abre aquí, con la misma conversación">Traer aquí</button>` : '';
+const TRAER = {};
+async function traerSesion(b) {
+  const id = b.dataset.id; if (TRAER[id] === 'ya') return;
+  const aunque_trabaje = Date.now() - (TRAER[id] || 0) < 8000;
+  TRAER[id] = 'ya'; b.disabled = true;
+  try {
+    const v = await (await fetch('/api/terminal/traer', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pid: Number(id.slice(1)), aunque_trabaje})})).json();
+    delete TRAER[id];
+    if (v.error) return toast(v.error);
+    if (v.trabaja) { TRAER[id] = Date.now(); return toast(v.aviso); }
+    S.cons = await (await fetch('/api/terminales')).json(); verConsola(v.id);
+  } catch (e) { delete TRAER[id]; toast('No se pudo traer la sesión: ' + e.message); }
+  finally { b.disabled = false; }
+}
 // Varias sesiones se llaman igual (el nombre de su proyecto): la de una consola lleva además el nombre de su pestaña.
 const nombreSesion = p => { const t = consDeSesion(p.id); return t?.titulo ? `${p.nombre} · ${t.titulo}` : p.nombre; };
 let xtermListo = null;
