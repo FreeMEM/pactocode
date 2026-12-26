@@ -112,7 +112,7 @@ mod pruebas {
     #[test]
     fn orden_con_mcp_reanudar_y_primer_mensaje() {
         let l = Lanzar { cwd: Path::new("/tmp"), nombre: "x", datos: Path::new("/tmp"), pactocode: Path::new("/opt/pacto code/pactocode"),
-            reanudar: Some("1c8b06de-2097-4c66-b3d8-af9334826731"), primer: Some("hola") };
+            reanudar: Some("1c8b06de-2097-4c66-b3d8-af9334826731"), opciones: &[], primer: Some("hola") };
         let a = Codex.orden(&l).unwrap();
         assert_eq!(a[1], "mcp_servers.pactocode.command=\"/opt/pacto code/pactocode\"");
         assert_eq!(&a[4..], ["resume", "1c8b06de-2097-4c66-b3d8-af9334826731", "hola"]);

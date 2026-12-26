@@ -108,7 +108,7 @@ mod pruebas {
         assert_eq!(v["mcpServers"]["otro"]["command"], "x");
         let _ = std::fs::remove_dir_all(&dir);
         let a = Gemini.orden(&Lanzar { cwd: Path::new("/tmp"), nombre: "x", datos: Path::new("/tmp"), pactocode: Path::new("/p"),
-            reanudar: None, primer: Some("hola") }).unwrap();
+            reanudar: None, opciones: &[], primer: Some("hola") }).unwrap();
         assert_eq!(a, ["-i", "hola"]);
     }
 }

@@ -53,6 +53,7 @@ impl Agente for Claude {
             std::fs::write(&f, serde_json::to_vec_pretty(&conf).unwrap()).map_err(|x| x.to_string())?;
             a.extend(["--mcp-config".into(), f.to_string_lossy().into_owned()]);
         }
+        a.extend(l.opciones.iter().cloned());
         if let Some(s) = l.reanudar {
             a.extend(["--resume".to_string(), s.to_string()]);
         }
@@ -62,6 +63,23 @@ impl Agente for Claude {
             a.extend(["--".to_string(), p.to_string()]);
         }
         Ok(a)
+    }
+    fn opciones(&self, args: &[String]) -> Vec<String> {
+        let mut v = Vec::new();
+        let mut i = args.iter().take_while(|a| *a != "--").peekable();
+        while let Some(a) = i.next() {
+            match a.as_str() {
+                "--dangerously-skip-permissions" | "--allow-dangerously-skip-permissions" => v.push(a.clone()),
+                "--permission-mode" | "--model" | "--effort" => {
+                    if let Some(x) = i.next_if(|x| !x.starts_with('-')) {
+                        v.extend([a.clone(), x.clone()]);
+                    }
+                }
+                _ if ["--permission-mode=", "--model=", "--effort="].iter().any(|p| a.starts_with(p)) => v.push(a.clone()),
+                _ => {}
+            }
+        }
+        v
     }
     fn sesion(&self, pid: u32, cuenta: &str) -> Option<SesionViva> {
         let v: Value = serde_json::from_str(&std::fs::read_to_string(self.config(cuenta).join(format!("sessions/{pid}.json"))).ok()?).ok()?;
@@ -83,5 +101,20 @@ impl Agente for Claude {
         // projects/<carpeta>/<sesión>.jsonl: una sesión sin mensajes no deja fichero.
         super::sesion_valida(sesion)
             && std::fs::read_dir(self.config(cuenta).join("projects")).into_iter().flatten().flatten().any(|d| d.path().join(format!("{sesion}.jsonl")).is_file())
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn repite_permisos_y_modelo_y_nada_mas() {
+        let o = |s: &str| Claude.opciones(&s.split(' ').map(String::from).collect::<Vec<_>>()).join(" ");
+        assert_eq!(o("claude --model opus --dangerously-skip-permissions -n jefe-dash /jefe dash"), "--model opus --dangerously-skip-permissions");
+        assert_eq!(o("claude --permission-mode=plan --resume 1c8b06de-2097-4c66-b3d8-af9334826731 --mcp-config x.json"), "--permission-mode=plan");
+        // Detrás de `--` va el primer mensaje, diga lo que diga; y una opción sin su valor no se repite.
+        assert_eq!(o("claude -n x -- --dangerously-skip-permissions"), "");
+        assert_eq!(o("claude --model --dangerously-skip-permissions"), "--dangerously-skip-permissions");
     }
 }
