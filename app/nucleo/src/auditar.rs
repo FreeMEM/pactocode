@@ -181,7 +181,7 @@ fn secretos(raiz: &Path, ficheros: &[PathBuf], mapa: &Mapa, git: &mut Git) -> Ve
         if fs::metadata(f).map(|m| m.len() > MAX_BYTES).unwrap_or(true) {
             continue;
         }
-        let Ok(texto) = fs::read_to_string(f) else { continue };
+        let Ok(texto) = crate::leer_codigo(f) else { continue };
         for (n, l) in texto.lines().enumerate() {
             // En Rust las pruebas van en el mismo fichero: desde #[cfg(test)] solo hay valores inventados.
             if ext == "rs" && l.trim_start().starts_with("#[cfg(test)]") {
@@ -272,7 +272,7 @@ fn muertos(raiz: &Path, m: &Value) -> Vec<Value> {
         if ext != "dash" && ext != "py" {
             continue;
         }
-        let Ok(texto) = fs::read_to_string(&f) else { continue };
+        let Ok(texto) = crate::leer_codigo(&f) else { continue };
         // Una app de Django se carga por su nombre en INSTALLED_APPS, no con import.
         if f.parent().is_some_and(|d| d.join("apps.py").exists()) || f.file_name().is_some_and(|n| n == "apps.py") {
             continue;
@@ -509,6 +509,21 @@ mod pruebas {
         assert_eq!(s[0]["codigo"].as_array().unwrap().len(), 1, "{s:?}");
         assert_eq!(s[0]["codigo"][0]["ruta"], "src/lib.rs");
         assert_eq!(s[0]["codigo"][0]["linea"], 1);
+    }
+
+    #[test]
+    fn mira_lo_que_no_esta_en_utf8_y_no_los_binarios() {
+        let dir = std::env::temp_dir().join(format!("pactocode-auditar-latin1-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/viejo.php"), b"// conexi\xf3n\nAPI_KEY = \"q8Zr2LmP0vX7tKw9\"\n").unwrap();
+        fs::write(dir.join("src/binario.php"), b"\0\xf3\nAPI_KEY = \"z7Yx6WvU5tSr4QpO\"\n").unwrap();
+        let m = json!({"piezas": [{"id": "src", "tipo": "modulo", "codigo": [{"ruta": "src", "linea": 1}]}], "conexiones": []});
+        let h = auditar(&dir, &m);
+        let _ = fs::remove_dir_all(&dir);
+        let s: Vec<&Value> = h.iter().filter(|x| x["tipo"] == "seguridad").collect();
+        assert_eq!(s.len(), 1, "{h:?}");
+        assert_eq!((&s[0]["codigo"][0]["ruta"], &s[0]["codigo"][0]["linea"]), (&json!("src/viejo.php"), &json!(2)));
     }
 
     #[test]

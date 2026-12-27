@@ -156,7 +156,7 @@ pub fn frescura(m: &Value, hecho: Option<std::time::SystemTime>) -> Option<Value
                 piezas_tocadas.extend(ps);
             }
             Some(f) if f.is_file() => {
-                let n = *lineas.entry(f.clone()).or_insert_with(|| fs::read_to_string(&f).map(|t| t.lines().count()).unwrap_or(0));
+                let n = *lineas.entry(f.clone()).or_insert_with(|| crate::leer_codigo(&f).map(|t| t.lines().count()).unwrap_or(0));
                 if l > n.max(1) {
                     fuera.push(format!("{r}:{l} (tiene {n} líneas)"));
                     piezas_tocadas.extend(ps.iter().cloned());
@@ -293,6 +293,18 @@ mod pruebas {
         let r = json!({"sistema": {"fuente": {"ruta": d.to_string_lossy()}}, "piezas": [{"id": "a", "nombre": "A"}],
             "recorridos": [{"id": "r", "pasos": [{"de": "a", "a": "a", "codigo": {"ruta": "src/nada.py", "linea": 9}}]}]});
         assert_eq!(frescura(&r, None).unwrap()["rotas"], json!(["src/nada.py:9"]));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn un_fichero_que_no_esta_en_utf8_tiene_sus_lineas() {
+        let d = std::env::temp_dir().join(format!("pc-latin1-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("a.c"), b"/* cami\xf3n */\nint a;\nint b;\n").unwrap();
+        let m = json!({"sistema": {"fuente": {"ruta": d.to_string_lossy()}},
+            "piezas": [{"id": "a", "nombre": "A", "codigo": [{"ruta": "a.c", "linea": 3}, {"ruta": "a.c", "linea": 4}]}]});
+        assert_eq!(frescura(&m, None).unwrap()["fuera"], json!(["a.c:4 (tiene 3 líneas)"]));
         let _ = fs::remove_dir_all(&d);
     }
 
