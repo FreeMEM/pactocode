@@ -69,6 +69,17 @@ pub fn ficheros(carpeta: &Path) -> Vec<PathBuf> {
     v
 }
 
+/// El texto de un fichero de código, esté o no en UTF-8: un C viejo en ISO-8859-1 tiene las mismas líneas, y con
+/// `read_to_string` parecía vacío. Las letras que no se entienden salen como el signo de sustitución. Lo que lleva un
+/// byte 0 es binario y sigue siendo un error.
+pub fn leer_codigo(ruta: &Path) -> io::Result<String> {
+    let b = fs::read(ruta)?;
+    if b.contains(&0) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "no es un fichero de texto"));
+    }
+    Ok(String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
+}
+
 pub fn leer(ruta: &Path) -> Result<Value, String> {
     let texto = fs::read_to_string(ruta).map_err(|e| format!("no se puede leer: {e}"))?;
     serde_json::from_str(&texto).map_err(|e| format!("no se puede leer: {e}"))
