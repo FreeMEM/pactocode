@@ -7,9 +7,9 @@
 // Sale con 0 si pasa, 1 si falla, 2 si no puede.
 import {spawn, execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import {alCortar, carpetaTemporal} from './probar-temporal.mjs';
 
 const DIR = path.dirname(new URL(import.meta.url).pathname);
 const EXE = path.join(DIR, 'app/target/debug/pactocode');
@@ -22,7 +22,7 @@ const CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-b
 if (!CHROME) noSePuede('no hay Chrome ni Chromium');
 if (typeof WebSocket === 'undefined') noSePuede('este node no trae WebSocket (hace falta node 22 o más)');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-avisos-'));
+const tmp = carpetaTemporal('avisos');
 const datos = path.join(tmp, 'datos');
 fs.mkdirSync(path.join(datos, 'modelos'), {recursive: true});
 // Dos proyectos, uno dentro del otro (como pacto y pactocode), y otro aparte (como Tachyon).
@@ -47,6 +47,7 @@ const cerrar = code => {
   setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
 };
 process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
+alCortar(cerrar);
 const listo = async () => { for (let i = 0; i < 80; i++) { try { await fetch(U + '/api/terminales'); return; } catch { await espera(100); } } };
 await listo();
 

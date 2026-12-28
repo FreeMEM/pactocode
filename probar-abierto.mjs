@@ -5,9 +5,9 @@
 // Uso: node pactocode/probar-abierto.mjs [captura.png]   (antes: cargo build en app/). Sale con 0, 1 (falla) o 2 (no puede).
 import {spawn, execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import {alCortar, carpetaTemporal} from './probar-temporal.mjs';
 
 const DIR = path.dirname(new URL(import.meta.url).pathname);
 const EXE = path.join(DIR, 'app/target/debug/pactocode');
@@ -20,7 +20,7 @@ const CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-b
 if (!CHROME) noSePuede('no hay Chrome ni Chromium');
 if (typeof WebSocket === 'undefined') noSePuede('este node no trae WebSocket (hace falta node 22 o más)');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-abierto-'));
+const tmp = carpetaTemporal('abierto');
 const datos = path.join(tmp, 'datos'), bin = path.join(tmp, 'bin'), repo = path.join(tmp, 'repo');
 for (const d of [datos, bin, repo, path.join(datos, 'modelos')]) fs.mkdirSync(d, {recursive: true});
 // El proyecto: main y siete trabajos, cada uno en su carpeta, con fechas de hace meses.
@@ -78,6 +78,7 @@ const cerrar = code => {
   setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
 };
 process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
+alCortar(cerrar);
 
 for (let i = 0; i < 50; i++) { try { await fetch(U + '/api/terminales'); break; } catch { await espera(100); } }
 

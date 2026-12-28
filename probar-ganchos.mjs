@@ -6,16 +6,16 @@
 // app/). Sale con 0 si pasa, 1 si falla, 2 si no puede.
 import {spawn, execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import {alCortar, carpetaTemporal} from './probar-temporal.mjs';
 
 const DIR = path.dirname(new URL(import.meta.url).pathname);
 const EXE = path.join(DIR, 'app/target/debug/pactocode');
 const espera = ms => new Promise(r => setTimeout(r, ms));
 if (!fs.existsSync(EXE)) { console.log('sin probar: falta app/target/debug/pactocode (cargo build en app/)'); process.exit(2); }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-ganchos-'));
+const tmp = carpetaTemporal('ganchos');
 const datos = path.join(tmp, 'datos'), bin = path.join(tmp, 'bin'), casa = path.join(tmp, 'casa'), repo = path.join(casa, 'repo');
 for (const d of [path.join(datos, 'modelos'), bin, repo]) fs.mkdirSync(d, {recursive: true});
 execFileSync('git', ['init', '-q', '-b', 'trabajo', repo]);
@@ -37,6 +37,7 @@ const U = `http://127.0.0.1:${PUERTO}`;
 const srv = spawn(EXE, ['--servidor'], {env: {...process.env, HOME: casa, PATH: `${bin}:${process.env.PATH}`, PACTOCODE_DATOS: datos, PACTOCODE_PUERTO: String(PUERTO), PACTOCODE_DIR: DIR}, stdio: 'ignore'});
 const cerrar = code => { try { srv.kill(); } catch {} setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500); };
 process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
+alCortar(cerrar);
 const api = (r, cuerpo) => fetch(U + r, {method: 'POST', headers: {'Content-Type': 'application/json', Origin: U}, body: JSON.stringify(cuerpo)})
   .then(async x => ({status: x.status, ...(await x.json().catch(() => ({})))}));
 for (let i = 0; i < 80; i++) { try { await fetch(U + '/api/terminales'); break; } catch { await espera(100); } }
