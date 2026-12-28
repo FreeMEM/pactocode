@@ -369,12 +369,21 @@ impl Estado {
         })
     }
 
+    /// Las peticiones por hacer. Es lo que pregunta cada sesión de Claude conectada más de una vez por segundo
+    /// (`mcp::avisar`): sin las ya hechas ni el resto del estado, que son cientos de KB.
+    pub fn pendientes(&self) -> Vec<Value> {
+        self.peticiones.lock().unwrap().iter().filter(|p| p["estado"] == "pendiente").cloned().collect()
+    }
+
     /// Las sesiones de Claude que tienen el MCP de PactoCode y han dado señales en los últimos 30 s.
     pub fn conectadas(&self) -> Value {
         let ahora = ts();
-        let mut l = self.latidos.lock().unwrap();
-        l.retain(|pid, (t, _)| ahora.saturating_sub(*t) < 30 && std::path::Path::new(&format!("/proc/{pid}")).exists());
-        let mut v: Vec<Value> = l.keys().filter_map(|pid| crate::agentes::sesion_de(*pid)).collect();
+        let pids: Vec<u32> = {
+            let mut l = self.latidos.lock().unwrap();
+            l.retain(|pid, (t, _)| ahora.saturating_sub(*t) < 30 && std::path::Path::new(&format!("/proc/{pid}")).exists());
+            l.keys().copied().collect()
+        };
+        let mut v: Vec<Value> = crate::agentes::sesiones_de(&pids).into_values().collect();
         v.sort_by_key(|x| x["pid"].as_u64());
         json!(v)
     }
@@ -407,10 +416,10 @@ impl Estado {
             return;
         }
         let ahora = ts() as f64;
-        let mut estado: HashMap<u64, Option<String>> = HashMap::new();
+        let pids: Vec<u32> = recogidas.iter().map(|(_, pid, _)| *pid as u32).collect();
+        let sesiones = crate::agentes::sesiones_de(&pids);
         let soltar: Vec<u64> = recogidas.into_iter().filter(|(_, pid, t)| {
-            let est = estado.entry(*pid).or_insert_with(|| crate::agentes::sesion_de(*pid as u32).and_then(|s| s["estado"].as_str().map(String::from)));
-            match est.as_deref() {
+            match sesiones.get(&(*pid as u32)).and_then(|s| s["estado"].as_str()) {
                 None => true,
                 Some("esperando") => ahora - t > 900.0,
                 Some(_) => false,
@@ -901,6 +910,13 @@ async fn estado(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
         v["sin_carpeta"] = json!(sin);
     }
     sin_cache(Json(v))
+}
+
+async fn pendientes(State(e): State<Arc<Estado>>, h: HeaderMap) -> Response {
+    if !propia(&e, &h) || h.contains_key("x-pactocode-aparato") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    sin_cache(Json(json!({"peticiones": e.pendientes()})))
 }
 
 async fn sugerencias(State(e): State<Arc<Estado>>, h: HeaderMap, q: axum::extract::Query<HashMap<String, String>>) -> Response {
@@ -1618,6 +1634,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/icono-512.png", get(icono512))
         .route("/api/modelos", get(modelos))
         .route("/api/estado", get(estado))
+        .route("/api/pendientes", get(pendientes))
         .route("/api/terminales", get(terminales))
         .route("/api/barras", get(barras))
         .route("/api/avisos", get(avisos))
@@ -1797,6 +1814,17 @@ mod pruebas_senales {
         assert_eq!(l.as_array().unwrap().len(), 200);
         assert_eq!(l[0]["texto"], "n5");
         assert_eq!(l[199]["texto"], "n204");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn pendientes_no_lleva_las_hechas() {
+        let (e, d) = estado("pendientes");
+        let a = e.pedir(json!({"sis": "tachyon", "texto": "una"}));
+        let b = e.pedir(json!({"sis": "tachyon", "texto": "otra"}));
+        e.resolver(a, "hecho").unwrap();
+        assert_eq!(e.pendientes().iter().map(|p| p["id"].as_u64()).collect::<Vec<_>>(), [Some(b)]);
+        assert_eq!(e.estado()["peticiones"].as_array().unwrap().len(), 2, "la pantalla sigue viendo todas");
         let _ = std::fs::remove_dir_all(d);
     }
 
