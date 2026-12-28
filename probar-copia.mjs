@@ -9,9 +9,9 @@
 // Uso: node pactocode/probar-copia.mjs   (antes: cargo build en app/). Sale con 0 si pasa, 1 si falla, 2 si no puede.
 import {spawn, execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import {alCortar, carpetaTemporal} from './probar-temporal.mjs';
 
 const DIR = path.dirname(new URL(import.meta.url).pathname);
 const EXE = path.join(DIR, 'app/target/debug/pactocode');
@@ -24,7 +24,7 @@ const CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-b
 if (!CHROME) noSePuede('no hay Chrome ni Chromium');
 if (typeof WebSocket === 'undefined') noSePuede('este node no trae WebSocket (hace falta node 22 o más)');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-copia-'));
+const tmp = carpetaTemporal('copia');
 const datos = path.join(tmp, 'datos'), remoto = path.join(tmp, 'origen.git'), otra = path.join(tmp, 'otra'), copia = path.join(tmp, 'copia');
 fs.mkdirSync(path.join(datos, 'modelos'), {recursive: true});
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], {encoding: 'utf8', env: {...process.env, GIT_AUTHOR_NAME: 'p', GIT_AUTHOR_EMAIL: 'p@p', GIT_COMMITTER_NAME: 'p', GIT_COMMITTER_EMAIL: 'p@p'}}).trim();
@@ -59,6 +59,7 @@ const cerrar = code => {
   setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
 };
 process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
+alCortar(cerrar);
 for (let i = 0; i < 50; i++) { try { await fetch(U + '/api/terminales'); break; } catch { await espera(100); } }
 
 let puerto;

@@ -7,9 +7,9 @@
 // Uso: node pactocode/probar-agentes.mjs   (antes: cargo build en app/). Sale con 0 si pasa, 1 si falla, 2 si no puede.
 import {spawn, execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import {alCortar, carpetaTemporal} from './probar-temporal.mjs';
 
 const DIR = path.dirname(new URL(import.meta.url).pathname);
 const EXE = path.join(DIR, 'app/target/debug/pactocode');
@@ -22,7 +22,7 @@ const CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-b
 if (!CHROME) noSePuede('no hay Chrome ni Chromium');
 if (typeof WebSocket === 'undefined') noSePuede('este node no trae WebSocket (hace falta node 22 o más)');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-agentes-'));
+const tmp = carpetaTemporal('agentes');
 const datos = path.join(tmp, 'datos'), bin = path.join(tmp, 'bin');
 fs.mkdirSync(datos); fs.mkdirSync(bin);
 // Agentes de mentira: apuntan con qué los lanzaron y se quedan esperando, como uno de verdad.
@@ -48,6 +48,7 @@ const cerrar = code => {
   setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
 };
 process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
+alCortar(cerrar);
 
 const api = (r, cuerpo) => fetch(U + r, cuerpo === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', Origin: U}, body: JSON.stringify(cuerpo)}).then(x => x.json());
 for (let i = 0; i < 50; i++) { try { await fetch(U + '/api/terminales'); break; } catch { await espera(100); } }

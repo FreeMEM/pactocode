@@ -8,9 +8,9 @@
 // Sale con 0 si pasa, 1 si falla, 2 si no puede.
 import {spawn, execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import {alCortar, carpetaTemporal} from './probar-temporal.mjs';
 
 const DIR = path.dirname(new URL(import.meta.url).pathname);
 const EXE = process.env.PACTOCODE_EXE || path.join(DIR, 'app/target/debug/pactocode');
@@ -23,7 +23,7 @@ const CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-b
 if (!CHROME) noSePuede('no hay Chrome ni Chromium');
 if (typeof WebSocket === 'undefined') noSePuede('este node no trae WebSocket (hace falta node 22 o más)');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pactocode-consolas-'));
+const tmp = carpetaTemporal('consolas');
 const datos = path.join(tmp, 'datos'), bin = path.join(tmp, 'bin'), tams = path.join(tmp, 'tams');
 fs.mkdirSync(datos); fs.mkdirSync(bin); fs.mkdirSync(tams);
 // Un codex de mentira: apunta "filas columnas" al arrancar y con cada SIGWINCH, en un fichero por proceso.
@@ -55,6 +55,7 @@ const cerrar = code => {
   setTimeout(() => { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 5}); process.exit(code); }, 500);
 };
 process.on('uncaughtException', e => { console.log('FALLA  la prueba se rompió: ' + (e.stack || e)); cerrar(1); });
+alCortar(cerrar);
 
 for (let i = 0; i < 50; i++) { try { await fetch(U + '/api/terminales'); break; } catch { await espera(100); } }
 let puerto;
