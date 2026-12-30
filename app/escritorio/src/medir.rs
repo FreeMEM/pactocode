@@ -126,11 +126,11 @@ pub fn medir(base: &Path, puerto: u16, proyecto: &Path, veces: usize) -> Result<
     m["mediciones"] = Value::Array(med);
     // Bajo carga: lo que aguanta el servidor, medido; y lo que recibe, sacado del código. Cada sesión de Claude con el
     // MCP en modo remoto pregunta por las peticiones cada 0,8 s (mcp.rs, avisar); la página no sondea: usa el canal.
-    let cap = capacidad(puerto, "/api/estado", 2.0);
-    println!("servidor: aguanta {cap} peticiones/s en GET /api/estado (8 clientes, 2 s)");
+    let cap = capacidad(puerto, "/api/pendientes", 2.0);
+    println!("servidor: aguanta {cap} peticiones/s en GET /api/pendientes (8 clientes, 2 s)");
     if let Some(p) = m["piezas"].as_array_mut().and_then(|l| l.iter_mut().find(|p| p["id"] == "servidor")) {
         p["carga"] = json!({"capacidad": cap, "trafico": 1.25, "unidad": "peticiones/s", "origen": "traza", "cuando": cuando,
-            "como": format!("Capacidad medida: GET /api/estado con 8 clientes a la vez durante 2 s. Tráfico: una sesión de Claude con el MCP pregunta cada 0,8 s (mcp.rs, avisar)."),
+            "como": format!("Capacidad medida: GET /api/pendientes con 8 clientes a la vez durante 2 s. Tráfico: una sesión de Claude con el MCP pregunta cada 0,8 s (mcp.rs, avisar)."),
             "codigo": [{"fichero": "app/escritorio/src/mcp.rs", "linea": 392}]});
     }
     let errores = nucleo::validar(&nucleo::fusionar(&m, f.parent().unwrap()));

@@ -34,7 +34,7 @@ trap apunta WINCH
 apunta
 echo "codex de prueba"
 echo "antes: ${tmp}/vieja.png"
-while :; do if [ -f "${tmp}/decir" ]; then cat "${tmp}/decir"; rm "${tmp}/decir"; fi; sleep 0.1; done
+while :; do if [ -f "${tmp}/decir-$$" ]; then cat "${tmp}/decir-$$"; rm "${tmp}/decir-$$"; fi; if [ -f "${tmp}/decir" ]; then cat "${tmp}/decir"; rm "${tmp}/decir"; fi; sleep 0.1; done
 `, {mode: 0o755});
 const libre = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const PUERTO = await libre(), U = `http://127.0.0.1:${PUERTO}`;
@@ -136,6 +136,31 @@ t = tamanos();
 comprobar(otra?.visible[1] < vista?.visible[1], 'la que se ve se estrecha con la ventana', JSON.stringify(otra?.visible));
 comprobar(JSON.stringify(ultimo(t[0])) === JSON.stringify(otra?.visible), 'y su PTY también', JSON.stringify(t.map(ultimo)));
 comprobar(JSON.stringify(otra?.oculta) === JSON.stringify(ultimo(t[1])), 'la oculta sigue con el tamaño de su PTY', `oculta ${JSON.stringify(otra?.oculta)}, PTY ${JSON.stringify(ultimo(t[1]))}`);
+
+// 4 bis. La que no se ve guarda lo que le llega y lo interpreta entero, y en orden, al enseñarla.
+const pids = fs.readdirSync(tams).sort((a, b) => a - b), idVista = vista.idOculta; // ahora se ve Codex 1
+const idOtra = await ev(`Object.keys(TERMS).find(i => i !== ${JSON.stringify(idVista)})`);
+const decirA = (pid, t) => { fs.writeFileSync(path.join(tmp, 'aparte'), t); fs.renameSync(path.join(tmp, 'aparte'), path.join(tmp, 'decir-' + pid)); };
+const texto = id => `(() => { const b = TERMS[${JSON.stringify(id)}].term.buffer.active; return [...Array(b.length).keys()].map(y => b.getLine(y).translateToString(true)).join('\\n'); })()`;
+const enCola = `new TextDecoder().decode(new Uint8Array(TERMS[${JSON.stringify(idOtra)}].cola.flatMap(b => [...b])))`;
+decirA(pids[1], 'oculta-uno ñ\n');
+comprobar(!!await hasta(`${enCola}.includes('oculta-uno ñ')`, 3000), 'lo que escribe la oculta se guarda');
+decirA(pids[1], 'oculta-dos\n');
+await hasta(`${enCola}.includes('oculta-dos')`, 3000);
+comprobar(!(await ev(texto(idOtra))).includes('oculta-'), 'sin interpretarlo mientras no se ve');
+decirA(pids[0], 'a la vista\n');
+comprobar(!!await hasta(`${texto(idVista)}.includes('a la vista') && !TERMS[${JSON.stringify(idVista)}].cola.length`, 3000), 'la que se ve no guarda nada');
+await ev(`document.querySelector('[data-cons="${idOtra}"]').click()`);
+comprobar(!!await hasta(`/oculta-uno ñ\\n+oculta-dos/.test(${texto(idOtra)}) && !TERMS[${JSON.stringify(idOtra)}].cola.length`, 3000), 'al enseñarla sale todo, en orden');
+await espera(500);
+await ev(`document.querySelector('[data-cons="${idVista}"]').click()`);
+await espera(500);
+decirA(pids[1], 'oculta-tres\n');
+await hasta(`${enCola}.includes('oculta-tres')`, 3000);
+decirA(pids[1], 'pregunta\x1b[6n\n');
+comprobar(!!await hasta(`document.querySelector('[data-term="${idOtra}"]').hidden && /oculta-tres\\n+pregunta/.test(${texto(idOtra)})`, 3000), 'si pregunta algo a la terminal, se interpreta aunque no se vea');
+// Directo a la página: pasando por la consola, se llevaría por delante lo que miran las pruebas de abajo.
+comprobar(await ev(`(() => { const x = TERMS[${JSON.stringify(idOtra)}]; for (let i = 0; i < 70; i++) escribirCons(x, new Uint8Array(16384).fill(120)); return x.pesa > 0 && x.pesa <= 1 << 20; })()`), 'y lo guardado no crece sin límite');
 
 // 5. Imágenes: la ruta de una captura que escribe el agente sale en miniatura a la derecha de su línea.
 // CAPTURA=fichero.png guarda cómo se ve, con esa misma imagen de muestra (MUESTRA=imagen.png).

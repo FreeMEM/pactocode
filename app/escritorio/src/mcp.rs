@@ -915,9 +915,11 @@ fn avisar(e: Arc<Estado>, listo: Arc<std::sync::atomic::AtomicBool>) {
                 continue;
             }
             let ps: Vec<Value> = if e.remoto() {
-                http(e.puerto, "GET", "/api/estado", None).ok().flatten().and_then(|v| v["peticiones"].as_array().cloned()).unwrap_or_default()
+                // Un PactoCode anterior no tiene /api/pendientes: entonces, del estado entero.
+                http(e.puerto, "GET", "/api/pendientes", None).or_else(|_| http(e.puerto, "GET", "/api/estado", None))
+                    .ok().flatten().and_then(|v| v["peticiones"].as_array().cloned()).unwrap_or_default()
             } else {
-                e.peticiones.lock().unwrap().clone()
+                e.pendientes()
             };
             for p in ps.iter().filter(|p| p["estado"] == "pendiente") {
                 let Some(id) = p["id"].as_u64() else { continue };

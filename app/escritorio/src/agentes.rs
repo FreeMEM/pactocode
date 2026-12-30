@@ -102,10 +102,24 @@ fn de_area(carpeta: &str, a: &Area) -> bool {
 
 /// Nombre, estado y carpeta de la sesión de Claude Code con ese proceso, si está viva.
 pub(crate) fn sesion_de(pid: u32) -> Option<Value> {
-    sesiones().into_iter().find(|s| s.pid == pid as u64).map(|s| {
+    sesiones_de(&[pid]).remove(&pid)
+}
+
+/// Lo mismo de varios procesos, con una sola lectura de los ficheros de sesión. Para más de uno, siempre esta: preguntar
+/// uno a uno los relee todos cada vez, y cada sesión conectada hace que se pregunte por todas más de una vez por segundo.
+pub(crate) fn sesiones_de(pids: &[u32]) -> HashMap<u32, Value> {
+    if pids.is_empty() {
+        return HashMap::new();
+    }
+    elegir(sesiones(), pids)
+}
+
+fn elegir(sesiones: Vec<Sesion>, pids: &[u32]) -> HashMap<u32, Value> {
+    sesiones.into_iter().filter_map(|s| {
+        let pid = u32::try_from(s.pid).ok().filter(|p| pids.contains(p))?;
         let estado = match s.estado.as_str() { "busy" => "trabajando", "idle" => "esperando", "shell" => "en la terminal", e => e };
-        json!({"pid": pid, "nombre": s.nombre, "estado": estado, "carpeta": s.carpeta})
-    })
+        Some((pid, json!({"pid": pid, "nombre": s.nombre, "estado": estado, "carpeta": s.carpeta})))
+    }).collect()
 }
 
 /// Las cuentas de Claude Code de esta máquina: "desarrollo" (`~/.claude`) y una por cada `~/.claude-NOMBRE`.
@@ -829,6 +843,16 @@ mod tests {
         let m = modelo();
         println!("muestras={n} p50_ms={:.1} p95_ms={:.1} max_ms={:.1} piezas={} sesiones={}", ms[n / 2], ms[n * 95 / 100], ms[n - 1],
             m["piezas"].as_array().map_or(0, |a| a.len()), m["sesiones"].as_array().map_or(0, |a| a.len()));
+    }
+
+    #[test]
+    fn varias_sesiones_de_una_vez() {
+        let s = |pid: u64, nombre: &str, estado: &str| Sesion { pid, nombre: nombre.into(), estado: estado.into(), carpeta: "/p".into(), cuenta: "desarrollo".into(),
+            id: String::new(), desde: 0.0, interactiva: true, arranque: None };
+        let v = elegir(vec![s(7, "a", "busy"), s(8, "b", "idle"), s(9, "c", "shell")], &[9, 7, 5]);
+        assert_eq!(v.len(), 2, "ni la que no se pide ni la que no está: {v:?}");
+        assert_eq!(v[&7], json!({"pid": 7, "nombre": "a", "estado": "trabajando", "carpeta": "/p"}));
+        assert_eq!(v[&9]["estado"], "en la terminal");
     }
 
     #[test]
