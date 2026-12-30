@@ -4166,7 +4166,30 @@ let tamArea = null;
 const tamDe = id => (S.cons || []).find(t => t.id === Number(id))?.tam || tamArea;
 function aTamReal(id) {
   const x = TERMS[id]; if (!x || (!x.el.hidden && x.el.offsetWidth)) return;
-  const c = tamDe(id); if (c && (x.term.cols !== c[0] || x.term.rows !== c[1])) x.term.resize(c[0], c[1]);
+  const c = tamDe(id); if (!c || (x.term.cols === c[0] && x.term.rows === c[1])) return;
+  // Lo guardado se escribió para el tamaño de antes: se pinta con él y luego se cambia.
+  if (x.cola.length) return vaciarCola(x, () => aTamReal(id));
+  x.term.resize(c[0], c[1]);
+}
+/* Una consola que no se ve guarda en crudo lo que le llega y lo interpreta de una vez al enseñarla: cada Claude que
+   trabaja repinta unas diez veces por segundo, y con muchas consolas abiertas eso era un gasto continuo para nada. No
+   se tira nada: si lo guardado pasa de RETIENE, se interpreta y se empieza de cero. Y si el programa pregunta algo a la
+   terminal (dónde está el cursor, qué colores tiene), no se guarda: espera la respuesta. */
+const RETIENE = 1 << 20;
+const PREGUNTA = /\x1b(?:\[[?>=]?[\d;]*[cn]|\[>\d*q|\[\??[\d;]*\$p|\[\?u|\[(?:1[1-9]|2[01])(?:;\d+)*t|\][\d;]+;\?|P[+$]q)/;
+const seVeCons = x => !x.el.hidden && !$('#cons').hidden;
+function escribirCons(x, d) {
+  const b = typeof d === 'string' ? new TextEncoder().encode(d) : new Uint8Array(d);
+  const ya = seVeCons(x) || PREGUNTA.test(new TextDecoder('latin1').decode(b));
+  if (ya && !x.cola.length) return x.term.write(b);
+  x.cola.push(b); x.pesa += b.length;
+  if (ya || x.pesa > RETIENE) vaciarCola(x);
+}
+function vaciarCola(x, luego) {
+  if (!x.cola.length) return luego?.();
+  const todo = new Uint8Array(x.pesa); let i = 0;
+  for (const b of x.cola) { todo.set(b, i); i += b.length; }
+  x.cola = []; x.pesa = 0; x.term.write(todo, luego);
 }
 /* Al conectar llega antes lo que ya había en pantalla, en bruto: es lo último que escribió el programa, no su pantalla
    entera, y puede venir de otro ancho. La primera vez que la consola se ve con su tamaño de verdad tras cada conexión,
@@ -4192,7 +4215,7 @@ function enchufar(t) {
     }}});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const c0 = t.tam || tamArea; if (c0) term.resize(c0[0], c0[1]);
-  const x = {term, fit, ws: null, el, tam: null};
+  const x = {term, fit, ws: null, el, tam: null, cola: [], pesa: 0};
   let porRepintar = false;
   const tam = x.tam = () => {
     if (el.hidden || !el.offsetWidth) return aTamReal(t.id);
@@ -4211,11 +4234,11 @@ function enchufar(t) {
     if (TERMS[t.id] !== x) return;
     const ws = x.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/ws?id=${t.id}`); ws.binaryType = 'arraybuffer';
     let abierta = false;
-    ws.onopen = () => { abierta = true; if (avisada || intento) term.reset(); intento = 0; avisada = false; porRepintar = true; tam(); };
-    ws.onmessage = ev => term.write(typeof ev.data === 'string' ? ev.data : new Uint8Array(ev.data));
+    ws.onopen = () => { abierta = true; if (avisada || intento) { x.cola = []; x.pesa = 0; term.reset(); } intento = 0; avisada = false; porRepintar = true; tam(); };
+    ws.onmessage = ev => escribirCons(x, ev.data);
     ws.onclose = () => {
       if (TERMS[t.id] !== x || x.ws !== ws) return;
-      if (abierta && !avisada) { term.write('\r\n\x1b[2m[desconectada de PactoCode: reconectando…]\x1b[0m\r\n'); avisada = true; }
+      if (abierta && !avisada) { escribirCons(x, '\r\n\x1b[2m[desconectada de PactoCode: reconectando…]\x1b[0m\r\n'); avisada = true; }
       setTimeout(conectar, Math.min(500 * 2 ** intento++, 5000));
     };
   };
@@ -4577,7 +4600,7 @@ function pintarCons() {
   cargarXterm().then(() => {
     mias.forEach(t => enchufar(t));
     Object.entries(TERMS).forEach(([id, x]) => { x.el.hidden = Number(id) !== act; aTamReal(id); });
-    const x = TERMS[act]; if (x) { requestAnimationFrame(() => { x.tam(); x.term.focus(); }); }
+    const x = TERMS[act]; if (x) vaciarCola(x, () => requestAnimationFrame(() => { x.tam(); x.term.focus(); }));
     pintarBarra();
   }).catch(err => toast(err.message, 'Consolas'));
 }
