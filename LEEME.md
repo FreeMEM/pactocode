@@ -45,4 +45,4 @@ Los proyectos abiertos se guardan en `~/.local/share/pactocode/modelos` (`PACTOC
 
 ## Licencia
 
-Con doble licencia, a tu elección: [MIT](LICENSE-MIT) o [Apache 2.0](LICENSE-APACHE). `app/escritorio/vendor/` incluye xterm.js, con su propia licencia MIT ([LICENSE-xterm](app/escritorio/vendor/LICENSE-xterm)).
+Con doble licencia, a tu elección: [MIT](LICENSE-MIT) o [Apache 2.0](LICENSE-APACHE). `app/escritorio/vendor/` incluye xterm.js y su complemento WebGL, con su propia licencia MIT ([LICENSE-xterm](app/escritorio/vendor/LICENSE-xterm), [LICENSE-xterm-webgl](app/escritorio/vendor/LICENSE-xterm-webgl)).

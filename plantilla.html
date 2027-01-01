@@ -3915,7 +3915,49 @@ function cargarXterm() {
   if (xtermListo) return xtermListo;
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/xterm.css'; document.head.appendChild(l);
   const js = src => new Promise((ok, mal) => { const x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.appendChild(x); });
-  return xtermListo = js('/xterm.js').then(() => js('/xterm-fit.js'));
+  return xtermListo = js('/xterm.js').then(() => js('/xterm-fit.js')).then(() => js('/xterm-webgl.js').catch(() => {}));
+}
+/* Las consolas se dibujan con la tarjeta gráfica (WebGL): la que se ve y las últimas que se vieron, hasta CON_GPU, para
+   que volver a una no espere a prepararla. No todas: un navegador deja unos 16 contextos WebGL por página y, al pasarse,
+   apaga el más viejo. Si no hay tarjeta (WebGL hecho por programa, que gasta más que la página), o si falla TOPE_GPU
+   veces seguidas, se queda el dibujo de siempre, con elementos de la página. Que no hay tarjeta lo dice el servidor, que
+   entonces da vacío /xterm-webgl.js, y aquí el nombre de quien dibuja, que WebKit esconde. */
+const TOPE_GPU = 3;
+let CON_GPU = 4, gpuFallos = 0, gpuCaida = 0, gpuHay = null, gpuTurno = 0;
+function hayGpu() {
+  if (gpuHay != null) return gpuHay;
+  try {
+    const g = document.createElement('canvas').getContext('webgl2', {failIfMajorPerformanceCaveat: true});
+    const i = g?.getExtension('WEBGL_debug_renderer_info'), quien = g ? String(g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER)) : '';
+    gpuHay = !!g && !/swiftshader|llvmpipe|softpipe|swrast|software|basic render/i.test(quien);
+    g?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch { gpuHay = false; }
+  return gpuHay;
+}
+function quitarGpu(x) { const g = x.gpu; x.gpu = null; try { g?.dispose(); } catch {} separarLetras(x); }
+/* La tarjeta pinta cada letra en un ancho de puntos enteros y el complemento lo redondea siempre hacia abajo: 7,8 se queda
+   en 7 y el texto sale apretado. Si le falta medio punto o más, se le da un punto de separación. */
+function separarLetras(x) {
+  const a = x.gpu ? x.letra * devicePixelRatio : 0, s = a - Math.floor(a) >= .5 ? 1 : 0;
+  if (x.term.options.letterSpacing !== s) x.term.options.letterSpacing = s;
+}
+// Una caída de la tarjeta las tira todas a la vez: cuenta por una. Y si la anterior fue hace rato (al suspender el equipo,
+// por ejemplo), se vuelve a contar desde el principio.
+function caeGpu() {
+  const t = Date.now(); if (t - gpuCaida < 1000) return;
+  gpuFallos = t - gpuCaida < 600000 ? gpuFallos + 1 : 1; gpuCaida = t;
+}
+function ponerGpu(x) {
+  x.turno = ++gpuTurno;
+  if (!x.gpu && gpuFallos < TOPE_GPU && window.WebglAddon && hayGpu()) try {
+    const g = new WebglAddon.WebglAddon();
+    g.onContextLoss(() => { caeGpu(); if (x.gpu === g) { quitarGpu(x); x.tam(); } });
+    // Lo que mide una letra, con el dibujo de la página, que no redondea.
+    x.letra = x.el.querySelector('.xterm-screen').getBoundingClientRect().width / x.term.cols;
+    x.term.loadAddon(g); x.gpu = g; separarLetras(x);
+  } catch { gpuFallos = TOPE_GPU; }
+  // La que sobra la suelta después: así las letras ya dibujadas pasan de una a otra.
+  Object.values(TERMS).filter(y => y.gpu).sort((a, b) => b.turno - a.turno).slice(CON_GPU).forEach(quitarGpu);
 }
 /* Tildes y demás letras compuestas (tecla muerta, métodos de entrada). xterm.js, ante una tecla 229 (la que da
    WebKit, el motor de la ventana, con las teclas muertas y con ibus), compara su área de texto oculta antes y después
@@ -4241,11 +4283,11 @@ function enchufar(t) {
     }}});
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const c0 = t.tam || tamArea; if (c0) term.resize(c0[0], c0[1]);
-  const x = {term, fit, ws: null, el, tam: null, cola: [], pesa: 0};
+  const x = {term, fit, ws: null, el, tam: null, gpu: null, cola: [], pesa: 0};
   let porRepintar = false;
   const tam = x.tam = () => {
     if (el.hidden || !el.offsetWidth) return aTamReal(t.id);
-    try { fit.fit(); } catch {} tamArea = [term.cols, term.rows];
+    separarLetras(x); try { fit.fit(); } catch {} tamArea = [term.cols, term.rows];
     if (x.ws?.readyState !== 1) return;
     x.ws.send(JSON.stringify({tam: [term.cols, term.rows]}));
     if (porRepintar) { porRepintar = false; repintarCons(x.ws, term); }
@@ -4697,7 +4739,7 @@ function pintarCons() {
   cargarXterm().then(() => {
     mias.forEach(t => enchufar(t));
     Object.entries(TERMS).forEach(([id, x]) => { x.el.hidden = Number(id) !== act; aTamReal(id); });
-    const x = TERMS[act]; if (x) vaciarCola(x, () => requestAnimationFrame(() => { x.tam(); if (!focoEnTab()) x.term.focus(); }));
+    const x = TERMS[act]; if (x) vaciarCola(x, () => requestAnimationFrame(() => { ponerGpu(x); x.tam(); if (!focoEnTab()) x.term.focus(); }));
     pintarBarra();
   }).catch(err => toast(err.message, 'Consolas'));
 }

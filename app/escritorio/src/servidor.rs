@@ -1687,6 +1687,8 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminal/pegadas", get(terminal_pegadas))
         .route("/xterm.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/xterm.js")) }))
         .route("/xterm-fit.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../vendor/addon-fit.js")) }))
+        // Sin tarjeta gráfica de verdad va vacío, y las consolas se pintan con la página.
+        .route("/xterm-webgl.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], if crate::terminal::hay_tarjeta() { include_str!("../vendor/addon-webgl.js") } else { "" }) }))
         .route("/xterm.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../vendor/xterm.css")) }))
         .route("/api/eventos", get(eventos))
         .route("/api/seleccion", post(recibir))

@@ -66,5 +66,6 @@ cargo test -p pactocode-nucleo
 
 ## Licence
 
-[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your choice. `app/escritorio/vendor/` includes xterm.js, under its
-own MIT licence ([LICENSE-xterm](app/escritorio/vendor/LICENSE-xterm)).
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your choice. `app/escritorio/vendor/` includes xterm.js and its
+WebGL addon, under their own MIT licence ([LICENSE-xterm](app/escritorio/vendor/LICENSE-xterm),
+[LICENSE-xterm-webgl](app/escritorio/vendor/LICENSE-xterm-webgl)).
