@@ -1,7 +1,8 @@
 // Prueba en Chrome sin ventana fusionar un PR con un botón (cambio fusionar-con-boton): en Revisar, un cambio que es un
 // PR sin pruebas automáticas ofrece "Aprobar y fusionar el PR #99"; tras escribir el número, PactoCode lo fusiona con
 // `gh pr merge --merge --match-head-commit`, el cambio pasa a Aplicado, su problema a arreglado y queda en
-// fusiones.jsonl. Un PR que cambió desde que se vio no se fusiona, y el servidor exige el número escrito.
+// fusiones.jsonl. Un PR que cambió desde que se vio no se fusiona, y el servidor exige el número escrito. La cuenta activa
+// de gh ve el repositorio y no puede fusionar en él: se fusiona con la otra, que sí puede.
 // Arranca su propio PactoCode (app/target/debug/pactocode) en un puerto libre, con una carpeta de datos temporal, un
 // proyecto de prueba y un gh de mentira delante en el PATH: nunca llama a GitHub. Al acabar, lo cierra todo.
 // Uso: node pactocode/probar-fusionar.mjs   (antes: cargo build en app/). Sale con 0 si pasa, 1 si falla, 2 si no puede.
@@ -40,7 +41,8 @@ fs.writeFileSync(path.join(datos, 'modelos', 'prueba.json'), JSON.stringify({
     {id: 'pr98', titulo: 'El PR 98', estado: 'propuesto', pr: 'Prueba/repo#98', ref: 'rama98 · ddddddd', resumen: 'Otro PR de prueba.'}],
 }, null, 1));
 // gh de mentira: dos PR abiertos sin pruebas (#99 en A, #98 en B, pero GitHub dice que #98 ya está en C) y apunta cada
-// fusión en merges.txt.
+// fusión en merges.txt. De las dos cuentas, la activa ("otra") no puede fusionar, y a la que puede GitHub no le deja con
+// #97, por otra cosa.
 const PRS = JSON.stringify([99, 98].map(n => ({number: n, title: 'PR ' + n, author: {login: 'yo'}, headRefName: 'rama' + n, headRefOid: n === 99 ? A : B,
   baseRefName: 'main', createdAt: '2026-12-19T10:00:00Z', updatedAt: '2026-12-19T10:00:00Z', isDraft: false, url: 'https://github.com/Prueba/repo/pull/' + n,
   reviewDecision: '', files: [{path: 'a.txt'}], statusCheckRollup: []})));
@@ -48,13 +50,18 @@ const vista = (n, cabeza) => JSON.stringify({state: 'OPEN', isDraft: false, merg
 fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/bash
 a="$*"
 case "$a" in
-  "auth status"*) echo '{"hosts":{"github.com":[{"state":"success","active":true,"login":"yo"}]}}' ;;
+  "auth status"*) echo '{"hosts":{"github.com":[{"state":"success","active":true,"login":"otra"},{"state":"success","active":false,"login":"yo"}]}}' ;;
+  "auth token -u yo") echo llave-de-yo ;;
   "pr list"*"--state open"*) echo '${PRS}' ;;
   "pr list"*|"issue list"*|"run list"*) echo '[]' ;;
   "pr view 99"*mergeCommit*) echo '{"state":"MERGED","mergeCommit":{"oid":"${F}"}}' ;;
   "pr view 99"*) echo '${vista(99, A)}' ;;
   "pr view 98"*) echo '${vista(98, C)}' ;;
-  "pr merge"*) echo "$a" >> "${path.join(tmp, 'merges.txt')}" ;;
+  "pr view 97"*) echo '${vista(97, A)}' ;;
+  "pr merge"*)
+    if [ "$GH_TOKEN" != llave-de-yo ]; then echo 'GraphQL: otra does not have the correct permissions to execute \`MergePullRequest\` (mergePullRequest)' >&2; exit 1; fi
+    if [ "$3" = 97 ]; then echo 'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)' >&2; exit 1; fi
+    echo "$a" >> "${path.join(tmp, 'merges.txt')}" ;;
   "pr diff"*) echo '' ;;
   *) echo "gh de prueba: no sé $a" >&2; exit 1 ;;
 esac
@@ -63,7 +70,7 @@ const merges = () => { try { return fs.readFileSync(path.join(tmp, 'merges.txt')
 
 const libre = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const PUERTO = await libre(), U = `http://127.0.0.1:${PUERTO}`;
-const entorno = {...process.env, PATH: `${bin}:${process.env.PATH}`, PACTOCODE_DATOS: datos, PACTOCODE_PUERTO: String(PUERTO), PACTOCODE_DIR: DIR};
+const entorno = {...process.env, GH_TOKEN: '', PATH: `${bin}:${process.env.PATH}`, PACTOCODE_DATOS: datos, PACTOCODE_PUERTO: String(PUERTO), PACTOCODE_DIR: DIR};
 const srv = spawn(EXE, ['--servidor'], {env: entorno, stdio: 'ignore'});
 const perfil = path.join(tmp, 'chrome');
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], {stdio: 'ignore'});
@@ -113,6 +120,9 @@ comprobar(r.status === 400 && merges().length === 0, 'sin escribir 99, el servid
 r = await api('/api/fusionar', {sis: 'prueba', repo: 'Prueba/repo', numero: 98, cabeza: B, confirma: '98'});
 comprobar(r.status === 409 && /ha cambiado/.test(r.error || '') && merges().length === 0, 'el PR #98 cambió desde que se vio: no se fusiona', r.error);
 
+r = await api('/api/fusionar', {sis: 'prueba', repo: 'Prueba/repo', numero: 97, cabeza: A, confirma: '97'});
+comprobar(r.status === 409 && /Base branch was modified/.test(r.error || '') && merges().length === 0, 'si la cuenta que puede no lo consigue, dice por qué', r.error);
+
 r = await fetch(U + '/api/fusionar', {method: 'POST', headers: {'Content-Type': 'application/json', Origin: U, 'x-pactocode-aparato': 'movil'},
   body: JSON.stringify({sis: 'prueba', repo: 'Prueba/repo', numero: 99, cabeza: A, confirma: '99'})});
 comprobar(r.status === 403 && merges().length === 0, 'desde un aparato vinculado (el móvil) no se fusiona', String(r.status));
@@ -144,7 +154,7 @@ await ev(`(() => { const i = document.querySelector('#form-aprobar input'); i.va
 comprobar(!await ev(`document.querySelector('#form-aprobar [type=submit]').disabled`), 'con 99 escrito, "Fusionar" se enciende');
 await ev(`document.querySelector('#form-aprobar [type=submit]').click()`);
 for (let i = 0; i < 50 && !merges().length; i++) await espera(100);
-comprobar(merges().length === 1 && merges()[0] === `pr merge 99 -R Prueba/repo --merge --match-head-commit ${A}`, 'gh pr merge con commit de fusión y el commit que se vio', merges().join(' | '));
+comprobar(merges().length === 1 && merges()[0] === `pr merge 99 -R Prueba/repo --merge --match-head-commit ${A}`, 'la cuenta activa no puede y fusiona la otra: gh pr merge con commit de fusión y el commit que se vio', merges().join(' | '));
 const aplicado = await hasta(`(() => { const m = MOD.prueba; return m?.cambios.find(c => c.id === 'pr99')?.estado === 'aplicado'; })()`, 10000);
 const mo = modelo();
 comprobar(!!aplicado && mo.cambios[0].estado === 'aplicado', 'el cambio queda Aplicado en el modelo y en la pantalla');
