@@ -1,8 +1,9 @@
 //! GitHub de un sistema, solo para leer: pull requests abiertos (con las piezas que tocan), issues abiertas (con las
 //! piezas que nombran) y las últimas ejecuciones de despliegue. Usa `gh`, con la sesión que ya tenga la persona.
 //!
-//! Lo único que se escribe en GitHub desde aquí es fusionar un PR (`fusionar`), y solo cuando la persona lo pulsa en
-//! PactoCode y escribe su número. Comentar, abrir issues o desplegar lo hace el agente con la aprobación de la persona,
+//! Lo único que se escribe en GitHub desde aquí es fusionar un PR (`fusionar`, con `cambiar_base` si va encima de otro ya
+//! fusionado) y cerrar uno que sobra (`cerrar_pr`), y solo cuando la persona lo aprueba en PactoCode: uno a uno, escribiendo
+//! su número, o un grupo que revisó la IA (revision.rs). Comentar, abrir issues o desplegar lo hace el agente con la aprobación de la persona,
 //! o la persona misma.
 
 use serde_json::{json, Value};
@@ -61,7 +62,7 @@ pub fn repos(ruta: &Path) -> Vec<(String, String)> {
 }
 
 /// Las cuentas de gh en github.com, la activa primero.
-fn cuentas() -> Vec<String> {
+pub(crate) fn cuentas() -> Vec<String> {
     let Ok(o) = nucleo::orden("gh").args(["auth", "status", "--json", "hosts"]).output() else { return Vec::new() };
     let v: Value = serde_json::from_slice(&o.stdout).unwrap_or(Value::Null);
     let mut l: Vec<(bool, String)> = v["hosts"]["github.com"].as_array().into_iter().flatten()
@@ -224,6 +225,27 @@ pub fn fusionar(ruta: &Path, repo: &str, numero: u64, cabeza: &str) -> Result<Va
     let d = gh(&["pr", "view", &n, "-R", repo, "--json", "state,mergeCommit"]).unwrap_or(Value::Null);
     Ok(json!({"repo": repo, "numero": numero, "titulo": p["title"], "base": p["baseRefName"], "cabeza": cabeza,
         "commit": d["mergeCommit"]["oid"], "estado": d["state"]}))
+}
+
+fn es_suyo(ruta: &Path, repo: &str) -> Result<(), String> {
+    if repos(ruta).iter().any(|(_, r)| r == repo) { Ok(()) } else { Err(format!("{repo} no es un repo de este sistema.")) }
+}
+
+/// Cambia la rama a la que va un PR. Para uno que iba encima de otro: cuando el de debajo entra en la principal, él también
+/// tiene que ir a ella, o se fusionaría en una rama que ya no sirve.
+pub fn cambiar_base(ruta: &Path, repo: &str, numero: u64, base: &str) -> Result<(), String> {
+    es_suyo(ruta, repo)?;
+    gh_texto(&["pr", "edit", &numero.to_string(), "-R", repo, "--base", base]).map(|_| ()).map_err(|e| format!("No he podido llevarlo a {base}: {e}"))
+}
+
+/// Cierra un PR sin fusionarlo, si sigue como lo vio la persona. Se puede volver a abrir en GitHub; su rama no se toca.
+pub fn cerrar_pr(ruta: &Path, repo: &str, numero: u64, cabeza: &str) -> Result<(), String> {
+    es_suyo(ruta, repo)?;
+    let n = numero.to_string();
+    let p = ver_pr(repo, &n, "state,headRefOid")?;
+    if p["state"] != "OPEN" { return Ok(()) }
+    if p["headRefOid"] != cabeza { return Err("su PR ha cambiado desde que lo viste".into()) }
+    gh_texto(&["pr", "close", &n, "-R", repo]).map(|_| ()).map_err(|e| format!("GitHub no ha cerrado su PR: {e}"))
 }
 
 /// PR abiertos que se leen de cada repositorio. Con 30, un repositorio con muchos borradores nuevos (uno por bloque de un

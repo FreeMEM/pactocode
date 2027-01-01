@@ -115,11 +115,19 @@ impl Estado {
     /// (su número y su proceso): si el proceso de las consolas se reinicia, las reabiertas pueden repetir número, y el
     /// aviso de antes no debe llevar a otra consola ni quedarse en "Te necesita" sin llevar a ninguna.
     pub fn avisos(&self) -> Value {
-        let vivas: Vec<(u64, Value)> = self.terminales.lista().as_array().map(|l| l.iter().filter(|t| t["viva"] == true).filter_map(|t| Some((t["id"].as_u64()?, t["pid"].clone()))).collect()).unwrap_or_default();
+        let lista = self.terminales.lista();
+        let vivas: Vec<(u64, Value)> = lista.as_array().map(|l| l.iter().filter(|t| t["viva"] == true).filter_map(|t| Some((t["id"].as_u64()?, t["pid"].clone()))).collect()).unwrap_or_default();
         let mut a = self.avisos.lock().unwrap();
         // Sin lista (el proceso de las consolas aún no contesta) no se tira nada: vuelve a mirarse cuando conteste.
         a.retain(|id, x| vivas.is_empty() || vivas.iter().any(|(i, pid)| i == id && (x["pid"].is_null() || &x["pid"] == pid)));
         let mut v: Vec<Value> = a.values().cloned().collect();
+        // Con el nombre y el proyecto de ahora: la pestaña pudo cambiar de los dos desde que avisó.
+        for x in v.iter_mut() {
+            if let Some(t) = lista.as_array().into_iter().flatten().find(|t| t["id"] == x["id"]) {
+                x["titulo"] = json!(crate::terminal::etiqueta(t));
+                x["sis"] = t["sis"].clone();
+            }
+        }
         v.sort_by_key(|x| x["t"].as_u64().unwrap_or(0));
         json!(v)
     }
@@ -1488,6 +1496,12 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 "/api/abierto/recuperar" => crate::abierto::recuperar(&e2, &v),
                 "/api/abierto/auto" => crate::abierto::poner_auto(&e2, v["auto"] == true),
                 "/api/abierto/consola" => crate::abierto::abrir_consola(&e2, &v),
+                // "Que lo revise la IA": la pide la persona, la apunta el agente (MCP) y la decide la persona.
+                "/api/abierto/revisar" => crate::revision::pedir(&e2, &v),
+                "/api/abierto/revision" => crate::revision::apuntar(&e2, &v),
+                "/api/abierto/fusionar" => crate::revision::fusionar(&e2, &v),
+                "/api/abierto/parar" => crate::revision::parar(&v),
+                "/api/abierto/sobran" => crate::revision::sobran(&e2, &v),
                 _ => Err("No hay esa ruta.".into()),
             }).await.unwrap_or_else(|_| Err("Falló al mirar lo abierto.".into()));
             return match r {
@@ -1519,15 +1533,16 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
                 Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
             };
         }
-        "/api/terminal/abrir" | "/api/terminal/cerrar" => {
+        "/api/terminal/abrir" | "/api/terminal/cerrar" | "/api/terminal/mover" => {
             if h.contains_key("x-pactocode-aparato") {
                 return StatusCode::FORBIDDEN.into_response();
             }
-            let (e2, abrir) = (e.clone(), ruta.path() == "/api/terminal/abrir");
-            let r = tokio::task::spawn_blocking(move || if abrir {
-                crate::terminal::abrir(&e2, v["sis"].as_str().unwrap_or(""), v["que"].as_str().unwrap_or("agente"))
-            } else {
-                crate::terminal::cerrar(&e2, v["id"].as_u64().unwrap_or(0))
+            let (e2, p) = (e.clone(), ruta.path().to_string());
+            let id = v["id"].as_u64().unwrap_or(0);
+            let r = tokio::task::spawn_blocking(move || match p.as_str() {
+                "/api/terminal/abrir" => crate::terminal::abrir(&e2, v["sis"].as_str().unwrap_or(""), v["que"].as_str().unwrap_or("agente")),
+                "/api/terminal/mover" => crate::terminal::mover(&e2, id, v["sis"].as_str(), v["antes"].as_u64()),
+                _ => crate::terminal::cerrar(&e2, id),
             }).await.unwrap_or_else(|_| Err("Falló al abrir la consola.".into()));
             return match r {
                 Ok(x) => sin_cache(Json(x)),
@@ -1585,7 +1600,7 @@ async fn recibir(State(e): State<Arc<Estado>>, ruta: axum::http::Uri, h: HeaderM
 /// cambios del modelo que son ese PR (`pr: "dueño/repo#N"`) pasan a aplicados, con sus problemas arreglados y tu decisión
 /// apuntada; y lo leído de GitHub se olvida, para que el PR deje de salir como abierto. Si algo de esto falla, el PR ya
 /// está fusionado: se dice en `aviso`, no se deshace nada.
-fn tras_fusionar(e: &Estado, sis: &str, x: &mut Value) {
+pub(crate) fn tras_fusionar(e: &Estado, sis: &str, x: &mut Value) {
     crate::github::olvidar(sis);
     // Del fichero fuente del modelo, que es lo que se cambia (lo añadido por el análisis no se puede ajustar).
     let m = crate::mcp::fuente(e, sis).and_then(|f| nucleo::leer(&f)).unwrap_or(Value::Null);
@@ -1666,6 +1681,7 @@ pub fn arrancar(e: Arc<Estado>) -> bool {
         .route("/api/terminal/ws", get(terminal_ws))
         .route("/api/terminal/abrir", post(recibir))
         .route("/api/terminal/cerrar", post(recibir))
+        .route("/api/terminal/mover", post(recibir))
         .route("/api/terminal/traer", post(recibir))
         .route("/api/terminal/imagen", get(terminal_ver_imagen).post(terminal_imagen).layer(axum::extract::DefaultBodyLimit::max(30 << 20)))
         .route("/api/terminal/pegadas", get(terminal_pegadas))

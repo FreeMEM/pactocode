@@ -18,6 +18,7 @@ mod agente;
 mod github;
 mod medir;
 mod proyectos;
+mod revision;
 mod servidor;
 mod vivo;
 mod aparatos;

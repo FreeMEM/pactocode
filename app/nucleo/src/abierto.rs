@@ -22,7 +22,7 @@ const RECIEN_CREADA: u64 = 24 * 3600;
 const FIJAS: [&str; 12] = ["main", "master", "devel", "develop", "development", "dev", "desarrollo", "staging", "production", "produccion", "release", "gh-pages"];
 
 /// Lo que git ignora y se rehace solo: borrarlo con la carpeta no pierde nada.
-const REGENERABLES: [&str; 33] = ["staticfiles", "dev-dist", ".yarn", "test-results", "playwright-report", ".vite", ".angular", "node_modules", "target", "dist", "build", "__pycache__", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+const REGENERABLES: [&str; 35] = ["install-state.gz", "e2e-report", "staticfiles", "dev-dist", ".yarn", "test-results", "playwright-report", ".vite", ".angular", "node_modules", "target", "dist", "build", "__pycache__", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
     ".next", ".nuxt", ".turbo", ".parcel-cache", ".cache", "coverage", ".coverage", "htmlcov", ".codegraph", ".gradle", ".dart_tool", ".expo",
     ".DS_Store", ".eslintcache", "tsconfig.tsbuildinfo", ".tox"];
 
@@ -114,8 +114,10 @@ struct Suelto {
 }
 
 fn regenerable(f: &str) -> bool {
-    let nombre = f.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-    REGENERABLES.contains(&nombre) || nombre.ends_with(".pyc") || nombre.ends_with(".egg-info")
+    let f = f.trim_end_matches('/');
+    let nombre = f.rsplit('/').next().unwrap_or("");
+    // Las sesiones que guardan las pruebas de navegador: solo dentro de e2e, que en otro sitio pueden ser otra cosa.
+    REGENERABLES.contains(&nombre) || nombre.ends_with(".pyc") || nombre.ends_with(".egg-info") || f.ends_with("e2e/.sesiones")
 }
 
 fn es_enlace(p: &Path) -> bool {
@@ -163,6 +165,46 @@ fn sin_devel(t: &str) -> String {
         if let Some(x) = t.strip_suffix(c) { t = x.trim_end().to_string(); }
     }
     t
+}
+
+/// Un PR abierto en una cadena: PR que van uno encima de otro, porque la base de cada uno es la rama del anterior. Es un
+/// solo trabajo partido en piezas, y solo se puede fusionar en orden.
+struct Eslabon { primero: u64, hondo: u64, sobre: Option<u64> }
+
+/// Las cadenas de los PR abiertos, por número de PR. Los sueltos no están.
+fn cadenas(prs: &[Value]) -> HashMap<u64, Eslabon> {
+    let n = |p: &Value| p["number"].as_u64().unwrap_or(0);
+    let abiertos: Vec<&Value> = prs.iter().filter(|p| p["state"] == "OPEN" && p["isCrossRepository"] != true).collect();
+    let mut de_rama: HashMap<&str, &Value> = HashMap::new();
+    for p in &abiertos {
+        let r = de_rama.entry(p["headRefName"].as_str().unwrap_or("")).or_insert(p);
+        if n(p) < n(r) { *r = p; }
+    }
+    let encima = |p: &Value| de_rama.get(p["baseRefName"].as_str().unwrap_or("")).copied().filter(|b| n(b) != n(p));
+    let mut v: HashMap<u64, Eslabon> = HashMap::new();
+    for p in &abiertos {
+        let (mut x, mut hondo) = (*p, 0u64);
+        // Con tope: dos PR pueden apuntarse uno a otro.
+        while let Some(b) = encima(x).filter(|_| hondo <= abiertos.len() as u64) { x = b; hondo += 1; }
+        v.insert(n(p), Eslabon { primero: n(x), hondo, sobre: encima(p).map(n) });
+    }
+    let mut largo: HashMap<u64, u64> = HashMap::new();
+    for e in v.values() { *largo.entry(e.primero).or_default() += 1; }
+    v.retain(|_, e| largo[&e.primero] > 1);
+    v
+}
+
+/// La rama a la que tiene que llegar un PR: la de debajo de toda su cadena. También si la de debajo ya se fusionó y él
+/// sigue apuntando a ella: fusionarlo ahí lo dejaría en una rama muerta.
+fn destino(prs: &[Value], base: &str) -> String {
+    let mut b = base.to_string();
+    for _ in 0..=prs.len() {
+        if FIJAS.contains(&b.as_str()) { break }
+        let de = |estado: &str| prs.iter().filter(|p| p["isCrossRepository"] != true && p["state"] == estado && p["headRefName"] == b.as_str())
+            .filter_map(|p| p["baseRefName"].as_str()).find(|x| *x != b).map(String::from);
+        match de("OPEN").or_else(|| de("MERGED")) { Some(x) => b = x, None => break }
+    }
+    b
 }
 
 fn plural(n: u64, uno: &str, varios: &str) -> String {
@@ -326,7 +368,8 @@ pub fn repo(dir: &Path, cx: &Contexto) -> Option<Value> {
             "clave": clave, "rama": rama, "sha": sha, "asunto": asunto, "estado": estado, "porque": porque.join("; "),
             "carpeta": carpeta.map(|c| &c.ruta), "carpeta_falta": carpeta.is_some() && !existe, "principal": carpeta.is_some_and(|c| c.principal),
             "ficheros": ficheros, "commits": delante, "sin_subir": sin_subir, "edad": quieto, "nota": nota,
-            "pr": pr.map(|p| json!({"numero": p["number"], "titulo": p["title"], "url": p["url"], "estado": p["state"], "borrador": p["isDraft"], "autor": p["author"]["login"]})),
+            "pr": pr.map(|p| json!({"numero": p["number"], "titulo": p["title"], "url": p["url"], "estado": p["state"], "borrador": p["isDraft"], "autor": p["author"]["login"],
+                "cabeza": p["headRefOid"], "base": p["baseRefName"]})),
             "cerrable": terminado && impide.is_empty() && estado == "terminado", "impide": impide, "guardar_commit": !en_base, "enlaces": sue.enlaces, "perderia": perderia,
         }));
     }
@@ -341,14 +384,29 @@ pub fn repo(dir: &Path, cx: &Contexto) -> Option<Value> {
         filas.push(json!({"clave": clave, "rama": rama, "sha": p["headRefOid"], "asunto": p["title"], "estado": estado,
             "porque": format!("PR #{} de {autor}{}, no está en esta máquina", p["number"], if p["isDraft"] == true { ", en borrador" } else if piden { ", con cambios pedidos" } else { "" }),
             "carpeta": null, "carpeta_falta": false, "principal": false, "ficheros": 0, "commits": 0, "sin_subir": 0, "edad": null, "nota": nota,
-            "pr": {"numero": p["number"], "titulo": p["title"], "url": p["url"], "estado": "OPEN", "borrador": p["isDraft"], "autor": autor},
+            "pr": {"numero": p["number"], "titulo": p["title"], "url": p["url"], "estado": "OPEN", "borrador": p["isDraft"], "autor": autor,
+                "cabeza": p["headRefOid"], "base": p["baseRefName"]},
             "cerrable": false, "impide": [], "guardar_commit": false}));
     }
     if filas.is_empty() { return None }
+    let todos = cx.prs.unwrap_or(&[]);
+    let cad = cadenas(todos);
+    for f in filas.iter_mut().filter(|f| f["pr"]["estado"] == "OPEN") {
+        f["pr"]["destino"] = json!(destino(todos, f["pr"]["base"].as_str().unwrap_or("")));
+        if let Some(c) = f["pr"]["numero"].as_u64().and_then(|n| cad.get(&n)) {
+            f["cadena"] = json!({"primero": c.primero, "hondo": c.hondo, "sobre": c.sobre});
+        }
+    }
     let orden = |e: &str| ["te_espera", "olvidado", "marcha", "espera", "aparcado", "terminado", "fija"].iter().position(|x| *x == e).unwrap_or(9);
     filas.sort_by_key(|f| (orden(f["estado"].as_str().unwrap_or("")), f["cerrable"] == true, std::cmp::Reverse(f["edad"].as_u64().unwrap_or(0))));
     let mut cuenta: BTreeMap<String, u64> = BTreeMap::new();
-    for f in &filas { *cuenta.entry(f["estado"].as_str().unwrap_or("").into()).or_default() += 1; }
+    // Una cadena de PR es un trabajo, no tantos como piezas tiene. Lo terminado se cierra rama a rama: eso sí se cuenta.
+    let mut contadas = HashSet::new();
+    for f in &filas {
+        let e = f["estado"].as_str().unwrap_or("");
+        if f["cadena"]["primero"].as_u64().is_some_and(|p| e != "terminado" && !contadas.insert((e, p))) { continue }
+        *cuenta.entry(e.into()).or_default() += 1;
+    }
     let cerrables = filas.iter().filter(|f| f["cerrable"] == true).count();
     Some(json!({"raiz": raiz, "base": base_corta, "filas": filas, "cuenta": cuenta, "cerrables": cerrables, "sin_github": cx.prs.is_none()}))
 }
@@ -463,7 +521,10 @@ pub fn frase(r: &Value, todo: bool) -> String {
     let n = |k: &str| r["cuenta"][k].as_u64().unwrap_or(0);
     let partes: Vec<String> = [("te_espera", "espera a la persona", "esperan a la persona"), ("olvidado", "olvidado", "olvidados"), ("marcha", "en marcha", "en marcha"),
         ("espera", "espera a otro", "esperan a otro"), ("aparcado", "aparcado", "aparcados"), ("terminado", "terminado", "terminados")]
-        .iter().filter(|(k, _, _)| n(k) > 0).map(|(k, u, v)| plural(n(k), u, v)).collect();
+        .iter().filter(|(k, _, _)| n(k) > 0).map(|(k, u, v)| {
+            let filas = r["filas"].as_array().into_iter().flatten().filter(|f| f["estado"] == *k).count() as u64;
+            plural(n(k), u, v) + &if filas > n(k) { format!(" ({filas} ramas: hay PR encadenados, que cuentan como un trabajo)") } else { String::new() }
+        }).collect();
     let mut o = format!("- {} ({}): {}", r["nombre"].as_str().unwrap_or(""), r["raiz"].as_str().unwrap_or(""), partes.join(", "));
     if let Some(c) = r["cerrables"].as_u64().filter(|c| *c > 0) { o += &format!("; {c} se pueden cerrar ya sin perder nada"); }
     o += "\n";
@@ -472,6 +533,7 @@ pub fn frase(r: &Value, todo: bool) -> String {
         let mut extra = Vec::new();
         if let Some(x) = f["ficheros"].as_u64().filter(|x| *x > 0) { extra.push(plural(x, "fichero sin guardar", "ficheros sin guardar")); }
         if let Some(x) = f["sin_subir"].as_u64().filter(|x| *x > 0) { extra.push(plural(x, "commit sin subir", "commits sin subir")); }
+        if let Some(n) = f["cadena"]["sobre"].as_u64() { extra.push(format!("va encima del PR #{n}")); }
         if let Some(q) = f["nota"]["quien"].as_str().filter(|q| !q.is_empty()) { extra.push(format!("espera a {q}")); }
         if let Some(q) = f["nota"]["motivo"].as_str().filter(|q| !q.is_empty()) { extra.push(q.to_string()); }
         if let Some(e) = f["edad"].as_u64() { extra.push(format!("última actividad {}", crate::pendiente::hace(e))); }
@@ -561,6 +623,30 @@ mod pruebas {
         assert!(git(&c.local, &["rev-parse", "--verify", "-q", "refs/heads/hecho"]).is_err());
         recuperar(&c.local, "hecho", &sha(&f)).unwrap();
         assert_eq!(g(&c.local, &["rev-parse", "hecho"]), sha(&f));
+    }
+
+    #[test]
+    fn los_pr_encadenados_son_un_trabajo() {
+        let p = |n: u64, rama: &str, base: &str, estado: &str| json!({"number": n, "headRefName": rama, "baseRefName": base, "state": estado, "headRefOid": "x", "title": rama, "author": {"login": "yo"}});
+        let prs = [p(1, "a", "main", "OPEN"), p(2, "b", "a", "OPEN"), p(3, "c", "b", "OPEN"), p(4, "d", "b", "OPEN"), p(5, "suelto", "main", "OPEN"),
+            p(6, "hecha", "main", "MERGED"), p(7, "huerfana", "hecha", "OPEN"), p(8, "devel", "main", "MERGED"), p(9, "a-devel", "devel", "OPEN"), p(10, "x", "y", "OPEN"), p(11, "y", "x", "OPEN")];
+        let c = cadenas(&prs);
+        let v = |n: u64| c.get(&n).map(|e| (e.primero, e.hondo, e.sobre));
+        assert_eq!((v(1), v(2), v(3), v(4)), (Some((1, 0, None)), Some((1, 1, Some(1))), Some((1, 2, Some(2))), Some((1, 2, Some(2)))));
+        assert!(v(5).is_none() && v(7).is_none() && v(9).is_none());
+        // El de debajo ya se fusionó: va a main, no a su rama. Uno que va a devel, a devel, aunque devel también se fusione.
+        assert_eq!((destino(&prs, "b"), destino(&prs, "hecha"), destino(&prs, "devel"), destino(&prs, "main")), ("main".into(), "main".into(), "devel".into(), "main".into()));
+        let k = caso("cadena");
+        let r = repo(&k.local, &Contexto { prs: Some(&prs[..5]), ..Default::default() }).unwrap();
+        assert_eq!(r["cuenta"]["te_espera"], 2, "la cadena de cuatro y el suelto: {r}");
+        assert_eq!(fila(&r, "pr:3")["pr"]["destino"], "main");
+        assert!(frase(&r, true).contains("2 esperan a la persona (5 ramas") && frase(&r, true).contains("va encima del PR #2"), "{}", frase(&r, true));
+    }
+
+    #[test]
+    fn lo_que_dejan_las_pruebas_se_rehace_solo() {
+        for f in ["frontend/e2e/.sesiones/", "frontend/e2e-report/", ".yarn/install-state.gz", "node_modules/"] { assert!(regenerable(f), "{f}"); }
+        for f in [".sesiones/", "datos/.sesiones/", ".env", "app/migrations/0013_x.py"] { assert!(!regenerable(f), "{f}"); }
     }
 
     #[test]
