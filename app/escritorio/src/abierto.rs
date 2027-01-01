@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 
 /// Los PR cambian poco y leerlos todos cuesta varios segundos.
 const DURA: Duration = Duration::from_secs(300);
+/// Si GitHub falló (con muchos PR a veces corta), se vuelve a probar antes.
+const DURA_FALLO: Duration = Duration::from_secs(30);
 /// Lo cerrado que se recuerda, para recuperarlo.
 const RECORDADAS: usize = 1000;
 /// Solo se cierra a solas lo que lleva este rato quieto: la persona puede estar aún mirándolo.
@@ -31,7 +33,7 @@ fn fichero(e: &Estado) -> PathBuf {
     e.datos.join("abierto.json")
 }
 
-fn leer(e: &Estado) -> Result<Value, String> {
+pub(crate) fn leer(e: &Estado) -> Result<Value, String> {
     match std::fs::read_to_string(fichero(e)) {
         Ok(t) => serde_json::from_str(&t).map_err(|x| format!("{} está dañado: {x}", fichero(e).display())),
         Err(x) if x.kind() == std::io::ErrorKind::NotFound => Ok(json!({"notas": {}, "cerradas": [], "auto": false})),
@@ -40,7 +42,7 @@ fn leer(e: &Estado) -> Result<Value, String> {
 }
 
 /// Cambia `abierto.json` entero o no lo cambia: si estaba dañado no lo pisa.
-fn cambiar(e: &Estado, f: impl FnOnce(&mut Value)) -> Result<(), String> {
+pub(crate) fn cambiar(e: &Estado, f: impl FnOnce(&mut Value)) -> Result<(), String> {
     let _c = FICHERO.lock().unwrap_or_else(|x| x.into_inner());
     let mut v = leer(e)?;
     f(&mut v);
@@ -50,7 +52,7 @@ fn cambiar(e: &Estado, f: impl FnOnce(&mut Value)) -> Result<(), String> {
 }
 
 fn guardados(repo: &str) -> Option<(bool, Prs)> {
-    PRS.lock().unwrap().as_ref().and_then(|c| c.get(repo)).map(|(t, v)| (t.elapsed() < DURA, v.clone()))
+    PRS.lock().unwrap().as_ref().and_then(|c| c.get(repo)).map(|(t, v)| (t.elapsed() < if v.is_some() { DURA } else { DURA_FALLO }, v.clone()))
 }
 
 fn leer_prs(repo: &str) -> Prs {
@@ -61,6 +63,16 @@ fn leer_prs(repo: &str) -> Prs {
     let v = v.or_else(|| c.get(repo).and_then(|x| x.1.clone()));
     c.insert(repo.into(), (Instant::now(), v.clone()));
     v
+}
+
+/// Apunta en lo ya leído que un PR se acaba de fusionar o cerrar desde aquí: volver a leerlos todos tarda.
+pub(crate) fn marcar_pr(repo: &str, numero: u64, estado: &str, base: Option<&str>) {
+    let mut c = PRS.lock().unwrap();
+    let Some(l) = c.as_mut().and_then(|c| c.get_mut(repo)).and_then(|x| x.1.as_mut()) else { return };
+    for p in Arc::make_mut(l).iter_mut().filter(|p| p["number"] == numero) {
+        p["state"] = json!(estado);
+        if let Some(b) = base { p["baseRefName"] = json!(b); }
+    }
 }
 
 /// Lee los PR de unos repositorios en segundo plano, tres a la vez, y avisa a la pantalla al acabar cada uno.
@@ -139,6 +151,7 @@ pub fn lista(e: &Arc<Estado>, fresco: bool) -> Value {
             h.into_iter().filter_map(|h| h.join().ok().flatten()).collect::<Vec<_>>()
         }));
     }
+    crate::revision::poner(e, g, &mut proyectos);
     for p in proyectos.iter_mut() {
         let r = p["repo"].as_str().map(String::from);
         p["leyendo"] = json!(leyendo(&r));
@@ -149,8 +162,20 @@ pub fn lista(e: &Arc<Estado>, fresco: bool) -> Value {
 }
 
 /// El sistema de una raíz que PactoCode conoce: lo que llega de la página no elige carpetas a su antojo.
-fn conocida(e: &Estado, raiz: &str) -> Result<(PathBuf, String, String), String> {
+pub(crate) fn conocida(e: &Estado, raiz: &str) -> Result<(PathBuf, String, String), String> {
     repositorios(e).into_iter().find(|r| r.0.to_string_lossy() == raiz).ok_or("PactoCode no conoce ese repositorio.".into())
+}
+
+/// Lo abierto de un repositorio, ahora, con sus PR (se leen si no se sabían hace poco, o siempre con `fresco`).
+pub(crate) fn mirar(e: &Estado, raiz: &Path, fresco: bool) -> Result<Value, String> {
+    let g = leer(e)?;
+    let repo = crate::github::remoto(raiz);
+    let prs = repo.as_deref().and_then(|r| match guardados(r) { Some((true, Some(v))) if !fresco => Some(v), _ => leer_prs(r) });
+    let (dentro, prot) = (dentro(e), protegidas(e));
+    let cx = Contexto { prs: prs.as_ref().map(|p| p.as_slice()), dentro: &dentro, protegidas: &prot, notas: g["notas"].get(raiz.to_string_lossy().as_ref()) };
+    let mut v = nucleo::abierto::repo(raiz, &cx).ok_or("Ese repositorio ya no tiene nada abierto.")?;
+    v["repo"] = json!(repo);
+    Ok(v)
 }
 
 /// Apunta cómo está un trabajo, o quita lo apuntado (tipo vacío).

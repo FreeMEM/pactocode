@@ -23,12 +23,35 @@ const MEMORIA: usize = 400_000;
 
 #[cfg(test)]
 mod pruebas {
+    use super::{colocar, etiqueta, nombrar};
+    use serde_json::{json, Value};
 
     #[test]
     fn la_ruta_propia_tras_actualizar() {
         let r = |t: &str| super::sin_borrado(std::path::PathBuf::from(t));
         assert_eq!(r("/no/hay/pactocode (deleted)"), std::path::PathBuf::from("/no/hay/pactocode"));
         assert_eq!(r("/no/hay/pactocode"), std::path::PathBuf::from("/no/hay/pactocode"));
+    }
+
+    #[test]
+    fn las_pestanas_van_donde_las_puso_la_persona() {
+        let t = |id: u64, pid: u64, sis: &str| json!({"id": id, "pid": pid, "sis": sis});
+        let mut l = json!([t(1, 11, ""), t(2, 12, ""), t(3, 13, "x"), t(4, 14, "")]);
+        // La 2 lleva otro proceso: es de antes de apagar, y lo apuntado no es suyo.
+        colocar(&[t(4, 14, ""), t(2, 99, "x"), t(1, 11, "x")], &mut l);
+        assert_eq!(l, json!([t(4, 14, ""), t(1, 11, "x"), t(2, 12, ""), t(3, 13, "x")]));
+    }
+
+    #[test]
+    fn las_pestanas_se_llaman_como_su_sesion() {
+        let t = |id: u64, sis: &str, orden: &str, titulo: &str| json!({"id": id, "sis": sis, "orden": orden, "titulo": titulo});
+        let mut l = json!([t(1, "", "claude", "Claude 1"), t(2, "", "claude", "Claude 3"), t(3, "", "claude", "Claude 4"), t(4, "x", "claude", "Claude 1"),
+            t(5, "", "claude", "hangar-lento"), t(6, "x", "claude", "Tarea pulir"), t(7, "x", "shell", "Shell 1"), t(8, "x", "codex", "Codex 1"),
+            t(9, "y", "claude", "jefe"), t(10, "y", "claude", "Claude 2")]);
+        let n = [(1, "chipnotik"), (2, "PactoCode"), (3, "PactoCode"), (4, "PactoCode (desde PactoCode)"), (5, "chipnotik-general"), (6, "Tarea pulir de X"), (9, "jefe"), (10, "jefe")];
+        nombrar(&mut l, &n.iter().map(|(i, n)| (*i, n.to_string())).collect());
+        let v: Vec<String> = l.as_array().unwrap().iter().map(etiqueta).collect();
+        assert_eq!(v, ["chipnotik", "PactoCode 3", "PactoCode 4", "PactoCode", "chipnotik-general", "Tarea pulir", "Shell 1", "Codex 1", "jefe 9", "jefe 10"]);
     }
 
     #[test]
@@ -138,7 +161,9 @@ pub fn refrescar(e: &Estado) -> Value {
     let mut r = hablar(&e.datos, &json!({"op": "lista"})).ok().filter(Value::is_array);
     // Solo con respuesta: si el proceso de las consolas no está (la máquina se apagó), lo guardado se queda para reabrirlas.
     if let Some(l) = &mut r {
-        guardar_abiertas(e, l);
+        colocar(&leer_pestanas(e), l);
+        let nombres = guardar_abiertas(e, l);
+        nombrar(l, &nombres);
         // Si su agente trabaja o espera, para la página (de cualquier agente, no solo de Claude Code).
         for t in l.as_array_mut().unwrap() {
             if t["viva"] == true {
@@ -161,6 +186,99 @@ pub fn refrescar(e: &Estado) -> Value {
     v
 }
 
+/* ---------- Las pestañas como las pone la persona ----------
+   `pestanas.json` (carpeta de datos): las consolas en su orden y el proyecto en el que está cada una, que puede no ser
+   el suyo de nacimiento. No lo lleva el proceso de las consolas: ese vive días y puede ser de una versión de antes.
+   Mover una pestaña solo la coloca: la consola sigue en su carpeta, con su cuenta y su conversación. Cada entrada lleva
+   el proceso de la consola, porque los números se repiten cuando se apaga la máquina. */
+
+fn pestanas_fichero(e: &Estado) -> PathBuf {
+    e.datos.join("pestanas.json")
+}
+
+fn leer_pestanas(e: &Estado) -> Vec<Value> {
+    std::fs::read_to_string(pestanas_fichero(e)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Pone las consolas en su orden y en su proyecto. Las que no se han movido nunca van detrás, por número.
+fn colocar(puestas: &[Value], lista: &mut Value) {
+    let Some(l) = lista.as_array_mut() else { return };
+    let sitio = |t: &Value| puestas.iter().position(|p| p["id"] == t["id"] && p["pid"] == t["pid"]);
+    for t in l.iter_mut() {
+        if let Some(s) = sitio(t).and_then(|i| puestas[i]["sis"].as_str()) {
+            t["sis"] = json!(s);
+        }
+    }
+    l.sort_by_key(|t| (sitio(t).unwrap_or(usize::MAX), t["id"].as_u64()));
+}
+
+/// Cambia una pestaña de sitio: delante de otra (`antes`) o al final, y, con `sis`, a otro proyecto ("" es Inicio).
+/// Devuelve las consolas como quedan.
+pub fn mover(e: &Estado, id: u64, sis: Option<&str>, antes: Option<u64>) -> Result<Value, String> {
+    static UNA: Mutex<()> = Mutex::new(());
+    let _una = UNA.lock().unwrap_or_else(|x| x.into_inner());
+    // Un proyecto sin carpeta no puede tener consolas: al reabrirlas tras un apagón, esa se perdería.
+    if let Some(s) = sis.filter(|s| !s.is_empty()) {
+        let m = e.modelos.lock().unwrap().get(s).cloned().ok_or(format!("No conozco el proyecto {s}."))?;
+        if m["sistema"]["fuente"]["ruta"].as_str().is_none() {
+            return Err(format!("{} no dice dónde está su código: no puede tener consolas.", m["sistema"]["nombre"].as_str().unwrap_or(s)));
+        }
+    }
+    let mut v = refrescar(e);
+    let l = v.as_array_mut().ok_or("No hay consolas.")?;
+    let i = l.iter().position(|t| t["id"].as_u64() == Some(id)).ok_or("Esa consola ya no existe.")?;
+    let mut t = l.remove(i);
+    if let Some(s) = sis {
+        t["sis"] = json!(s);
+    }
+    let en = antes.and_then(|a| l.iter().position(|t| t["id"].as_u64() == Some(a))).unwrap_or(l.len());
+    l.insert(en, t);
+    let puestas: Vec<Value> = l.iter().map(|t| json!({"id": t["id"], "pid": t["pid"], "sis": t["sis"]})).collect();
+    let tmp = pestanas_fichero(e).with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&puestas).unwrap()).and_then(|_| std::fs::rename(&tmp, pestanas_fichero(e)))
+        .map_err(|x| format!("No he podido guardar el orden de las pestañas: {x}"))?;
+    Ok(refrescar(e))
+}
+
+/// El número de una pestaña con el nombre que le puso PactoCode ("Claude 4" → "4").
+fn numero(t: &Value) -> Option<&str> {
+    let base = crate::agente::de(t["orden"].as_str()?).map_or("Shell", |a| a.nombre().split(' ').next().unwrap_or(""));
+    t["titulo"].as_str()?.strip_prefix(base)?.strip_prefix(' ').filter(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// Cómo se llama cada pestaña (`nombre`): como su sesión, que es el nombre que la persona ve dentro y cambia con
+/// /rename. Sin sesión, su título; una tarea, el suyo, que es más corto ("Tarea x", y su sesión "Tarea x de Proyecto").
+/// Si en un proyecto hay varias con el mismo nombre, `repe` las distingue: el número de su título o el de la consola.
+fn nombrar(lista: &mut Value, sesiones: &std::collections::HashMap<u64, String>) {
+    let Some(l) = lista.as_array_mut() else { return };
+    for t in l.iter_mut() {
+        let titulo = t["titulo"].as_str().unwrap_or("").to_string();
+        let sesion = t["id"].as_u64().and_then(|i| sesiones.get(&i)).map(|n| n.trim_end_matches(" (desde PactoCode)").trim());
+        let nombre = match sesion.filter(|n| !n.is_empty() && t["orden"] != "shell") {
+            Some(n) if numero(t).is_some() || !n.starts_with(&format!("{titulo} de ")) => n.to_string(),
+            _ => titulo,
+        };
+        t["nombre"] = json!(nombre);
+    }
+    let mut grupos: std::collections::HashMap<(String, String), Vec<usize>> = Default::default();
+    for (i, t) in l.iter().enumerate() {
+        grupos.entry((t["sis"].as_str().unwrap_or("").into(), t["nombre"].as_str().unwrap_or("").into())).or_default().push(i);
+    }
+    for g in grupos.into_values().filter(|g| g.len() > 1) {
+        let ns: Vec<String> = g.iter().filter_map(|i| numero(&l[*i]).map(String::from)).collect();
+        let sirven = ns.len() == g.len() && ns.iter().collect::<std::collections::HashSet<_>>().len() == g.len();
+        for (k, i) in g.iter().enumerate() {
+            l[*i]["repe"] = json!(if sirven { ns[k].clone() } else { l[*i]["id"].to_string() });
+        }
+    }
+}
+
+/// El nombre de una pestaña tal como se lee en la pantalla.
+pub fn etiqueta(t: &Value) -> String {
+    let n = t["nombre"].as_str().or(t["titulo"].as_str()).unwrap_or("");
+    t["repe"].as_str().map_or(n.to_string(), |r| format!("{n} {r}"))
+}
+
 /* ---------- Tras un apagón: las consolas vuelven con su sesión ----------
    `consolas.json` (carpeta de datos) lleva las consolas vivas con lo necesario para reabrirlas: proyecto, programa,
    título, cuenta, carpeta y, de Claude Code, su sesión (la que deja su barra de estado). Se reescribe mientras el
@@ -175,7 +293,8 @@ fn leer_abiertas(e: &Estado) -> Vec<Value> {
     std::fs::read_to_string(abiertas_fichero(e)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
-fn guardar_abiertas(e: &Estado, lista: &Value) {
+/// Devuelve además el nombre de la sesión de cada consola.
+fn guardar_abiertas(e: &Estado, lista: &Value) -> std::collections::HashMap<u64, String> {
     let antes = leer_abiertas(e);
     let dir = e.datos.join("barras");
     let l: Vec<Value> = lista.as_array().into_iter().flatten().filter(|t| t["viva"] == true).map(|t| {
@@ -198,13 +317,15 @@ fn guardar_abiertas(e: &Estado, lista: &Value) {
         json!({"id": id, "sis": t["sis"], "orden": t["orden"], "titulo": t["titulo"], "cuenta": t["cuenta"], "cwd": t["cwd"], "sesion": sesion, "nombre": nombre,
             "opciones": opciones})
     }).collect();
+    let nombres = l.iter().filter_map(|c| Some((c["id"].as_u64()?, c["nombre"].as_str()?.to_string()))).collect();
     if l == antes {
-        return;
+        return nombres;
     }
     let tmp = abiertas_fichero(e).with_extension("json.tmp");
     if std::fs::write(&tmp, serde_json::to_vec_pretty(&l).unwrap()).is_ok() {
         let _ = std::fs::rename(&tmp, abiertas_fichero(e));
     }
+    nombres
 }
 
 /// Al arrancar: si el proceso de las consolas no está y había consolas abiertas, las reabre como estaban. Si ya
@@ -213,6 +334,9 @@ pub fn reabrir(e: &Arc<Estado>) {
     if UnixStream::connect(socket(&e.datos)).is_ok() {
         return;
     }
+    // Las que se reabren ya van en su orden y con su proyecto (`consolas.json`): lo apuntado de las de antes no vale,
+    // que los números empiezan otra vez.
+    let _ = std::fs::remove_file(pestanas_fichero(e));
     let antes = leer_abiertas(e);
     if antes.is_empty() {
         return;

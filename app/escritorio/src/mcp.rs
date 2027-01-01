@@ -68,7 +68,9 @@ Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\
     let texto = String::from_utf8_lossy(&resp);
     let (cab, cuerpo) = texto.split_once("\r\n\r\n").unwrap_or((&texto, ""));
     if !cab.split_whitespace().nth(1).is_some_and(|c| c.starts_with('2')) {
-        return Err(format!("PactoCode respondió: {}", cab.lines().next().unwrap_or("")));
+        // El motivo, si lo da: es lo que le sirve al agente para corregirse.
+        let motivo = serde_json::from_str::<Value>(cuerpo).ok().and_then(|v| v["error"].as_str().map(String::from));
+        return Err(motivo.unwrap_or_else(|| format!("PactoCode respondió: {}", cab.lines().next().unwrap_or(""))));
     }
     Ok(if cuerpo.trim().is_empty() { None } else { serde_json::from_str(cuerpo).ok() })
 }
@@ -614,6 +616,15 @@ fn apuntar_abierto(e: &Estado, a: &Value) -> R {
     Ok(format!("Apuntado en {rama}."))
 }
 
+/// Lo que un agente concluye de los trabajos abiertos que le mandaron revisar. Solo lo apunta: decide la persona.
+fn revision_abierto(e: &Estado, a: &Value) -> R {
+    if !e.remoto() { return Err("PactoCode no está abierto.".into()) }
+    let v = http(e.puerto, "GET", "/api/abierto", None)?.unwrap_or(json!({}));
+    let raiz = crate::revision::raiz_de(&v, a["sistema"].as_str().unwrap_or(""), a["carpeta"].as_str())?;
+    let r = http(e.puerto, "POST", "/api/abierto/revision", Some(&json!({"raiz": raiz, "grupos": a["grupos"], "resumen": a["resumen"]})))?.unwrap_or(json!({}));
+    Ok(r["texto"].as_str().unwrap_or("Apuntado.").to_string())
+}
+
 fn te_espera(e: &Estado, a: &Value) -> R {
     let est = if e.remoto() { http(e.puerto, "GET", "/api/estado", None)?.unwrap_or(json!({})) } else { e.estado() };
     let dec = est["decisiones"].clone();
@@ -886,6 +897,13 @@ fn herramientas() -> Value {
         {"name": "apuntar_abierto", "description": "Apunta por qué está parado un trabajo de \"abierto\", para que no parezca olvidado: \"espera\" (con quien: a quién y con motivo: qué falta) o \"aparcado\" (con motivo). Con estado vacío, lo quita. Úsalo al dejar a medias un trabajo tuyo.",
          "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "rama": {"type": "string", "description": "Como sale en abierto."},
              "estado": {"type": "string", "enum": ["espera", "aparcado", ""]}, "quien": {"type": "string"}, "motivo": {"type": "string"}}, "required": ["sistema", "rama", "estado"]}},
+        {"name": "revision_abierto", "description": "Apunta el resultado de revisar lo que espera a la persona en un proyecto (botón \"Que lo revise la IA\" de Abierto, o si te lo pide). Cada rama va a un grupo: \"listo\" (probado, con PR y sin esperar a nadie: se puede fusionar; uno encadenado, solo si lo están los de debajo), \"duda\" (la persona tiene que mirar o decidir algo: di qué) o \"sobra\" (ya no hace falta: di qué lo trae ya). No fusiona ni cierra: eso lo aprueba la persona, grupo a grupo. Puedes llamarla varias veces; lo nuevo se junta con lo anterior.",
+         "inputSchema": {"type": "object", "properties": {"sistema": {"type": "string"}, "carpeta": {"type": "string", "description": "La del repositorio, si el sistema tiene varias."},
+             "resumen": {"type": "string", "description": "Qué has probado y qué no, en dos o tres frases llanas."},
+             "grupos": {"type": "array", "items": {"type": "object", "properties": {"grupo": {"type": "string", "enum": ["listo", "duda", "sobra"]},
+                 "motivo": {"type": "string", "description": "Una frase corta para la persona, sin jerga."}, "ramas": {"type": "array", "items": {"type": "string"}, "description": "Como salen en abierto."},
+                 "commit": {"type": "string", "description": "Solo si la rama cambió desde que se pidió la revisión: el commit que has mirado."}}, "required": ["grupo", "motivo", "ramas"]}}},
+             "required": ["sistema", "grupos"]}},
         {"name": "te_espera", "description": "Lo que solo puede decidir o mirar la persona, en todos sus sistemas: problemas graves, alertas, piezas caídas, cambios sin decidir, despliegues parados esperando aprobación o fallidos, PR abiertos sin fusionar (con cómo va cada uno) y trabajo sin cerrar en sus repositorios: cambios sin commit, commits sin subir, ramas que no están en GitHub, ramas subidas sin PR y git stash (lo mismo que 'Te espera' en Inicio). Úsalo al empezar una sesión. Con github: false no consulta GitHub (más rápido).",
          "inputSchema": {"type": "object", "properties": {"github": {"type": "boolean"}}}},
         {"name": "novedades", "description": "Qué ha cambiado en cada sistema (o en uno) desde la última vez que el usuario lo miró en PactoCode: piezas nuevas y quitadas, problemas nuevos y cambios por decidir. Úsalo al volver el usuario para contarle o señalarle lo nuevo.",
@@ -998,6 +1016,7 @@ pub fn bucle(e: Arc<Estado>) {
                     "te_espera" => te_espera(&e, &a),
                     "abierto" => abierto(&e, &a),
                     "apuntar_abierto" => apuntar_abierto(&e, &a),
+                    "revision_abierto" => revision_abierto(&e, &a),
                     "ejecutar_pacto" => ejecutar_pacto(&e, &a),
                     "guardar_captura" => guardar_captura(&e, &a),
                     "buscar" => buscar(&e, &a),
