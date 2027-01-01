@@ -71,22 +71,30 @@ pub(crate) fn cuentas() -> Vec<String> {
     l.into_iter().map(|x| x.1).collect()
 }
 
-/// Llama a gh. Si el repo no se ve con la cuenta activa, prueba con las otras cuentas de la persona: el token se
-/// pasa a gh por el entorno y no sale de aquí.
+/// Llama a gh. Si la cuenta activa no ve el repo, o lo ve y no puede hacer eso en él, prueba con las otras cuentas de la
+/// persona: el token se pasa a gh por el entorno y no sale de aquí.
 fn gh(args: &[&str]) -> Result<Value, String> {
     gh_texto(args).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
 }
 
+/// Si gh ha fallado porque esa cuenta no ve el repo o no tiene permiso: entonces no ha hecho nada, y otra quizá pueda.
+fn es_de_la_cuenta(error: &str) -> bool {
+    ["Could not resolve", "Not Found", "HTTP 404", "does not have the correct permissions"].iter().any(|t| error.contains(t))
+}
+
 fn gh_texto(args: &[&str]) -> Result<String, String> {
-    gh_con(args, None).or_else(|e| {
-        if !(e.contains("Could not resolve") || e.contains("Not Found") || e.contains("HTTP 404")) {
+    gh_con(args, None).or_else(|mut e| {
+        if !es_de_la_cuenta(&e) {
             return Err(e);
         }
         for c in cuentas().into_iter().skip(1) {
             let Ok(t) = nucleo::orden("gh").args(["auth", "token", "-u", &c]).output() else { continue };
             let t = String::from_utf8_lossy(&t.stdout).trim().to_string();
-            if let Ok(v) = gh_con(args, Some(&t)) {
-                return Ok(v);
+            match gh_con(args, Some(&t)) {
+                Ok(v) => return Ok(v),
+                // La que sí puede no lo ha conseguido: lo que importa es por qué.
+                Err(otro) if !es_de_la_cuenta(&otro) => e = otro,
+                Err(_) => {}
             }
         }
         Err(e)
@@ -511,6 +519,13 @@ fn lista(v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn solo_se_cambia_de_cuenta_si_es_por_la_cuenta() {
+        assert!(es_de_la_cuenta("GraphQL: otra does not have the correct permissions to execute `MergePullRequest` (mergePullRequest)"));
+        assert!(es_de_la_cuenta("GraphQL: Could not resolve to a Repository with the name 'a/b'. (repository)"));
+        assert!(!es_de_la_cuenta("GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"));
+    }
 
     #[test]
     fn pr_que_tocan_problemas() {
