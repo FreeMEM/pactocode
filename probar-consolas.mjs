@@ -47,7 +47,7 @@ const deLaPrueba = () => fs.readdirSync('/proc').filter(p => /^\d+$/.test(p)).fi
 const matar = () => { for (const p of deLaPrueba()) { try { process.kill(p, 'SIGKILL'); } catch {} } };
 
 const perfil = path.join(tmp, 'chrome');
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', '--window-size=1600,1000', 'about:blank'], {stdio: 'ignore'});
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', '--window-size=1600,1000', 'about:blank'], {stdio: 'ignore'});
 const cerrar = code => {
   try { chrome.kill(); } catch {}
   try { srv.kill(); } catch {}
@@ -244,6 +244,36 @@ await ev(`TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term
 comprobar(await hasta(`document.querySelectorAll('[data-term]:not([hidden]) .cons-mini').length > 0`, 4000) && await ev(TAPA) === '', 'al volver arriba salen otra vez');
 const pide = (h = {}) => fetch(`${U}/api/terminal/imagen?id=1&ruta=${encodeURIComponent(corta)}`, {headers: h}).then(r => r.status);
 comprobar(await pide() === 200 && await pide({Origin: 'http://otra.example'}) === 403 && await pide({'Sec-Fetch-Site': 'cross-site'}) === 403, 'otra web no puede pedir la imagen');
+
+// 6. Con la tarjeta gráfica. Este Chrome dibuja WebGL por programa: la página lo nota y no lo usa; luego se le dice que
+// hay tarjeta, primero para una sola consola y al final para las que la tienen de fábrica.
+const GPU = `Object.entries(TERMS).map(([id, x]) => [id, !!x.gpu, x.el.hidden])`;
+comprobar((await ev(GPU)).every(([, g]) => !g), 'con WebGL hecho por programa, las consolas se pintan con la página');
+if (!await ev(`!!window.WebglAddon`)) console.log('sin probar: en esta máquina no hay tarjeta gráfica y el servidor no da el complemento');
+else {
+  const visible = `TERMS[document.querySelector('[data-term]:not([hidden])').dataset.term]`, sola = l => l.every(([, g, oculta]) => g === !oculta);
+  const otraPestana = () => ev(`(() => { const e = document.querySelector('[data-term][hidden]').dataset.term; document.querySelector('[data-cons="' + e + '"]').click(); return e; })()`);
+  const cols0 = await ev(`${visible}.term.cols`);
+  await ev(`gpuHay = true, CON_GPU = 1, pintarCons()`);
+  comprobar(!!await hasta(`${visible}.gpu && ${visible}.el.querySelectorAll('canvas').length > 0`, 3000) && sola(await ev(GPU)), 'con tarjeta, la consola que se ve se dibuja con ella, y si es para una, solo esa');
+  const c1 = await ev(`({cols: ${visible}.term.cols, letra: ${visible}.el.querySelector('.xterm-screen').getBoundingClientRect().width / ${visible}.term.cols})`);
+  comprobar(Math.abs(c1.cols - cols0) <= cols0 * .04 && c1.letra >= 7.5, 'las letras no salen apretadas', `${cols0} columnas con la página, ${c1.cols} con la tarjeta`);
+  comprobar(await ev(TAPA) === '', 'las miniaturas siguen sin tapar texto', await ev(TAPA));
+  // Más vueltas que los contextos WebGL que deja un navegador por página (unos 16).
+  let vueltas = 0;
+  for (let i = 0; i < 40; i++) { const id = await otraPestana(); vueltas += !!await hasta(`!TERMS[${JSON.stringify(id)}].el.hidden && !!TERMS[${JSON.stringify(id)}].gpu`, 2000, 20); }
+  comprobar(vueltas === 40 && sola(await ev(GPU)) && await ev(`gpuFallos`) === 0, 'tras cambiar 40 veces de pestaña, la tarjeta no se ha perdido', `${await ev('gpuFallos')} pérdidas`);
+  await ev(`CON_GPU = 4`); await otraPestana(); await espera(300); await otraPestana(); await espera(300);
+  comprobar((await ev(GPU)).every(([, g]) => g), 'y de fábrica la conservan las últimas vistas');
+  const perder = `(() => { const c = [...${visible}.el.querySelectorAll('canvas')].map(c => c.getContext('webgl2')).find(Boolean); c.getExtension('WEBGL_lose_context').loseContext(); })()`;
+  await ev(perder);
+  comprobar(!!await hasta(`!${visible}.gpu && ${visible}.el.querySelectorAll('.xterm-rows > div').length === ${visible}.term.rows`, 6000), 'si la tarjeta se pierde, la consola se pinta con la página');
+  comprobar(await ev(`${visible}.term.cols`) === cols0, 'y vuelve a su ancho', `${await ev(`${visible}.term.cols`)} columnas`);
+  await otraPestana(); await espera(300); await otraPestana();
+  comprobar(!!await hasta(`!!${visible}.gpu`, 2000), 'al volver a enseñarla, lo intenta otra vez');
+  for (let i = 0; i < 2; i++) { await ev(perder); await hasta(`!${visible}.gpu`, 6000); await ev(`pintarCons()`); await espera(300); }
+  comprobar(await ev(`!${visible}.gpu && gpuFallos === TOPE_GPU`), 'a la tercera pérdida lo deja');
+}
 
 comprobar(!errores.length, 'sin errores de JavaScript', errores.join(' | ').slice(0, 300));
 console.log(fallos ? `\n${fallos} comprobaciones fallan` : '\nEl tamaño de las consolas pasa');

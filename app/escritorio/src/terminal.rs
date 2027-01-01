@@ -21,6 +21,26 @@ use std::time::{Duration, Instant};
 
 const MEMORIA: usize = 400_000;
 
+/// Si las consolas se pueden dibujar con la tarjeta gráfica. Sin una de verdad, WebGL se hace por programa y gasta más que
+/// pintarlas con la página, y la página no siempre puede saberlo: WebKit esconde el nombre de la tarjeta.
+pub fn hay_tarjeta() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    let por_programa = std::env::var("LIBGL_ALWAYS_SOFTWARE").is_ok_and(|v| v == "1" || v == "true");
+    !por_programa && tarjeta_en(Path::new("/sys/class/drm"), Path::new("/dev/dri"))
+}
+
+/// Alguna tarjeta que se pueda abrir y que no sea la de una máquina virtual, que suele dibujar por programa.
+fn tarjeta_en(drm: &Path, dev: &Path) -> bool {
+    const VIRTUALES: [&str; 10] = ["virtio_gpu", "virtio-pci", "vmwgfx", "vboxvideo", "hyperv_drm", "qxl", "bochs-drm", "cirrus", "vgem", "vkms"];
+    std::fs::read_dir(drm).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("renderD")).any(|e| {
+        let quien = std::fs::read_link(e.path().join("device/driver")).ok().and_then(|r| Some(r.file_name()?.to_string_lossy().into_owned()));
+        quien.is_some_and(|q| !VIRTUALES.contains(&q.as_str()))
+            && std::fs::File::options().read(true).write(true).open(dev.join(e.file_name())).is_ok()
+    })
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::{colocar, etiqueta, nombrar};
@@ -31,6 +51,29 @@ mod pruebas {
         let r = |t: &str| super::sin_borrado(std::path::PathBuf::from(t));
         assert_eq!(r("/no/hay/pactocode (deleted)"), std::path::PathBuf::from("/no/hay/pactocode"));
         assert_eq!(r("/no/hay/pactocode"), std::path::PathBuf::from("/no/hay/pactocode"));
+    }
+
+    #[test]
+    fn solo_cuenta_una_tarjeta_de_verdad_que_se_pueda_abrir() {
+        let d = std::env::temp_dir().join(format!("pactocode-tarjeta-{}", std::process::id()));
+        let (drm, dev) = (d.join("drm"), d.join("dri"));
+        std::fs::create_dir_all(&dev).unwrap();
+        let hay = || super::tarjeta_en(&drm, &dev);
+        let poner = |n: &str, quien: &str| {
+            std::fs::create_dir_all(drm.join(n).join("device")).unwrap();
+            std::os::unix::fs::symlink(format!("/sys/bus/pci/drivers/{quien}"), drm.join(n).join("device/driver")).unwrap();
+        };
+        assert!(!hay(), "sin nada");
+        poner("card0", "i915");
+        poner("renderD128", "virtio_gpu");
+        std::fs::write(dev.join("renderD128"), "").unwrap();
+        std::fs::write(dev.join("card0"), "").unwrap();
+        assert!(!hay(), "la de una máquina virtual no cuenta");
+        poner("renderD129", "amdgpu");
+        assert!(!hay(), "una que no se puede abrir, tampoco");
+        std::fs::write(dev.join("renderD129"), "").unwrap();
+        assert!(hay());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

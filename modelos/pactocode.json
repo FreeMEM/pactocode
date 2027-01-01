@@ -648,7 +648,7 @@
    "tipo": "trabajador",
    "capa": "app",
    "nivel": 1,
-   "que": "Un proceso aparte (pactocode --consolas) con una terminal de verdad por pestaña: el agente del proyecto o una shell, en su carpeta. El servidor le habla por consolas.sock, así que reiniciarlo no las cierra; tras un apagón se reabren con su sesión (consolas.json). Se va solo tras 15 minutos sin consolas. Dice qué sesión tiene iniciada de verdad cada cuenta y cómo iniciar otra.",
+   "que": "Un proceso aparte (pactocode --consolas) con una terminal de verdad por pestaña: el agente del proyecto o una shell, en su carpeta. El servidor le habla por consolas.sock, así que reiniciarlo no las cierra; tras un apagón se reabren con su sesión (consolas.json). Se va solo tras 15 minutos sin consolas. En la página, la consola que se ve se dibuja con la tarjeta gráfica (WebGL); sin una de verdad, o si falla, con la propia página. Dice qué sesión tiene iniciada de verdad cada cuenta y cómo iniciar otra.",
    "codigo": [
     {
      "ruta": "app/escritorio/src/terminal.rs",
